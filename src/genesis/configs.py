@@ -13,10 +13,13 @@ from __future__ import annotations
 import os
 import re
 import socket
+import tempfile
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 from pydantic_settings import BaseSettings
 
 # -----------------------------------------------------------------------------
@@ -44,9 +47,48 @@ DEFAULT_CACHE_HOME = Path.home() / ".cache"
 DEFAULT_NTFY_URL = "http://p3:8092"
 DEFAULT_NTFY_TOPIC_HOST = "localhost"
 
+# Environment variables that override the ntfy settings. ADR-027,
+# ADR-035. Both sides (the loader and the Settings page) use these
+# constants so they cannot drift.
+NTFY_URL_ENV_VAR = "GENESIS__NTFY__URL"
+NTFY_TOPIC_ENV_VAR = "GENESIS__NTFY__TOPIC"
+
 # Recurrent-task defaults. ADR-033.
 DEFAULT_MATERIALIZED_FUTURE_COUNT = 1
 """Default number of future occurrences kept materialized per series."""
+
+
+# -----------------------------------------------------------------------------
+# Configuration layers
+# -----------------------------------------------------------------------------
+
+
+class ConfigSource(StrEnum):
+    """The layer a configuration value was resolved from.
+
+    ADR-035. The Settings page shows the layer of every value it
+    renders, so the user can tell what an edit overrides and what
+    still wins after a restart.
+    """
+
+    ENVIRONMENT = "environment"
+    YAML = "yaml"
+    DEFAULT = "default"
+
+
+@dataclass(frozen=True)
+class NtfyLayers:
+    """The effective ntfy values and the layer each one came from.
+
+    ADR-035. ``topic`` is empty when no layer set one; the runtime
+    default (``genesis-<safe-host>-<user>``) applies then and
+    ``topic_source`` is :attr:`ConfigSource.DEFAULT`.
+    """
+
+    url: str
+    url_source: ConfigSource
+    topic: str
+    topic_source: ConfigSource
 
 
 # -----------------------------------------------------------------------------
@@ -196,7 +238,18 @@ class NtfyConfig(BaseModel):
         """
         if self.topic:
             return self.topic
-        return f"genesis-{_safe_hostname()}-{user}"
+        return default_ntfy_topic(user)
+
+
+def default_ntfy_topic(user: str) -> str:
+    """Return the runtime default ntfy topic for ``user``.
+
+    The default is ``genesis-<safe_host>-<user>``. It is the
+    fallback for a user who never sets an explicit topic, and it
+    tracks the hostname, which is a container id when the app runs
+    in a container. ADR-027, ADR-035.
+    """
+    return f"genesis-{_safe_hostname()}-{user}"
 
 
 def _safe_hostname() -> str:
@@ -243,6 +296,8 @@ class Configs(BaseSettings):
         "extra": "ignore",
     }
 
+    _yaml_path: Path = PrivateAttr()
+
     def __init__(
         self,
         yaml_path: str | Path | None = None,
@@ -259,10 +314,7 @@ class Configs(BaseSettings):
         user = _extract_user(yaml_path)
 
         # Load YAML if exists
-        yaml_data: dict = {}
-        if yaml_path.exists():
-            with open(yaml_path) as f:
-                yaml_data = yaml.safe_load(f) or {}
+        yaml_data = read_config_yaml(yaml_path)
 
         # Build paths scoped to genesis/<user>/
         yaml_data["paths"] = _build_paths(yaml_data, user)
@@ -281,6 +333,17 @@ class Configs(BaseSettings):
         merged["user"] = user
 
         super().__init__(**merged)
+
+        self._yaml_path = yaml_path
+
+    @property
+    def yaml_path(self) -> Path:
+        """The configs.yaml file this configuration was loaded from.
+
+        ADR-035: a writer needs the exact path the loader used, so
+        it never has to re-derive it from the user name.
+        """
+        return self._yaml_path
 
 
 # -----------------------------------------------------------------------------
@@ -406,19 +469,108 @@ def _build_dav(raw: dict, user: str) -> dict:
 def _build_ntfy(raw: dict) -> dict:
     """Build the ntfy config dict from YAML or defaults. ADR-027.
 
-    ``url`` resolves env var → YAML → ``DEFAULT_NTFY_URL`` and
-    is stripped of any trailing slash so the focus page builds
-    ``{url}/{topic}`` without double slashes. ``topic`` resolves
-    env var → YAML → empty string; an empty topic means
-    "use the runtime default" and is resolved by
+    The resolution itself lives in :func:`resolve_ntfy_layers`, so
+    the loader and the Settings page cannot drift. ``topic`` is
+    empty when no layer set one; an empty topic means "use the
+    runtime default" and is resolved by
     :meth:`NtfyConfig.resolved_topic` at Facade construction
     (when the username is known).
     """
-    yaml_ntfy = raw.get("ntfy", {})
-    url = os.environ.get("GENESIS__NTFY__URL") or yaml_ntfy.get("url") or DEFAULT_NTFY_URL
+    layers = resolve_ntfy_layers(raw)
+    return {"url": layers.url, "topic": layers.topic}
+
+
+def resolve_ntfy_layers(raw: dict) -> NtfyLayers:
+    """Resolve the ntfy URL and topic and report the layer of each.
+
+    The precedence is environment variable -> YAML -> built-in
+    default (ADR-001). An empty environment variable counts as
+    unset, the same way the loader treats it.
+
+    The URL is stripped of its trailing slash, the same way the
+    loader does, so ``{url}/{topic}`` never doubles the slash.
+    ADR-035.
+    """
+    yaml_ntfy = raw.get("ntfy") or {}
+    if not isinstance(yaml_ntfy, dict):
+        yaml_ntfy = {}
+
+    env_url = os.environ.get(NTFY_URL_ENV_VAR)
+    yaml_url = yaml_ntfy.get("url")
+    if env_url:
+        url, url_source = env_url, ConfigSource.ENVIRONMENT
+    elif yaml_url:
+        url, url_source = yaml_url, ConfigSource.YAML
+    else:
+        url, url_source = DEFAULT_NTFY_URL, ConfigSource.DEFAULT
     url = url.rstrip("/") or DEFAULT_NTFY_URL
-    topic = os.environ.get("GENESIS__NTFY__TOPIC") or yaml_ntfy.get("topic") or ""
-    return {"url": url, "topic": topic}
+
+    env_topic = os.environ.get(NTFY_TOPIC_ENV_VAR)
+    yaml_topic = yaml_ntfy.get("topic")
+    if env_topic:
+        topic, topic_source = env_topic, ConfigSource.ENVIRONMENT
+    elif yaml_topic:
+        topic, topic_source = yaml_topic, ConfigSource.YAML
+    else:
+        topic, topic_source = "", ConfigSource.DEFAULT
+
+    return NtfyLayers(
+        url=url,
+        url_source=url_source,
+        topic=topic,
+        topic_source=topic_source,
+    )
+
+
+def read_config_yaml(path: str | Path) -> dict:
+    """Read a configs.yaml file into a plain mapping.
+
+    A missing file reads as an empty mapping. A file that is not
+    valid YAML, or that parses to something other than a mapping,
+    raises :class:`ValueError`.
+
+    ADR-035: this is the reader behind both the loader and the
+    Settings page, so the two cannot drift.
+    """
+    file_path = Path(path)
+    if not file_path.exists():
+        return {}
+    try:
+        with open(file_path) as handle:
+            data = yaml.safe_load(handle) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"config file is not valid YAML: {file_path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"config file is not a mapping: {file_path}")
+    return data
+
+
+def write_config_yaml(path: str | Path, data: dict) -> None:
+    """Write a mapping to a configs.yaml file atomically.
+
+    The payload goes to a temp file in the same directory and is
+    then moved over the target with ``os.replace``, so a reader
+    never sees a half-written file. The file mode is 0600. The
+    temp file is removed when the write fails.
+
+    ADR-035. Mirrors ``genesis.users.store.UserStore._write``.
+    """
+    file_path = Path(path)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".configs.", suffix=".yaml.tmp", dir=str(file_path.parent))
+    try:
+        with os.fdopen(fd, "w") as handle:
+            yaml.safe_dump(data, handle, sort_keys=False)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, file_path)
+    except Exception:
+        # Best-effort cleanup; os.replace is atomic so the real
+        # file is untouched on failure.
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _build_recurrence(raw: dict) -> dict:

@@ -7,7 +7,8 @@ Four expanders:
 - "Restore from backup" accepts a zip via ``st.file_uploader``,
   validates it, requires the user to acknowledge the destructive
   intent, then runs ``import_from_bytes``.
-- "Notifications (ntfy)" shows the resolved ntfy URL and topic.
+- "Notifications (ntfy)" shows the resolved ntfy URL and topic and
+  lets the user edit both.
 - "Setup" reports the onboarding state and offers one button,
   "Run setup again", which hands the session back to the wizard
   (ADR-032).
@@ -24,7 +25,9 @@ from datetime import UTC, datetime
 import streamlit as st
 
 from genesis.backup import ArchiveError, ValidationReport
+from genesis.configs import ConfigSource
 from genesis.onboarding import STEP_ORDER, OnboardingStatus
+from genesis.settings import NtfySettings, SettingsFacade
 from genesis.ui._state import get_facade
 
 facade = get_facade()
@@ -198,30 +201,119 @@ with st.expander("Restore from backup", expanded=False):
 # -----------------------------------------------------------------------------
 
 
+def _layer_label(source: ConfigSource, env_var: str, key: str) -> str:
+    """Return the human label of the layer a value came from."""
+    if source == ConfigSource.ENVIRONMENT:
+        return f"environment variable `{env_var}`"
+    if source == ConfigSource.YAML:
+        return f"`configs.yaml` (`{key}`)"
+    return "built-in default"
+
+
+def _render_ntfy_settings(settings: SettingsFacade, state: NtfySettings) -> None:
+    """Render the effective ntfy values, their layer, and the edit forms.
+
+    Every field shows which layer owns the value right now, so the
+    user can tell what an edit overrides and what still wins after a
+    restart. ADR-035.
+    """
+    st.markdown(f"**Server URL:** `{state.url}`")
+    st.caption(f"Value from: {_layer_label(state.url_source, state.url_env_var, 'ntfy.url')}")
+    if state.url_source == ConfigSource.ENVIRONMENT:
+        st.warning(
+            f"`{state.url_env_var}` is set in the environment and wins over "
+            "`configs.yaml`. The value you save here is still stored, but it "
+            "stays masked until the variable is removed from the environment."
+        )
+
+    with st.form("settings_ntfy_url_form"):
+        url_value = st.text_input(
+            "Server URL",
+            value=state.url,
+            key="settings_ntfy_url",
+            help="The ntfy server base URL. It has to start with http:// or https://.",
+        )
+        st.caption("Saved as `ntfy.url` in `configs.yaml`.")
+        url_submitted = st.form_submit_button(
+            "Save URL",
+            type="primary",
+            icon=":material/save:",
+        )
+        if url_submitted:
+            try:
+                settings.set_ntfy_url(url_value)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.toast("Saved")
+                st.rerun()
+
+    st.markdown(f"**Topic:** `{state.topic}`")
+    st.caption(f"Value from: {_layer_label(state.topic_source, state.topic_env_var, 'ntfy.topic')}")
+    if state.topic_source == ConfigSource.ENVIRONMENT:
+        st.warning(
+            f"`{state.topic_env_var}` is set in the environment and wins over "
+            "`configs.yaml`. The value you save here is still stored, but it "
+            "stays masked until the variable is removed from the environment."
+        )
+
+    with st.form("settings_ntfy_topic_form"):
+        topic_value = st.text_input(
+            "Topic",
+            value=state.stored_topic or state.default_topic,
+            key="settings_ntfy_topic",
+            help="The ntfy topic the notifications are posted to. "
+            "Letters, numbers, underscores and dashes, up to 64 characters.",
+        )
+        st.caption(
+            "Saved as `ntfy.topic` in `configs.yaml`. Saving stores the topic "
+            "explicitly, so the runtime default "
+            f"`{state.default_topic}` is replaced by a fixed name. Use a fixed "
+            "name: the default follows the hostname of this machine, which is a "
+            "container id when the app runs in a container."
+        )
+        topic_submitted = st.form_submit_button(
+            "Save topic",
+            type="primary",
+            icon=":material/save:",
+        )
+        if topic_submitted:
+            try:
+                settings.set_ntfy_topic(topic_value)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.toast("Saved")
+                st.rerun()
+
+    st.caption(
+        "Both values are stored in `configs.yaml` under the `ntfy:` key and "
+        "take effect on the next notification, without a restart. The "
+        "environment variables `GENESIS__NTFY__URL` and `GENESIS__NTFY__TOPIC` "
+        "override the file while they are set."
+    )
+
+
 with st.expander("Notifications", expanded=False):
-    """Show the resolved ntfy URL and topic. Read-only this round.
+    """Show and edit the ntfy server URL and topic. ADR-027, ADR-035.
 
     The focus page POSTs to ``{url.rstrip('/')}/{topic}`` when a
     session starts, every 30 minutes, and when a countdown
     auto-stops. The URL and topic are configured in
-    ``configs.yaml`` under the ``ntfy:`` key; changes take effect
-    on the next Facade construction. There is no edit surface
-    in the UI this round (ADR-027).
+    ``configs.yaml`` under the ``ntfy:`` key, and can be edited
+    here; the change is stored in that file and applies to the
+    next notification, without a restart.
 
-    ``resolved_topic`` returns the explicit topic when set and
-    otherwise builds ``genesis-<safe_host>-<user>`` so two
-    machines sharing one ntfy server get different topics by
-    default.
+    An edit lands at the YAML layer. An environment variable of the
+    same name keeps winning while it is set, and the field says so.
     """
-    ntfy_cfg = facade.configs.ntfy
-    resolved_topic = ntfy_cfg.resolved_topic(facade.configs.user)
-    st.markdown(f"**Server URL:** `{ntfy_cfg.url}`")
-    st.markdown(f"**Topic:** `{resolved_topic}`")
-    st.caption(
-        "Edit `ntfy.url` and `ntfy.topic` in `configs.yaml` under the "
-        "`ntfy:` key, or override with `GENESIS__NTFY__URL` / "
-        "`GENESIS__NTFY__TOPIC`. Changes apply on the next session."
-    )
+    settings = facade.settings
+    try:
+        ntfy_state = settings.ntfy_state()
+    except Exception as exc:  # surface an unreadable or malformed config file
+        st.error(f"Could not read the ntfy settings: {exc}")
+    else:
+        _render_ntfy_settings(settings, ntfy_state)
 
 
 # -----------------------------------------------------------------------------

@@ -23,7 +23,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..configs import Configs
+from ..configs import (
+    Configs,
+    default_ntfy_topic,
+    read_config_yaml,
+    resolve_ntfy_layers,
+)
 from ..dav.server import ServerManager
 
 if TYPE_CHECKING:
@@ -36,6 +41,7 @@ if TYPE_CHECKING:
     from ..notify.facade import NotifyFacade
     from ..onboarding.facade import OnboardingFacade
     from ..profile.facade import ProfileFacade
+    from ..settings.facade import SettingsFacade
 from ..game.facade import GameClassificationError, GameDisabled
 
 logger = logging.getLogger(__name__)
@@ -67,9 +73,9 @@ class Facade:
         self._backup: BackupFacade | None = None
         self._profile: ProfileFacade | None = None
         self._game: GameFacade | None = None
-        self._notify: NotifyFacade | None = None
         self._focus_scheduler: FocusScheduler | None = None
         self._onboarding: OnboardingFacade | None = None
+        self._settings: SettingsFacade | None = None
 
         if ensure_server:
             self._ensure_server_running()
@@ -197,26 +203,53 @@ class Facade:
     def notify(self) -> NotifyFacade:
         """Return the Notify facade for ntfy POSTs.
 
-        See ADR-027. Lazy-initialised on first access. The URL
-        and topic are resolved at construction time from
-        :class:`genesis.configs.NtfyConfig`, so the consumer
-        never has to touch the configs object to send a
-        notification.
+        See ADR-027 and ADR-035. The URL and the topic are
+        resolved on every access from the current contents of
+        ``configs.yaml`` (environment variable -> YAML ->
+        default), so an edit made on the Settings page takes
+        effect on the next notification, without a restart and
+        for every notifier, including the focus schedulers that
+        own their own Facade. When the file cannot be read, the
+        in-memory snapshot this Facade was built with is used
+        instead.
 
         The facade does NOT swallow errors. Callers (the focus
         page and the focus create dialog) wrap every call in a
         ``try/except`` so a dead ntfy server cannot break the
         page.
         """
-        if self._notify is None:
-            from ..notify.facade import NotifyFacade
+        from ..notify.facade import NotifyFacade
 
-            cfg = self.configs.ntfy
-            self._notify = NotifyFacade(
-                url=cfg.url,
-                topic=cfg.resolved_topic(self.configs.user),
+        cfg = self.configs.ntfy
+        url = cfg.url
+        topic = cfg.resolved_topic(self.configs.user)
+        try:
+            raw = read_config_yaml(self.configs.yaml_path)
+        except (OSError, ValueError) as exc:
+            logger.warning(
+                "Could not read %s, using the ntfy config this process started with: %s",
+                self.configs.yaml_path,
+                exc,
             )
-        return self._notify
+        else:
+            layers = resolve_ntfy_layers(raw)
+            url = layers.url
+            topic = layers.topic or default_ntfy_topic(self.configs.user)
+        return NotifyFacade(url=url, topic=topic)
+
+    @property
+    def settings(self) -> SettingsFacade:
+        """Return the Settings facade for the editable config.
+
+        ADR-035. The facade reads and writes the per-user
+        ``configs.yaml``; the Settings page is its only caller
+        this round.
+        """
+        if self._settings is None:
+            from ..settings.facade import SettingsFacade
+
+            self._settings = SettingsFacade(self)
+        return self._settings
 
     @property
     def backup(self) -> BackupFacade:

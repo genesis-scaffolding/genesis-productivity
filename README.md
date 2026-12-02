@@ -149,6 +149,24 @@ browser tab is closed.
 
 See ADR-029 for the design.
 
+### Where the notifications go
+
+The ntfy server URL and the topic are editable in the UI: Settings
+-> Notifications. The edit is stored in ``configs.yaml`` under the
+``ntfy:`` key, and it takes effect on the next notification, with
+no restart. The page shows which layer owns each value:
+
+- ``configs.yaml`` (the editable layer),
+- the environment variable ``GENESIS__NTFY__URL`` /
+  ``GENESIS__NTFY__TOPIC``, which keeps winning over the file
+  while it is set, or
+- the built-in default.
+
+The topic defaults to ``genesis-<hostname>-<user>``. The hostname
+is the container id when Genesis Productivity runs in a container,
+so the default topic changes on every restart. Set an explicit
+topic on the Settings page to pin it. See ADR-027 and ADR-035.
+
 ## Architecture
 
 - **core**: Facade and shared infrastructure

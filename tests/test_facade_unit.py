@@ -119,3 +119,47 @@ def test_facade_restart_server_stops_and_starts(monkeypatch: pytest.MonkeyPatch,
     assert fake.stopped is True  # type: ignore[attr-defined]
     assert fake.started is True  # start was called after stop
     assert fake.ensure_user_calls == ["alice"]
+
+
+def test_shutdown_leaves_the_focus_scheduler_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A facade shutdown must not stop the shared focus scheduler.
+
+    The scheduler is a per-user, per-process resource owned by
+    ``genesis.focus_scheduler.runtime``. Every API handler used to end
+    with ``facade.shutdown()``, which stopped the scheduler after the
+    first request, so the focus notifications died for the rest of the
+    process's life. ADR-036.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    fake = _FakeServer()
+    from genesis.core import facade as facade_module
+
+    monkeypatch.setattr(facade_module, "ServerManager", lambda *a, **kw: fake)
+
+    stopped: list[str] = []
+    monkeypatch.setattr(
+        "genesis.focus_scheduler.runtime.ensure_scheduler_running",
+        lambda user: None,
+    )
+    monkeypatch.setattr(
+        "genesis.focus_scheduler.runtime.stop_for_user",
+        lambda user: stopped.append(user),
+    )
+
+    configs_path = tmp_path / "config" / "genesis" / "alice" / "configs.yaml"
+    configs_path.parent.mkdir(parents=True, exist_ok=True)
+    configs_path.write_text("user: alice\n")
+
+    facade = Facade(configs_path, ensure_server=True)
+    facade._focus_scheduler = object()  # type: ignore[assignment]  # noqa: SLF001
+
+    facade.shutdown()
+
+    assert stopped == [], "shutdown must not stop the shared focus scheduler"
+
+    facade.stop_focus_scheduler()
+    assert stopped == ["alice"], "stop_focus_scheduler stops it deliberately"

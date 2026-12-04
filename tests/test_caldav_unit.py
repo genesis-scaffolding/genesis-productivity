@@ -1022,3 +1022,208 @@ class TestStaleObjectResilience:
 
         assert len(projects) == 1
         assert projects[0].uid == "alive-project"
+
+
+# =============================================================================
+# Direct object addressing (ADR-036)
+# =============================================================================
+
+
+def _ical_document(uid: str, summary: str = "Test task") -> str:
+    """Return a minimal VCALENDAR document holding one VTODO."""
+    return (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "PRODID:-//genesis//test//EN\r\n"
+        "BEGIN:VTODO\r\n"
+        f"UID:{uid}\r\n"
+        f"SUMMARY:{summary}\r\n"
+        "STATUS:NEEDS-ACTION\r\n"
+        "END:VTODO\r\n"
+        "END:VCALENDAR\r\n"
+    )
+
+
+class _StubResponse:
+    """A minimal stand-in for a python-caldav DAVResponse."""
+
+    def __init__(self, status: int, text: str = "", headers: dict | None = None) -> None:
+        self.status = status
+        self.raw = text
+        self.headers = headers or {}
+
+
+class _StubClient:
+    """A DAV client that answers from a canned table and records calls."""
+
+    def __init__(self, responses: dict[str, _StubResponse]) -> None:
+        self.responses = responses
+        self.calls: list[tuple[str, str, str, dict]] = []
+
+    def request(self, url: str, method: str = "GET", body: str = "", headers: dict | None = None):
+        self.calls.append((method, url, body, headers or {}))
+        return self.responses.get(url, _StubResponse(404))
+
+    def urls(self, method: str) -> list[str]:
+        return [url for called, url, _, _ in self.calls if called == method]
+
+
+class _StubCalDAVObject:
+    """A stand-in for a python-caldav CalendarObjectResource."""
+
+    def __init__(self, component) -> None:
+        self.icalendar_component = component
+        self.saved = 0
+        self.deleted = 0
+
+    def save(self) -> None:
+        self.saved += 1
+
+    def delete(self) -> None:
+        self.deleted += 1
+
+
+class _StubCalendar:
+    """A stand-in for a python-caldav Calendar."""
+
+    def __init__(self, url: str, client: _StubClient, objects: dict[str, object] | None = None) -> None:
+        self.url = url
+        self.client = client
+        self.objects = objects or {}
+        self.queries: list[str] = []
+
+    def object_by_uid(self, uid: str):
+        self.queries.append(uid)
+        if uid not in self.objects:
+            raise NotFoundError(uid, "404")
+        return self.objects[uid]
+
+
+class TestObjectAddressing:
+    """The addressing helper loads one object by href, with a fallback.
+
+    The href is a Radicale convention, not a CalDAV guarantee, so every
+    direct load is validated and the helper remembers a collection that
+    does not answer by href.
+    """
+
+    def test_href_is_the_uid_inside_the_collection(self) -> None:
+        from genesis.caldav.objects import object_href
+
+        cal = _StubCalendar("http://dav/cal/tasks/", _StubClient({}))
+
+        assert object_href(cal, "t-abc123") == "http://dav/cal/tasks/t-abc123.ics"
+
+    def test_direct_load_reads_the_href(self) -> None:
+        from genesis.caldav.objects import ObjectResolver
+
+        href = "http://dav/cal/tasks/t-abc123.ics"
+        client = _StubClient({href: _StubResponse(200, _ical_document("t-abc123"), {"Etag": "v1"})})
+        cal = _StubCalendar("http://dav/cal/tasks/", client)
+
+        obj = ObjectResolver().load(cal, "t-abc123")
+
+        assert obj is not None
+        assert str(obj.component["uid"]) == "t-abc123"
+        assert obj.etag == "v1"
+        assert client.urls("GET") == [href]
+        assert cal.queries == []
+
+    def test_save_sends_the_body_with_if_match(self) -> None:
+        from genesis.caldav.objects import ObjectResolver
+
+        href = "http://dav/cal/tasks/t-abc123.ics"
+        client = _StubClient(
+            {
+                href: _StubResponse(200, _ical_document("t-abc123"), {"Etag": "v1"}),
+            }
+        )
+        cal = _StubCalendar("http://dav/cal/tasks/", client)
+
+        obj = ObjectResolver().load(cal, "t-abc123")
+        assert obj is not None
+        del obj.component["summary"]
+        obj.component.add("summary", "Renamed")
+        obj.save()
+
+        method, url, body, headers = client.calls[-1]
+        assert method == "PUT"
+        assert url == href
+        assert headers["If-Match"] == "v1"
+        assert "SUMMARY:Renamed" in body
+
+    def test_missing_uid_falls_back_and_keeps_the_fast_path(self) -> None:
+        from genesis.caldav.objects import ObjectResolver
+
+        client = _StubClient({})
+        cal = _StubCalendar("http://dav/cal/tasks/", client)
+        resolver = ObjectResolver()
+
+        assert resolver.load(cal, "t-gone") is None
+        assert cal.queries == ["t-gone"]
+        # The object does not exist; the collection still answers by href.
+        assert resolver.supports_direct("http://dav/cal/tasks/") is True
+
+    def test_404_falls_back_to_the_filtered_query(self) -> None:
+        import icalendar
+
+        from genesis.caldav.objects import ObjectResolver
+
+        component = icalendar.Todo()
+        component.add("uid", "t-abc123")
+        component.add("summary", "Test task")
+        stub_object = _StubCalDAVObject(component)
+
+        client = _StubClient({})
+        cal = _StubCalendar("http://dav/cal/tasks/", client, {"t-abc123": stub_object})
+        resolver = ObjectResolver()
+
+        obj = resolver.load(cal, "t-abc123")
+
+        assert obj is not None
+        assert str(obj.component["uid"]) == "t-abc123"
+        assert cal.queries == ["t-abc123"]
+
+    def test_uid_mismatch_falls_back_to_the_filtered_query(self) -> None:
+        import icalendar
+
+        from genesis.caldav.objects import ObjectResolver
+
+        component = icalendar.Todo()
+        component.add("uid", "t-abc123")
+        component.add("summary", "Test task")
+        stub_object = _StubCalDAVObject(component)
+
+        href = "http://dav/cal/tasks/t-abc123.ics"
+        client = _StubClient({href: _StubResponse(200, _ical_document("t-other"))})
+        cal = _StubCalendar("http://dav/cal/tasks/", client, {"t-abc123": stub_object})
+        resolver = ObjectResolver()
+
+        obj = resolver.load(cal, "t-abc123")
+
+        assert obj is not None
+        assert cal.queries == ["t-abc123"]
+
+    def test_fallback_is_remembered_for_the_collection(self) -> None:
+        import icalendar
+
+        from genesis.caldav.objects import ObjectResolver
+
+        component = icalendar.Todo()
+        component.add("uid", "t-abc123")
+        component.add("summary", "Test task")
+        stub_object = _StubCalDAVObject(component)
+
+        client = _StubClient({})
+        cal = _StubCalendar("http://dav/cal/tasks/", client, {"t-abc123": stub_object})
+        resolver = ObjectResolver()
+
+        resolver.load(cal, "t-abc123")
+        assert resolver.supports_direct("http://dav/cal/tasks/") is False
+
+        client.calls.clear()
+        resolver.load(cal, "t-abc123")
+
+        # The second load goes straight to the filtered query.
+        assert client.urls("GET") == []
+        assert cal.queries == ["t-abc123", "t-abc123"]

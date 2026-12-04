@@ -30,6 +30,7 @@ from .ical import (
     task_from_ical,
     task_to_ical,
 )
+from .objects import CalDAVObject
 
 if TYPE_CHECKING:
     from icalendar import Component
@@ -114,10 +115,7 @@ def _get_events_calendar(facade: CalDAVFacade):
 
 def _try_load_event(facade: CalDAVFacade, uid: str):
     """Return the event object for uid in the events calendar, or None."""
-    try:
-        return _get_events_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    return facade.load_object(facade.EVENTS_COLLECTION, uid)
 
 
 # -----------------------------------------------------------------------------
@@ -151,14 +149,11 @@ def create_task(facade: CalDAVFacade, data: TaskCreate) -> Task:
 
 def get_task(facade: CalDAVFacade, uid: str) -> Task | None:
     """Get a task by UID, or None if not found."""
-    try:
-        obj = _get_tasks_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.TASKS_COLLECTION, uid)
     if obj is None:
         return None
     try:
-        return task_from_ical(obj.icalendar_component)
+        return task_from_ical(obj.component)
     except Exception:
         return None
 
@@ -284,39 +279,47 @@ def list_tasks(
     return tasks
 
 
-def update_task(facade: CalDAVFacade, uid: str, data: TaskUpdate) -> Task | None:
+def update_task(
+    facade: CalDAVFacade,
+    uid: str,
+    data: TaskUpdate,
+    *,
+    obj: CalDAVObject | None = None,
+) -> Task | None:
     """Update an existing task.
 
     Loads the task, mutates the icalendar component in place, and saves.
     Does NOT delete-then-recreate. The shadow VEVENT is reconciled after
     the task write so the calendar state matches the task state.
+
+    ``obj`` is an already-loaded task object. Passing it in lets a
+    caller that has read the task avoid a second lookup (ADR-036).
     """
-    try:
-        obj = _get_tasks_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    if obj is None:
+        obj = facade.load_object(facade.TASKS_COLLECTION, uid)
     if obj is None:
         return None
 
     try:
-        task = task_from_ical(obj.icalendar_component)
+        task = task_from_ical(obj.component)
     except Exception:
         return None
 
     apply_task_update(task, data)
 
-    populate_task(obj.icalendar_component, task)
+    populate_task(obj.component, task)
     obj.save()
     reconcile_shadow(facade, task)
     return task
 
 
-def delete_task(facade: CalDAVFacade, uid: str) -> bool:
-    """Delete a task and its shadow VEVENT."""
-    try:
-        obj = _get_tasks_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return False
+def delete_task(facade: CalDAVFacade, uid: str, *, obj: CalDAVObject | None = None) -> bool:
+    """Delete a task and its shadow VEVENT.
+
+    ``obj`` is an already-loaded task object; see :func:`update_task`.
+    """
+    if obj is None:
+        obj = facade.load_object(facade.TASKS_COLLECTION, uid)
     if obj is None:
         return False
 
@@ -350,7 +353,7 @@ def reconcile_shadow(facade: CalDAVFacade, task: Task) -> None:
 
     existing = _try_load_event(facade, task.uid)
     if existing is not None:
-        _populate_shadow(existing.icalendar_component, shadow_event)
+        _populate_shadow(existing.component, shadow_event)
         existing.save()
     else:
         _get_events_calendar(facade).save_event(event_to_ical(shadow_event))
@@ -415,13 +418,10 @@ def _clear_project_id_on_tasks(facade: CalDAVFacade, project_uid: str) -> None:
     for task in list_tasks(facade, project_id=project_uid):
         task.project_id = None
         task.modified = now_utc()
-        try:
-            obj = _get_tasks_calendar(facade).object_by_uid(task.uid)
-        except Exception:
-            continue
+        obj = facade.load_object(facade.TASKS_COLLECTION, task.uid)
         if obj is None:
             continue
-        populate_task(obj.icalendar_component, task)
+        populate_task(obj.component, task)
         try:
             obj.save()
         except Exception:

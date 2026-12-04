@@ -1128,3 +1128,197 @@ def test_journal_task_id_survives_markdown_round_trip(api_server_real: TestClien
     ).json()
     assert listing["total"] == 1
     assert listing["items"][0]["uid"] == entry["uid"]
+
+
+# ---------------------------------------------------------------------------
+# Batch task update (ADR-036)
+# ---------------------------------------------------------------------------
+
+
+def test_task_batch_update_applies_every_item(api_server: TestClient) -> None:
+    """One request updates every item and reports no error."""
+    token = _login(api_server)
+    headers = _auth(token)
+    first = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
+    second = api_server.post("/productivity/tasks", json={"title": "two"}, headers=headers).json()
+
+    resp = api_server.patch(
+        "/productivity/tasks/batch",
+        json={
+            "items": [
+                {"uid": first["uid"], "status": "in-progress"},
+                {"uid": second["uid"], "title": "renamed"},
+            ]
+        },
+        headers=headers,
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["errors"] == []
+    assert [item["uid"] for item in body["items"]] == [first["uid"], second["uid"]]
+    assert body["items"][0]["status"] == "in-progress"
+    assert body["items"][1]["title"] == "renamed"
+
+
+def test_task_batch_update_stops_at_the_first_failure(api_server: TestClient) -> None:
+    """The failing item is reported; the items before it stay applied."""
+    token = _login(api_server)
+    headers = _auth(token)
+    first = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
+
+    resp = api_server.patch(
+        "/productivity/tasks/batch",
+        json={
+            "items": [
+                {"uid": first["uid"], "status": "in-progress"},
+                {"uid": "does-not-exist", "status": "in-progress"},
+                {"uid": first["uid"], "title": "never applied"},
+            ]
+        },
+        headers=headers,
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert [item["uid"] for item in body["items"]] == [first["uid"]]
+    assert body["errors"] == [{"uid": "does-not-exist", "detail": "Task not found"}]
+
+    # The applied item stays applied, the later one was never touched.
+    fetched = api_server.get(f"/productivity/tasks/{first['uid']}", headers=headers).json()
+    assert fetched["status"] == "in-progress"
+    assert fetched["title"] == "one"
+
+
+def test_task_batch_update_refuses_a_series_owned_field(api_server: TestClient) -> None:
+    """The refusal carries the same message the single-item path returns."""
+    token = _login(api_server)
+    headers = _auth(token)
+    created = api_server.post(
+        "/productivity/tasks",
+        json={
+            "title": "Pay rent",
+            "assigned_date": "2026-11-21",
+            "recurrence": {"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    occurrence_uid = created.json()["uid"]
+
+    single = api_server.patch(
+        f"/productivity/tasks/{occurrence_uid}",
+        json={"assigned_date": "2026-12-21"},
+        headers=headers,
+    )
+    assert single.status_code == 409, single.text
+
+    batch = api_server.patch(
+        "/productivity/tasks/batch",
+        json={"items": [{"uid": occurrence_uid, "assigned_date": "2026-12-21"}]},
+        headers=headers,
+    )
+    assert batch.status_code == 200, batch.text
+    body = batch.json()
+    assert body["items"] == []
+    assert len(body["errors"]) == 1
+    assert body["errors"][0]["uid"] == occurrence_uid
+    assert body["errors"][0]["detail"] == single.json()["detail"]
+
+
+def test_task_batch_update_with_no_items(api_server: TestClient) -> None:
+    """An empty batch is a no-op."""
+    token = _login(api_server)
+
+    resp = api_server.patch(
+        "/productivity/tasks/batch",
+        json={"items": []},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"items": [], "errors": []}
+
+
+def test_task_batch_update_does_not_change_the_single_item_path(api_server: TestClient) -> None:
+    """PATCH /tasks/{uid} keeps its own contract."""
+    token = _login(api_server)
+    headers = _auth(token)
+    task = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
+
+    resp = api_server.patch(
+        f"/productivity/tasks/{task['uid']}",
+        json={"status": "in-progress"},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "in-progress"
+
+    missing = api_server.patch(
+        "/productivity/tasks/does-not-exist",
+        json={"status": "in-progress"},
+        headers=headers,
+    )
+    assert missing.status_code == 404
+
+
+@pytest.mark.integration
+def test_task_batch_update_round_trips_through_radicale(api_server_real: TestClient) -> None:
+    """The batch endpoint writes every item to the real storage."""
+    token = _login(api_server_real)
+    headers = _auth(token)
+    uids = []
+    for index in range(3):
+        created = api_server_real.post(
+            "/productivity/tasks",
+            json={"title": f"batch {index}"},
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+        uids.append(created.json()["uid"])
+
+    resp = api_server_real.patch(
+        "/productivity/tasks/batch",
+        json={"items": [{"uid": uid, "status": "in-progress"} for uid in uids]},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["errors"] == []
+    assert [item["uid"] for item in body["items"]] == uids
+
+    for uid in uids:
+        fetched = api_server_real.get(f"/productivity/tasks/{uid}", headers=headers).json()
+        assert fetched["status"] == "in-progress"
+
+
+def test_a_request_does_not_shut_the_facade_down(api_server: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cached facade is shared: a request must not stop it.
+
+    Shutting it down stopped the shared Radicale server and the shared
+    focus scheduler, and neither was ever restarted, so the focus
+    notifications died after the first request. ADR-036.
+    """
+    from genesis.api.routers import productivity as productivity_router
+
+    calls: list[str] = []
+    original_facade = productivity_router._facade
+
+    def _tracking_facade(subject: str):
+        facade = original_facade(subject)
+        original_shutdown = facade.shutdown
+
+        def _shutdown() -> None:
+            calls.append("shutdown")
+            original_shutdown()
+
+        facade.shutdown = _shutdown  # type: ignore[method-assign]
+        return facade
+
+    monkeypatch.setattr(productivity_router, "_facade", _tracking_facade)
+
+    token = _login(api_server)
+    resp = api_server.get("/productivity/tasks", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert calls == []

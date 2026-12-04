@@ -20,6 +20,7 @@ endpoints: ``GET /recurrences``, ``GET /recurrences/{uid}``,
 
 from __future__ import annotations
 
+import atexit
 import re
 import threading
 from datetime import UTC, date, datetime, time, timedelta
@@ -79,6 +80,9 @@ from ..schemas import (
     StatisticsOut,
     StatisticsPeriod,
     Status,
+    TaskBatchErrorOut,
+    TaskBatchUpdateIn,
+    TaskBatchUpdateOut,
     TaskCreateIn,
     TaskListOut,
     TaskOut,
@@ -111,6 +115,11 @@ _PROJECT_FOOTER_RE = re.compile(r"^> Project: (.+)$", re.MULTILINE)
 # localhost socket connect) so a dead Radicale self-heals on the next
 # request: Facade.__init__ re-runs ServerManager.start() when the port is
 # down.
+#
+# The cached facade is SHARED: a request must not shut it down. Shutting
+# it down would stop the Radicale server and the focus scheduler that the
+# next request depends on (ADR-036). The facade is closed when it leaves
+# the cache, and the cache is closed when the process exits.
 
 _facade_cache: dict[str, Facade] = {}
 _facade_cache_lock = threading.Lock()
@@ -141,9 +150,39 @@ def _facade(subject: str) -> Facade:
 
 
 def _facade_cache_clear() -> None:
-    """Drop all cached facades (tests, config reload)."""
+    """Drop all cached facades (tests, config reload).
+
+    A facade that leaves the cache is closed: it stops the DAV server
+    it started and the focus scheduler it registered.
+    """
     with _facade_cache_lock:
+        facades = list(_facade_cache.values())
         _facade_cache.clear()
+    for facade in facades:
+        _close_facade(facade)
+
+
+def _close_facade(facade: Facade) -> None:
+    """Close one facade: stop its scheduler and the DAV server it started."""
+    try:
+        facade.stop_focus_scheduler()
+    except Exception:
+        pass
+    try:
+        facade.shutdown()
+    except Exception:
+        pass
+
+
+@atexit.register
+def _shutdown_cached_facades() -> None:
+    """Close every cached facade when the process exits.
+
+    The API process owns the Radicale server it started and the focus
+    scheduler it registered; both must be released on exit, not after
+    every request.
+    """
+    _facade_cache_clear()
 
 
 def _server_range(
@@ -368,24 +407,21 @@ def list_projects(
     limit: Annotated[int | None, Query()] = None,
 ) -> ProjectListOut:
     facade = _facade(subject)
-    try:
-        entity_status = wire_to_project_status(project_status) if project_status is not None else None
-        all_projects = facade.caldav.list_projects(
-            status=entity_status,
-            search=search_query,
-            sort_by=sort_by,
-            sort_order=order,
-        )
-        items = [_project_to_wire(p) for p in all_projects]
-        page, total, offset, limit = _paginate(items, offset, limit)
-        return ProjectListOut(
-            items=page,
-            total=total,
-            offset=offset,
-            limit=limit,
-        )
-    finally:
-        facade.shutdown()
+    entity_status = wire_to_project_status(project_status) if project_status is not None else None
+    all_projects = facade.caldav.list_projects(
+        status=entity_status,
+        search=search_query,
+        sort_by=sort_by,
+        sort_order=order,
+    )
+    items = [_project_to_wire(p) for p in all_projects]
+    page, total, offset, limit = _paginate(items, offset, limit)
+    return ProjectListOut(
+        items=page,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -394,24 +430,21 @@ def create_project(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
     facade = _facade(subject)
-    try:
-        project = facade.caldav.create_project(
-            ProjectCreate(
-                name=body.name,
-                description=body.description,
-                start_date=body.start_date,
-                deadline=body.deadline,
-            )
+    project = facade.caldav.create_project(
+        ProjectCreate(
+            name=body.name,
+            description=body.description,
+            start_date=body.start_date,
+            deadline=body.deadline,
         )
-        # Status is only settable via update on the entity side.
-        if body.status != Status.NEEDS_ACTION:
-            project = facade.caldav.update_project(
-                project.uid,
-                ProjectUpdate(status=wire_to_project_status(body.status)),
-            )
-        return _project_to_wire(project)
-    finally:
-        facade.shutdown()
+    )
+    # Status is only settable via update on the entity side.
+    if body.status != Status.NEEDS_ACTION:
+        project = facade.caldav.update_project(
+            project.uid,
+            ProjectUpdate(status=wire_to_project_status(body.status)),
+        )
+    return _project_to_wire(project)
 
 
 @router.get("/projects/{uid}", response_model=ProjectOut)
@@ -420,13 +453,10 @@ def read_project(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
     facade = _facade(subject)
-    try:
-        project = facade.caldav.get_project(uid)
-        if project is None:
-            raise HTTPException(status_code=404, detail="Project not found")
-        return _project_to_wire(project)
-    finally:
-        facade.shutdown()
+    project = facade.caldav.get_project(uid)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _project_to_wire(project)
 
 
 @router.patch("/projects/{uid}", response_model=ProjectOut)
@@ -436,28 +466,25 @@ def update_project(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
     facade = _facade(subject)
-    try:
+    update_kwargs: dict[str, Any] = {}
+    if body.name is not None:
+        update_kwargs["name"] = body.name
+    if body.description is not None:
+        update_kwargs["description"] = body.description
+    if body.start_date is not None:
+        update_kwargs["start_date"] = body.start_date
+    if body.deadline is not None:
+        update_kwargs["deadline"] = body.deadline
+    if body.status is not None:
+        update_kwargs["status"] = wire_to_project_status(body.status)
+
+    if update_kwargs:
+        project = facade.caldav.update_project(uid, ProjectUpdate(**update_kwargs))
+    else:
         project = facade.caldav.get_project(uid)
-        if project is None:
-            raise HTTPException(status_code=404, detail="Project not found")
-
-        update_kwargs: dict[str, Any] = {}
-        if body.name is not None:
-            update_kwargs["name"] = body.name
-        if body.description is not None:
-            update_kwargs["description"] = body.description
-        if body.start_date is not None:
-            update_kwargs["start_date"] = body.start_date
-        if body.deadline is not None:
-            update_kwargs["deadline"] = body.deadline
-        if body.status is not None:
-            update_kwargs["status"] = wire_to_project_status(body.status)
-
-        if update_kwargs:
-            project = facade.caldav.update_project(uid, ProjectUpdate(**update_kwargs))
-        return _project_to_wire(project)
-    finally:
-        facade.shutdown()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _project_to_wire(project)
 
 
 @router.delete("/projects/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -466,11 +493,8 @@ def delete_project(
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
     facade = _facade(subject)
-    try:
-        if not facade.caldav.delete_project(uid):
-            raise HTTPException(status_code=404, detail="Project not found")
-    finally:
-        facade.shutdown()
+    if not facade.caldav.delete_project(uid):
+        raise HTTPException(status_code=404, detail="Project not found")
 
 
 # ---------------------------------------------------------------------------
@@ -512,94 +536,91 @@ def list_tasks(
     limit: Annotated[int | None, Query()] = None,
 ) -> TaskListOut:
     facade = _facade(subject)
-    try:
-        server_start, server_end = _server_range(
-            hard_deadline_start, hard_deadline_end, scheduled_start_start, scheduled_start_end
-        )
-        all_tasks = facade.caldav.list_tasks(
-            project_id=project_id,
-            status=wire_to_task_status(task_status) if task_status is not None else None,
-            start=server_start,
-            end=server_end,
-            completed_at_start=completed_at_start,
-            completed_at_end=completed_at_end,
-            series_uid=series_uid,
-            sort_by=_task_sort_field(sort_by),
-            sort_order=order,
-        )
+    server_start, server_end = _server_range(
+        hard_deadline_start, hard_deadline_end, scheduled_start_start, scheduled_start_end
+    )
+    all_tasks = facade.caldav.list_tasks(
+        project_id=project_id,
+        status=wire_to_task_status(task_status) if task_status is not None else None,
+        start=server_start,
+        end=server_end,
+        completed_at_start=completed_at_start,
+        completed_at_end=completed_at_end,
+        series_uid=series_uid,
+        sort_by=_task_sort_field(sort_by),
+        sort_order=order,
+    )
 
-        # The CalDAV SUMMARY filter only matches the iCal SUMMARY
-        # field. For a useful full-text search_query we extend the
-        # match to also cover the description. Done client-side here
-        # so the iCal-side SUMMARY filter doesn't pre-truncate the
-        # candidate set.
-        if search_query:
-            needle = search_query.lower()
-            all_tasks = [
-                t
-                for t in all_tasks
-                if needle in t.title.lower() or (t.description is not None and needle in t.description.lower())
-            ]
+    # The CalDAV SUMMARY filter only matches the iCal SUMMARY
+    # field. For a useful full-text search_query we extend the
+    # match to also cover the description. Done client-side here
+    # so the iCal-side SUMMARY filter doesn't pre-truncate the
+    # candidate set.
+    if search_query:
+        needle = search_query.lower()
+        all_tasks = [
+            t
+            for t in all_tasks
+            if needle in t.title.lower() or (t.description is not None and needle in t.description.lower())
+        ]
 
-        # The CalDAV time-range is only a pre-filter: it matches the
-        # component's DTSTART/DUE span, never a single property such as
-        # X-ASSIGNED-DATE, and it cannot express a conjunction of
-        # per-field windows. The AND of the three windows below is
-        # therefore applied client-side here, and this block is the
-        # source of truth for the result.
-        def in_range(
-            dt: date | datetime | None,
-            start: date | datetime | None,
-            end: date | datetime | None,
-        ) -> bool:
-            if dt is None:
-                return start is None and end is None
-            # Normalize all three to ``date`` so a calendar-day bound
-            # on one side compares cleanly against either a ``date``
-            # field (assigned_date) or a ``datetime`` field
-            # (hard_deadline / scheduled_start) on the other.
-            d = dt.date() if isinstance(dt, datetime) else dt
-            if start:
-                s = start.date() if isinstance(start, datetime) else start
-                if d < s:
-                    return False
-            if end:
-                e = end.date() if isinstance(end, datetime) else end
-                if d > e:
-                    return False
-            return True
+    # The CalDAV time-range is only a pre-filter: it matches the
+    # component's DTSTART/DUE span, never a single property such as
+    # X-ASSIGNED-DATE, and it cannot express a conjunction of
+    # per-field windows. The AND of the three windows below is
+    # therefore applied client-side here, and this block is the
+    # source of truth for the result.
+    def in_range(
+        dt: date | datetime | None,
+        start: date | datetime | None,
+        end: date | datetime | None,
+    ) -> bool:
+        if dt is None:
+            return start is None and end is None
+        # Normalize all three to ``date`` so a calendar-day bound
+        # on one side compares cleanly against either a ``date``
+        # field (assigned_date) or a ``datetime`` field
+        # (hard_deadline / scheduled_start) on the other.
+        d = dt.date() if isinstance(dt, datetime) else dt
+        if start:
+            s = start.date() if isinstance(start, datetime) else start
+            if d < s:
+                return False
+        if end:
+            e = end.date() if isinstance(end, datetime) else end
+            if d > e:
+                return False
+        return True
 
-        if (
-            assigned_date_start
-            or assigned_date_end
-            or hard_deadline_start
-            or hard_deadline_end
-            or scheduled_start_start
-            or scheduled_start_end
-        ):
-            filtered = []
-            for t in all_tasks:
-                if not in_range(t.assigned_date, assigned_date_start, assigned_date_end):
-                    continue
-                if not in_range(t.hard_deadline, hard_deadline_start, hard_deadline_end):
-                    continue
-                if not in_range(t.scheduled_start, scheduled_start_start, scheduled_start_end):
-                    continue
-                filtered.append(t)
-            all_tasks = filtered
+    if (
+        assigned_date_start
+        or assigned_date_end
+        or hard_deadline_start
+        or hard_deadline_end
+        or scheduled_start_start
+        or scheduled_start_end
+    ):
+        filtered = []
+        for t in all_tasks:
+            if not in_range(t.assigned_date, assigned_date_start, assigned_date_end):
+                continue
+            if not in_range(t.hard_deadline, hard_deadline_start, hard_deadline_end):
+                continue
+            if not in_range(t.scheduled_start, scheduled_start_start, scheduled_start_end):
+                continue
+            filtered.append(t)
+        all_tasks = filtered
 
-        series_by_uid = _series_by_uid(facade, all_tasks)
-        items = [_task_to_wire(t, series_by_uid.get(t.recurrence_series_uid or "")) for t in all_tasks]
-        page, total, offset, limit = _paginate(items, offset, limit)
+    series_by_uid = _series_by_uid(facade, all_tasks)
+    items = [_task_to_wire(t, series_by_uid.get(t.recurrence_series_uid or "")) for t in all_tasks]
+    page, total, offset, limit = _paginate(items, offset, limit)
 
-        return TaskListOut(
-            items=page,
-            total=total,
-            offset=offset,
-            limit=limit,
-        )
-    finally:
-        facade.shutdown()
+    return TaskListOut(
+        items=page,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
@@ -608,28 +629,25 @@ def create_task(
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
     facade = _facade(subject)
-    try:
-        data = TaskCreate(
-            title=body.title,
-            description=body.description,
-            hard_deadline=body.hard_deadline,
-            assigned_date=body.assigned_date,
-            scheduled_start=body.scheduled_start,
-            scheduled_duration=body.duration_minutes,
-            priority=body.priority,
-            project_id=body.project_id,
+    data = TaskCreate(
+        title=body.title,
+        description=body.description,
+        hard_deadline=body.hard_deadline,
+        assigned_date=body.assigned_date,
+        scheduled_start=body.scheduled_start,
+        scheduled_duration=body.duration_minutes,
+        priority=body.priority,
+        project_id=body.project_id,
+    )
+    if body.recurrence is not None:
+        return _create_recurrent_task(facade, body, data)
+    task = facade.caldav.create_task(data)
+    if body.status != Status.NEEDS_ACTION:
+        task = facade.caldav.update_task(
+            task.uid,
+            TaskUpdate(status=wire_to_task_status(body.status)),
         )
-        if body.recurrence is not None:
-            return _create_recurrent_task(facade, body, data)
-        task = facade.caldav.create_task(data)
-        if body.status != Status.NEEDS_ACTION:
-            task = facade.caldav.update_task(
-                task.uid,
-                TaskUpdate(status=wire_to_task_status(body.status)),
-            )
-        return _task_to_wire(task)
-    finally:
-        facade.shutdown()
+    return _task_to_wire(task)
 
 
 def _create_recurrent_task(facade: Facade, body: TaskCreateIn, data: TaskCreate) -> TaskOut:
@@ -668,14 +686,86 @@ def read_task(
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
     facade = _facade(subject)
-    try:
-        task = facade.caldav.get_task(uid)
+    task = facade.caldav.get_task(uid)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
+    return _task_to_wire(task, series)
+
+
+def _task_update_kwargs(body: TaskUpdateIn) -> dict[str, Any]:
+    """Build the entity-level update kwargs from a wire task update.
+
+    A field that was not sent keeps the task's current value; a
+    nullable field that was explicitly sent as ``null`` clears it.
+    """
+    kwargs: dict[str, Any] = {}
+    if body.title is not None:
+        kwargs["title"] = body.title
+    if body.description is not None:
+        kwargs["description"] = body.description
+    if body.assigned_date is not None:
+        kwargs["assigned_date"] = body.assigned_date
+    if body.clear_assigned_date:
+        kwargs["clear_assigned_date"] = True
+    if body.hard_deadline is not None:
+        kwargs["hard_deadline"] = body.hard_deadline
+    if body.scheduled_start is not None:
+        kwargs["scheduled_start"] = body.scheduled_start
+    if body.clear_scheduled_start:
+        kwargs["clear_scheduled_start"] = True
+    if body.duration_minutes is not None:
+        kwargs["scheduled_duration"] = body.duration_minutes
+    if body.priority is not None:
+        kwargs["priority"] = body.priority
+    if body.project_id is not None:
+        kwargs["project_id"] = body.project_id
+    if body.clear_project_id:
+        kwargs["clear_project_id"] = True
+    if body.status is not None:
+        kwargs["status"] = wire_to_task_status(body.status)
+    return kwargs
+
+
+@router.patch("/tasks/batch", response_model=TaskBatchUpdateOut)
+def batch_update_tasks(
+    body: TaskBatchUpdateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> TaskBatchUpdateOut:
+    """Apply a batch of task updates in one request.
+
+    The items are applied in order. The first failing item stops the
+    batch and is reported in ``errors``; the items applied before it
+    stay applied. The batch is not atomic, exactly like the per-item
+    loop the CLI used before this endpoint existed.
+
+    A write that changes a series-owned field of an occurrence is
+    refused with the same message the single-item path returns in its
+    409.
+    """
+    facade = _facade(subject)
+    items: list[TaskOut] = []
+    errors: list[TaskBatchErrorOut] = []
+    for entry in body.items:
+        kwargs = _task_update_kwargs(entry)
+        completing = entry.status is not None and wire_to_task_status(entry.status) == TaskStatus.COMPLETED
+        try:
+            task = facade.caldav.update_task(entry.uid, TaskUpdate(**kwargs))
+        except ValueError as exc:
+            errors.append(TaskBatchErrorOut(uid=entry.uid, detail=str(exc)))
+            break
         if task is None:
-            raise HTTPException(status_code=404, detail="Task not found")
+            errors.append(TaskBatchErrorOut(uid=entry.uid, detail="Task not found"))
+            break
+        if completing and task.status == TaskStatus.COMPLETED:
+            facade._fire_xp_safely(
+                facade.record_xp_event,
+                task_id=entry.uid,
+                occurred_at=task.completed_at,
+            )
         series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
-        return _task_to_wire(task, series)
-    finally:
-        facade.shutdown()
+        items.append(_task_to_wire(task, series))
+    return TaskBatchUpdateOut(items=items, errors=errors)
 
 
 @router.patch("/tasks/{uid}", response_model=TaskOut)
@@ -685,68 +775,42 @@ def update_task(
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
     facade = _facade(subject)
-    try:
+    kwargs = _task_update_kwargs(body)
+
+    if not kwargs:
         existing = facade.caldav.get_task(uid)
         if existing is None:
             raise HTTPException(status_code=404, detail="Task not found")
+        existing_series = (
+            facade.caldav.get_series(existing.recurrence_series_uid) if existing.recurrence_series_uid else None
+        )
+        return _task_to_wire(existing, existing_series)
 
-        kwargs: dict[str, Any] = {}
-        if body.title is not None:
-            kwargs["title"] = body.title
-        if body.description is not None:
-            kwargs["description"] = body.description
-        if body.assigned_date is not None:
-            kwargs["assigned_date"] = body.assigned_date
-        if body.clear_assigned_date:
-            kwargs["clear_assigned_date"] = True
-        if body.hard_deadline is not None:
-            kwargs["hard_deadline"] = body.hard_deadline
-        if body.scheduled_start is not None:
-            kwargs["scheduled_start"] = body.scheduled_start
-        if body.clear_scheduled_start:
-            kwargs["clear_scheduled_start"] = True
-        if body.duration_minutes is not None:
-            kwargs["scheduled_duration"] = body.duration_minutes
-        if body.priority is not None:
-            kwargs["priority"] = body.priority
-        if body.project_id is not None:
-            kwargs["project_id"] = body.project_id
-        if body.clear_project_id:
-            kwargs["clear_project_id"] = True
-        if body.status is not None:
-            kwargs["status"] = wire_to_task_status(body.status)
+    # Capture the completion intent BEFORE the caldav write so
+    # we know whether to fire XP afterwards (ADR-026). The body
+    # already declared ``status`` in the model dump if it was
+    # changed.
+    completing = body.status is not None and wire_to_task_status(body.status) == TaskStatus.COMPLETED
 
-        if not kwargs:
-            existing_series = (
-                facade.caldav.get_series(existing.recurrence_series_uid) if existing.recurrence_series_uid else None
-            )
-            return _task_to_wire(existing, existing_series)
+    try:
+        task = facade.caldav.update_task(uid, TaskUpdate(**kwargs))
+    except ValueError as exc:
+        # The series owns the schedule of its occurrences: a write
+        # that changes a series-owned field of an occurrence is
+        # refused with 409 and the message names the series.
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
 
-        # Capture the completion intent BEFORE the caldav write so
-        # we know whether to fire XP afterwards (ADR-026). The body
-        # already declared ``status`` in the model dump if it was
-        # changed.
-        completing = body.status is not None and wire_to_task_status(body.status) == TaskStatus.COMPLETED
+    if completing and task.status == TaskStatus.COMPLETED:
+        facade._fire_xp_safely(
+            facade.record_xp_event,
+            task_id=uid,
+            occurred_at=task.completed_at,
+        )
 
-        try:
-            task = facade.caldav.update_task(uid, TaskUpdate(**kwargs))
-        except ValueError as exc:
-            # The series owns the schedule of its occurrences: a write
-            # that changes a series-owned field of an occurrence is
-            # refused with 409 and the message names the series.
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-        if completing and task is not None and task.status == TaskStatus.COMPLETED:
-            facade._fire_xp_safely(
-                facade.record_xp_event,
-                task_id=uid,
-                occurred_at=task.completed_at,
-            )
-
-        series = facade.caldav.get_series(task.recurrence_series_uid) if task and task.recurrence_series_uid else None
-        return _task_to_wire(task, series)
-    finally:
-        facade.shutdown()
+    series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
+    return _task_to_wire(task, series)
 
 
 # ---------------------------------------------------------------------------
@@ -800,12 +864,9 @@ def list_recurrence_series(
     their status, and their next occurrence.
     """
     facade = _facade(subject)
-    try:
-        summaries = facade.caldav.list_series_summaries()
-        items = [_series_summary_to_wire(summary) for summary in summaries]
-        return RecurrenceSeriesListOut(items=items, total=len(items))
-    finally:
-        facade.shutdown()
+    summaries = facade.caldav.list_series_summaries()
+    items = [_series_summary_to_wire(summary) for summary in summaries]
+    return RecurrenceSeriesListOut(items=items, total=len(items))
 
 
 @router.get("/recurrences/{series_uid}", response_model=RecurrenceSeriesOut)
@@ -815,49 +876,46 @@ def read_recurrence_series(
 ) -> RecurrenceSeriesOut:
     """Inspect one recurrence series."""
     facade = _facade(subject)
-    try:
-        state = facade.caldav.get_series_state(series_uid)
-        if state is None:
-            raise HTTPException(status_code=404, detail="Recurrence series not found")
-        return RecurrenceSeriesOut(
-            uid=state.uid,
-            frequency=RecurrenceFrequencyWire(state.frequency.value),
-            interval=state.interval,
-            anchor=RecurrenceAnchorWire(state.anchor.value),
-            start_date=state.start_date,
-            end_date=state.end_date,
-            materialized_future_count=state.materialized_future_count,
-            active=state.active,
-            stop_reason=state.stop_reason,
-            current_task_uid=state.current_task_uid,
-            next_occurrence_date=state.next_occurrence_date,
-            future_occurrences=[
-                SeriesFutureOccurrenceOut(
-                    uid=occurrence.uid,
-                    index=occurrence.index,
-                    occurrence_date=occurrence.occurrence_date,
-                )
-                for occurrence in state.future_occurrences
-            ],
-            template=RecurrenceTemplateOut(
-                title=state.template.title,
-                description=state.template.description,
-                project_id=state.template.project_id,
-                priority=state.template.priority,
-                scheduled_duration=state.template.scheduled_duration,
-                deadline_local_time=(
-                    state.template.deadline_local_time.isoformat() if state.template.deadline_local_time else None
-                ),
-                scheduled_local_time=(
-                    state.template.scheduled_local_time.isoformat() if state.template.scheduled_local_time else None
-                ),
-                assigned_offset_days=state.template.assigned_offset_days,
-                deadline_offset_days=state.template.deadline_offset_days,
-                scheduled_offset_days=state.template.scheduled_offset_days,
+    state = facade.caldav.get_series_state(series_uid)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Recurrence series not found")
+    return RecurrenceSeriesOut(
+        uid=state.uid,
+        frequency=RecurrenceFrequencyWire(state.frequency.value),
+        interval=state.interval,
+        anchor=RecurrenceAnchorWire(state.anchor.value),
+        start_date=state.start_date,
+        end_date=state.end_date,
+        materialized_future_count=state.materialized_future_count,
+        active=state.active,
+        stop_reason=state.stop_reason,
+        current_task_uid=state.current_task_uid,
+        next_occurrence_date=state.next_occurrence_date,
+        future_occurrences=[
+            SeriesFutureOccurrenceOut(
+                uid=occurrence.uid,
+                index=occurrence.index,
+                occurrence_date=occurrence.occurrence_date,
+            )
+            for occurrence in state.future_occurrences
+        ],
+        template=RecurrenceTemplateOut(
+            title=state.template.title,
+            description=state.template.description,
+            project_id=state.template.project_id,
+            priority=state.template.priority,
+            scheduled_duration=state.template.scheduled_duration,
+            deadline_local_time=(
+                state.template.deadline_local_time.isoformat() if state.template.deadline_local_time else None
             ),
-        )
-    finally:
-        facade.shutdown()
+            scheduled_local_time=(
+                state.template.scheduled_local_time.isoformat() if state.template.scheduled_local_time else None
+            ),
+            assigned_offset_days=state.template.assigned_offset_days,
+            deadline_offset_days=state.template.deadline_offset_days,
+            scheduled_offset_days=state.template.scheduled_offset_days,
+        ),
+    )
 
 
 @router.patch("/recurrences/{series_uid}", response_model=RecurrenceSeriesUpdateOut)
@@ -877,29 +935,26 @@ def update_recurrence_series(
     date before the start date is a 422.
     """
     facade = _facade(subject)
+    series = facade.caldav.get_series(series_uid)
+    if series is None:
+        raise HTTPException(status_code=404, detail="Recurrence series not found")
+    if series.stop_reason == "cancelled":
+        raise HTTPException(status_code=409, detail="Recurrence series is cancelled and cannot be changed")
     try:
-        series = facade.caldav.get_series(series_uid)
-        if series is None:
-            raise HTTPException(status_code=404, detail="Recurrence series not found")
-        if series.stop_reason == "cancelled":
-            raise HTTPException(status_code=409, detail="Recurrence series is cancelled and cannot be changed")
-        try:
-            result = facade.caldav.update_series(series_uid, _series_update_from_wire(body))
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return RecurrenceSeriesUpdateOut(
-            series_uid=result.series_uid,
-            active=result.active,
-            end_date=result.end_date,
-            materialized_future_count=result.materialized_future_count,
-            current_task_uid=result.current_task_uid,
-            next_occurrence_date=result.next_occurrence_date,
-            updated_task_uids=result.updated_task_uids,
-            created_task_uids=result.created_task_uids,
-            canceled_task_uids=result.canceled_task_uids,
-        )
-    finally:
-        facade.shutdown()
+        result = facade.caldav.update_series(series_uid, _series_update_from_wire(body))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return RecurrenceSeriesUpdateOut(
+        series_uid=result.series_uid,
+        active=result.active,
+        end_date=result.end_date,
+        materialized_future_count=result.materialized_future_count,
+        current_task_uid=result.current_task_uid,
+        next_occurrence_date=result.next_occurrence_date,
+        updated_task_uids=result.updated_task_uids,
+        created_task_uids=result.created_task_uids,
+        canceled_task_uids=result.canceled_task_uids,
+    )
 
 
 @router.post("/recurrences/{series_uid}/cancel", response_model=CancelSeriesOut)
@@ -914,20 +969,17 @@ def cancel_recurrence_series(
     idempotent.
     """
     facade = _facade(subject)
+    if facade.caldav.get_series(series_uid) is None:
+        raise HTTPException(status_code=404, detail="Recurrence series not found")
     try:
-        if facade.caldav.get_series(series_uid) is None:
-            raise HTTPException(status_code=404, detail="Recurrence series not found")
-        try:
-            result = facade.caldav.cancel_series(series_uid)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return CancelSeriesOut(
-            series_uid=result.series_uid,
-            canceled_uids=result.canceled_uids,
-            active=result.active,
-        )
-    finally:
-        facade.shutdown()
+        result = facade.caldav.cancel_series(series_uid)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return CancelSeriesOut(
+        series_uid=result.series_uid,
+        canceled_uids=result.canceled_uids,
+        active=result.active,
+    )
 
 
 @router.delete("/tasks/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -943,14 +995,8 @@ def delete_task(
     the series is cancelled in the same call.
     """
     facade = _facade(subject)
-    try:
-        existing = facade.caldav.get_task(uid)
-        if existing is None or not facade.caldav.delete_task(uid):
-            raise HTTPException(status_code=404, detail="Task not found")
-        if cancel_series and existing.recurrence_series_uid:
-            facade.caldav.cancel_series(existing.recurrence_series_uid)
-    finally:
-        facade.shutdown()
+    if not facade.caldav.delete_task(uid, cancel_series=cancel_series):
+        raise HTTPException(status_code=404, detail="Task not found")
 
 
 # ---------------------------------------------------------------------------
@@ -973,59 +1019,52 @@ def list_journals(
     limit: Annotated[int, Query()] = 50,
 ) -> JournalListOut:
     facade = _facade(subject)
-    try:
-        project_names = _project_name_lookup(facade)
-        all_entries = facade.journal.list_entries()
+    project_names = _project_name_lookup(facade)
+    all_entries = facade.journal.list_entries()
 
-        if entry_type:
-            try:
-                wanted = EntryType(entry_type)
-            except ValueError as e:
-                raise HTTPException(status_code=400, detail=f"unknown entry_type: {entry_type}") from e
-            all_entries = [e for e in all_entries if e.type == wanted]
+    if entry_type:
+        try:
+            wanted = EntryType(entry_type)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"unknown entry_type: {entry_type}") from e
+        all_entries = [e for e in all_entries if e.type == wanted]
 
-        if reference_date_start:
-            start = datetime.fromisoformat(reference_date_start).date()
-            all_entries = [
-                e for e in all_entries if (e.reference_date if e.reference_date is not None else e.date) >= start
-            ]
-        if reference_date_end:
-            end = datetime.fromisoformat(reference_date_end).date()
-            all_entries = [
-                e for e in all_entries if (e.reference_date if e.reference_date is not None else e.date) <= end
-            ]
+    if reference_date_start:
+        start = datetime.fromisoformat(reference_date_start).date()
+        all_entries = [
+            e for e in all_entries if (e.reference_date if e.reference_date is not None else e.date) >= start
+        ]
+    if reference_date_end:
+        end = datetime.fromisoformat(reference_date_end).date()
+        all_entries = [e for e in all_entries if (e.reference_date if e.reference_date is not None else e.date) <= end]
 
-        if search_query:
-            needle = search_query.lower()
-            all_entries = [
-                e for e in all_entries if (e.title and needle in e.title.lower()) or needle in e.content.lower()
-            ]
+    if search_query:
+        needle = search_query.lower()
+        all_entries = [e for e in all_entries if (e.title and needle in e.title.lower()) or needle in e.content.lower()]
 
-        if project_id:
-            name_to_match = next((n for uid, n in project_names.items() if uid == project_id), None)
-            if name_to_match is None:
-                all_entries = []
-            else:
-                needle = f"> Project: {name_to_match}"
-                all_entries = [e for e in all_entries if needle in e.content]
+    if project_id:
+        name_to_match = next((n for uid, n in project_names.items() if uid == project_id), None)
+        if name_to_match is None:
+            all_entries = []
+        else:
+            needle = f"> Project: {name_to_match}"
+            all_entries = [e for e in all_entries if needle in e.content]
 
-        all_wire = [_journal_to_wire(e, project_names) for e in all_entries]
-        if project_id is not None:
-            all_wire = [i for i in all_wire if i.project_id == project_id]
-        if task_id is not None:
-            # Exact match on the stored task UID. The link lives in the
-            # entry frontmatter, not in the body, so no name lookup is
-            # needed here.
-            all_wire = [i for i in all_wire if i.task_id == task_id]
-        page, total, offset, limit = _paginate(all_wire, offset, limit)
-        return JournalListOut(
-            items=page,
-            total=total,
-            offset=offset,
-            limit=limit,
-        )
-    finally:
-        facade.shutdown()
+    all_wire = [_journal_to_wire(e, project_names) for e in all_entries]
+    if project_id is not None:
+        all_wire = [i for i in all_wire if i.project_id == project_id]
+    if task_id is not None:
+        # Exact match on the stored task UID. The link lives in the
+        # entry frontmatter, not in the body, so no name lookup is
+        # needed here.
+        all_wire = [i for i in all_wire if i.task_id == task_id]
+    page, total, offset, limit = _paginate(all_wire, offset, limit)
+    return JournalListOut(
+        items=page,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post("/journals", response_model=JournalEntryOut, status_code=status.HTTP_201_CREATED)
@@ -1034,43 +1073,40 @@ def create_journal(
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
     facade = _facade(subject)
-    try:
-        project_names = _project_name_lookup(facade)
-        content = body.content
-        if body.project_id is not None:
-            if body.project_id not in project_names:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"unknown project_id: {body.project_id}",
-                )
-            content = _apply_project_footer(content, body.project_id, project_names)
-
-        task_id = body.task_id
-        if task_id is not None and facade.caldav.get_task(task_id) is None:
+    project_names = _project_name_lookup(facade)
+    content = body.content
+    if body.project_id is not None:
+        if body.project_id not in project_names:
             raise HTTPException(
                 status_code=400,
-                detail=f"unknown task_id: {task_id}",
+                detail=f"unknown project_id: {body.project_id}",
             )
+        content = _apply_project_footer(content, body.project_id, project_names)
 
-        entry = Entry(
-            date=body.date,
-            reference_date=body.reference_date,
-            title=body.title,
-            type=body.type,
-            task_id=task_id,
-            content=content,
+    task_id = body.task_id
+    if task_id is not None and facade.caldav.get_task(task_id) is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown task_id: {task_id}",
         )
-        try:
-            facade.journal.save_entry(entry)
-        except ValueError as exc:
-            # Periodic uniqueness (or explicit reference_date mismatch).
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        saved = facade.journal.get_entry(entry.uid)
-        if saved is None:
-            raise HTTPException(status_code=500, detail="Failed to read back created entry")
-        return _journal_to_wire(saved, project_names)
-    finally:
-        facade.shutdown()
+
+    entry = Entry(
+        date=body.date,
+        reference_date=body.reference_date,
+        title=body.title,
+        type=body.type,
+        task_id=task_id,
+        content=content,
+    )
+    try:
+        facade.journal.save_entry(entry)
+    except ValueError as exc:
+        # Periodic uniqueness (or explicit reference_date mismatch).
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    saved = facade.journal.get_entry(entry.uid)
+    if saved is None:
+        raise HTTPException(status_code=500, detail="Failed to read back created entry")
+    return _journal_to_wire(saved, project_names)
 
 
 @router.get("/journals/{uid}", response_model=JournalEntryOut)
@@ -1079,13 +1115,10 @@ def read_journal(
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
     facade = _facade(subject)
-    try:
-        entry = facade.journal.get_entry(uid)
-        if entry is None:
-            raise HTTPException(status_code=404, detail="Journal entry not found")
-        return _journal_to_wire(entry, _project_name_lookup(facade))
-    finally:
-        facade.shutdown()
+    entry = facade.journal.get_entry(uid)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Journal entry not found")
+    return _journal_to_wire(entry, _project_name_lookup(facade))
 
 
 @router.patch("/journals/{uid}", response_model=JournalEntryOut)
@@ -1095,66 +1128,63 @@ def update_journal(
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
     facade = _facade(subject)
-    try:
-        existing = facade.journal.get_entry(uid)
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Journal entry not found")
+    existing = facade.journal.get_entry(uid)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Journal entry not found")
 
-        project_names = _project_name_lookup(facade)
+    project_names = _project_name_lookup(facade)
 
-        title = body.title if body.title is not None else existing.title
-        content = body.content if body.content is not None else existing.content
-        # ``date`` and ``reference_date`` are creation-time only. The
-        # update wire model intentionally does not accept them; using
-        # ``existing`` keeps the period anchor stable across edits.
-        type_ = existing.type
+    title = body.title if body.title is not None else existing.title
+    content = body.content if body.content is not None else existing.content
+    # ``date`` and ``reference_date`` are creation-time only. The
+    # update wire model intentionally does not accept them; using
+    # ``existing`` keeps the period anchor stable across edits.
+    type_ = existing.type
 
-        if body.project_id is not None or body.clear_project_id:
-            new_uid: str | None = None
-            if body.clear_project_id:
-                new_uid = None
-            elif body.project_id is not None:
-                if body.project_id not in project_names:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"unknown project_id: {body.project_id}",
-                    )
-                new_uid = body.project_id
-            content = _apply_project_footer(content, new_uid, project_names)
-
-        # The task link is preserved when the field is omitted. Only a
-        # newly supplied UID is validated, so an entry that points at a
-        # deleted task can still be edited.
-        task_id = existing.task_id
-        if body.clear_task_id:
-            task_id = None
-        elif body.task_id is not None:
-            if facade.caldav.get_task(body.task_id) is None:
+    if body.project_id is not None or body.clear_project_id:
+        new_uid: str | None = None
+        if body.clear_project_id:
+            new_uid = None
+        elif body.project_id is not None:
+            if body.project_id not in project_names:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"unknown task_id: {body.task_id}",
+                    detail=f"unknown project_id: {body.project_id}",
                 )
-            task_id = body.task_id
+            new_uid = body.project_id
+        content = _apply_project_footer(content, new_uid, project_names)
 
-        entry = Entry(
-            uid=uid,
-            date=existing.date,
-            reference_date=existing.reference_date,
-            title=title,
-            type=type_,
-            task_id=task_id,
-            content=content,
-        )
-        try:
-            facade.journal.save_entry(entry)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        saved = facade.journal.get_entry(uid)
-        if saved is None:
-            raise HTTPException(status_code=500, detail="Failed to read back updated entry")
-        return _journal_to_wire(saved, project_names)
-    finally:
-        facade.shutdown()
+    # The task link is preserved when the field is omitted. Only a
+    # newly supplied UID is validated, so an entry that points at a
+    # deleted task can still be edited.
+    task_id = existing.task_id
+    if body.clear_task_id:
+        task_id = None
+    elif body.task_id is not None:
+        if facade.caldav.get_task(body.task_id) is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"unknown task_id: {body.task_id}",
+            )
+        task_id = body.task_id
+
+    entry = Entry(
+        uid=uid,
+        date=existing.date,
+        reference_date=existing.reference_date,
+        title=title,
+        type=type_,
+        task_id=task_id,
+        content=content,
+    )
+    try:
+        facade.journal.save_entry(entry)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    saved = facade.journal.get_entry(uid)
+    if saved is None:
+        raise HTTPException(status_code=500, detail="Failed to read back updated entry")
+    return _journal_to_wire(saved, project_names)
 
 
 @router.delete("/journals/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1163,11 +1193,8 @@ def delete_journal(
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
     facade = _facade(subject)
-    try:
-        if not facade.journal.delete_entry(uid):
-            raise HTTPException(status_code=404, detail="Journal entry not found")
-    finally:
-        facade.shutdown()
+    if not facade.journal.delete_entry(uid):
+        raise HTTPException(status_code=404, detail="Journal entry not found")
 
 
 # ---------------------------------------------------------------------------
@@ -1199,29 +1226,26 @@ def list_time_log(
     completed records only: pass ``status=completed`` for that.
     """
     facade = _facade(subject)
-    try:
-        entity_status = wire_to_task_status(time_log_status) if time_log_status is not None else None
-        # No explicit filter means "everything"; the caldav default
-        # (completed only) stays untouched for its internal callers.
-        scope = "all" if not active_only and entity_status is None else "completed"
-        all_entries = facade.caldav.list_time_log(
-            task_id=task_id,
-            status=entity_status,
-            active_only=active_only,
-            sort_by=sort_by,
-            sort_order=order,
-            scope=scope,
-        )
-        items = [_time_log_to_wire(e) for e in all_entries]
-        page, total, offset, limit = _paginate(items, offset, limit)
-        return TimeLogListOut(
-            items=page,
-            total=total,
-            offset=offset,
-            limit=limit,
-        )
-    finally:
-        facade.shutdown()
+    entity_status = wire_to_task_status(time_log_status) if time_log_status is not None else None
+    # No explicit filter means "everything"; the caldav default
+    # (completed only) stays untouched for its internal callers.
+    scope = "all" if not active_only and entity_status is None else "completed"
+    all_entries = facade.caldav.list_time_log(
+        task_id=task_id,
+        status=entity_status,
+        active_only=active_only,
+        sort_by=sort_by,
+        sort_order=order,
+        scope=scope,
+    )
+    items = [_time_log_to_wire(e) for e in all_entries]
+    page, total, offset, limit = _paginate(items, offset, limit)
+    return TimeLogListOut(
+        items=page,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get("/time_log/{uid}", response_model=TimeLogEntryOut)
@@ -1230,13 +1254,10 @@ def read_time_log(
     subject: Annotated[str, Depends(current_subject)],
 ) -> TimeLogEntryOut:
     facade = _facade(subject)
-    try:
-        entry = facade.caldav.get_time_log_entry(uid)
-        if entry is None:
-            raise HTTPException(status_code=404, detail="Time log entry not found")
-        return _time_log_to_wire(entry)
-    finally:
-        facade.shutdown()
+    entry = facade.caldav.get_time_log_entry(uid)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Time log entry not found")
+    return _time_log_to_wire(entry)
 
 
 # ---------------------------------------------------------------------------
@@ -1267,22 +1288,19 @@ def start_focus_session(
     (400 otherwise).
     """
     facade = _facade(subject)
+    _ensure_task_exists(facade, body.task_id)
     try:
-        _ensure_task_exists(facade, body.task_id)
-        try:
-            entry = facade.start_session(
-                label=body.label,
-                mode=body.mode.value,
-                duration_minutes=body.duration_minutes,
-                category=body.category.value if body.category is not None else None,
-                task_id=body.task_id,
-                description=body.description,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return _time_log_to_wire(entry)
-    finally:
-        facade.shutdown()
+        entry = facade.start_session(
+            label=body.label,
+            mode=body.mode.value,
+            duration_minutes=body.duration_minutes,
+            category=body.category.value if body.category is not None else None,
+            task_id=body.task_id,
+            description=body.description,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _time_log_to_wire(entry)
 
 
 @router.post("/time_log/completed", response_model=TimeLogEntryOut, status_code=status.HTTP_201_CREATED)
@@ -1298,19 +1316,16 @@ def lodge_completed_focus_session(
     task (400 otherwise).
     """
     facade = _facade(subject)
-    try:
-        _ensure_task_exists(facade, body.task_id)
-        entry = facade.lodge_completed_session(
-            label=body.label,
-            start=body.start,
-            duration_minutes=body.duration_minutes,
-            category=body.category.value if body.category is not None else None,
-            task_id=body.task_id,
-            description=body.description,
-        )
-        return _time_log_to_wire(entry)
-    finally:
-        facade.shutdown()
+    _ensure_task_exists(facade, body.task_id)
+    entry = facade.lodge_completed_session(
+        label=body.label,
+        start=body.start,
+        duration_minutes=body.duration_minutes,
+        category=body.category.value if body.category is not None else None,
+        task_id=body.task_id,
+        description=body.description,
+    )
+    return _time_log_to_wire(entry)
 
 
 @router.post("/time_log/{uid}/stop", response_model=TimeLogEntryOut)
@@ -1325,26 +1340,23 @@ def stop_focus_session(
     another device (If-Match race loss).
     """
     facade = _facade(subject)
-    try:
-        existing = facade.caldav.get_time_log_entry(uid)
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Session not found")
-        if existing.status == TimeLogStatus.COMPLETED:
-            raise HTTPException(status_code=409, detail="Session already completed")
-        completed_at = body.completed_at if body is not None and body.completed_at is not None else datetime.now(UTC)
-        actual_due = existing.due if existing.due is not None else completed_at
-        category = body.category.value if body is not None and body.category is not None else None
-        updated = facade.stop_session(
-            uid,
-            actual_due=actual_due,
-            completed_at=completed_at,
-            category=category,
-        )
-        if updated is None:
-            raise HTTPException(status_code=409, detail="Session was modified concurrently")
-        return _time_log_to_wire(updated)
-    finally:
-        facade.shutdown()
+    existing = facade.caldav.get_time_log_entry(uid)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if existing.status == TimeLogStatus.COMPLETED:
+        raise HTTPException(status_code=409, detail="Session already completed")
+    completed_at = body.completed_at if body is not None and body.completed_at is not None else datetime.now(UTC)
+    actual_due = existing.due if existing.due is not None else completed_at
+    category = body.category.value if body is not None and body.category is not None else None
+    updated = facade.stop_session(
+        uid,
+        actual_due=actual_due,
+        completed_at=completed_at,
+        category=category,
+    )
+    if updated is None:
+        raise HTTPException(status_code=409, detail="Session was modified concurrently")
+    return _time_log_to_wire(updated)
 
 
 @router.delete("/time_log/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1354,14 +1366,11 @@ def discard_focus_session(
 ) -> None:
     """Delete a running focus session without recording it."""
     facade = _facade(subject)
-    try:
-        existing = facade.caldav.get_time_log_entry(uid)
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Session not found")
-        if not facade.discard_session(uid):
-            raise HTTPException(status_code=404, detail="Session not found")
-    finally:
-        facade.shutdown()
+    existing = facade.caldav.get_time_log_entry(uid)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if not facade.discard_session(uid):
+        raise HTTPException(status_code=404, detail="Session not found")
 
 
 # ---------------------------------------------------------------------------
@@ -1386,69 +1395,66 @@ def get_statistics(
     recent-sessions lists.
     """
     facade = _facade(subject)
-    try:
-        completed = facade.caldav.list_time_log()
-        task_ids = {e.task_id for e in completed if e.task_id is not None}
-        # Build the title map from a SINGLE list_tasks() call instead of one
-        # get_task() per distinct task id. The old per-task loop was an N+1
-        # CalDAV REPORT storm (55+ tasks => 55+ round-trips => ~20s). One
-        # REPORT returns every task; missing ids (deleted) fall back below.
-        all_task_titles = {t.uid: t.title for t in facade.caldav.list_tasks()}
-        task_titles = {tid: all_task_titles.get(tid, "(deleted)") for tid in task_ids}
+    completed = facade.caldav.list_time_log()
+    task_ids = {e.task_id for e in completed if e.task_id is not None}
+    # Build the title map from a SINGLE list_tasks() call instead of one
+    # get_task() per distinct task id. The old per-task loop was an N+1
+    # CalDAV REPORT storm (55+ tasks => 55+ round-trips => ~20s). One
+    # REPORT returns every task; missing ids (deleted) fall back below.
+    all_task_titles = {t.uid: t.title for t in facade.caldav.list_tasks()}
+    task_titles = {tid: all_task_titles.get(tid, "(deleted)") for tid in task_ids}
 
-        rollup = compute_rollup(
-            entries=completed,
-            period=StatsPeriod(period.value),
-            today=date.today(),
-            task_titles=task_titles,
-            top_n=top_n,
-            recent_n=recent_limit,
-        )
-        return StatisticsOut(
-            period=StatisticsPeriod(rollup.period.value),
-            kpis=KpisOut(
-                total_minutes=rollup.kpis.total_minutes,
-                session_count=rollup.kpis.session_count,
-                avg_minutes=rollup.kpis.avg_minutes,
-                tasks_touched=rollup.kpis.tasks_touched,
-                minutes_by_category=rollup.kpis.minutes_by_category,
-            ),
-            daily=[
-                DailyPointOut(
-                    day=p.day,
-                    minutes=p.minutes,
-                    minutes_by_category=p.minutes_by_category,
-                )
-                for p in rollup.daily
-            ],
-            by_task=[
-                ByTaskOut(
-                    title=b.title,
-                    count=b.count,
-                    total_seconds=b.total_seconds,
-                    avg_seconds=b.avg_seconds,
-                )
-                for b in rollup.by_task
-            ],
-            by_category=[
-                ByCategoryOut(
-                    category=TimeLogCategory(b.category.value),
-                    total_seconds=b.total_seconds,
-                    count=b.count,
-                )
-                for b in rollup.by_category
-            ],
-            recent=[
-                RecentSessionOut(
-                    uid=s.uid,
-                    start=s.start,
-                    label=s.label,
-                    task_title=s.task_title,
-                    mode=TimeLogMode(s.mode),
-                    duration_seconds=s.duration_seconds,
-                )
-                for s in rollup.recent
-            ],
-        )
-    finally:
-        facade.shutdown()
+    rollup = compute_rollup(
+        entries=completed,
+        period=StatsPeriod(period.value),
+        today=date.today(),
+        task_titles=task_titles,
+        top_n=top_n,
+        recent_n=recent_limit,
+    )
+    return StatisticsOut(
+        period=StatisticsPeriod(rollup.period.value),
+        kpis=KpisOut(
+            total_minutes=rollup.kpis.total_minutes,
+            session_count=rollup.kpis.session_count,
+            avg_minutes=rollup.kpis.avg_minutes,
+            tasks_touched=rollup.kpis.tasks_touched,
+            minutes_by_category=rollup.kpis.minutes_by_category,
+        ),
+        daily=[
+            DailyPointOut(
+                day=p.day,
+                minutes=p.minutes,
+                minutes_by_category=p.minutes_by_category,
+            )
+            for p in rollup.daily
+        ],
+        by_task=[
+            ByTaskOut(
+                title=b.title,
+                count=b.count,
+                total_seconds=b.total_seconds,
+                avg_seconds=b.avg_seconds,
+            )
+            for b in rollup.by_task
+        ],
+        by_category=[
+            ByCategoryOut(
+                category=TimeLogCategory(b.category.value),
+                total_seconds=b.total_seconds,
+                count=b.count,
+            )
+            for b in rollup.by_category
+        ],
+        recent=[
+            RecentSessionOut(
+                uid=s.uid,
+                start=s.start,
+                label=s.label,
+                task_title=s.task_title,
+                mode=TimeLogMode(s.mode),
+                duration_seconds=s.duration_seconds,
+            )
+            for s in rollup.recent
+        ],
+    )

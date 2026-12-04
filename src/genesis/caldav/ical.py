@@ -132,6 +132,44 @@ def now_utc() -> datetime:
 
 
 # -----------------------------------------------------------------------------
+# Calendar document round trip (ADR-036)
+# -----------------------------------------------------------------------------
+
+
+def parse_calendar(text: str) -> icalendar.Calendar | None:
+    """Parse a VCALENDAR document and return it, or None when invalid.
+
+    The direct object path reads the raw calendar document of one
+    resource (ADR-036). A document that does not parse is reported as
+    None so the caller can fall back to the filtered query.
+    """
+    if not text:
+        return None
+    try:
+        return icalendar.Calendar.from_ical(text)
+    except Exception:
+        return None
+
+
+def calendar_component(calendar: icalendar.Calendar) -> icalendar.Component | None:
+    """Return the single VTODO/VEVENT component of a calendar.
+
+    Timezone components are skipped. A calendar with no component, or
+    with more than one, returns None: one resource holds exactly one
+    component.
+    """
+    components = [c for c in calendar.subcomponents if not isinstance(c, icalendar.Timezone)]
+    if len(components) != 1:
+        return None
+    return components[0]
+
+
+def calendar_to_ical(calendar: icalendar.Calendar) -> str:
+    """Serialize a VCALENDAR document to iCalendar text."""
+    return calendar.to_ical().decode("utf-8")
+
+
+# -----------------------------------------------------------------------------
 # Project
 # -----------------------------------------------------------------------------
 

@@ -372,6 +372,40 @@ class TaskListOut(BaseModel):
     limit: int
 
 
+class TaskBatchItemIn(TaskUpdateIn):
+    """One task update inside a batch request.
+
+    The fields are the ones of a single task update; ``uid`` names the
+    task to update.
+    """
+
+    uid: str
+
+
+class TaskBatchUpdateIn(BaseModel):
+    """A batch of task updates, applied in order."""
+
+    items: list[TaskBatchItemIn]
+
+
+class TaskBatchErrorOut(BaseModel):
+    """One failed item of a batch request."""
+
+    uid: str
+    detail: str
+
+
+class TaskBatchUpdateOut(BaseModel):
+    """The outcome of a batch of task updates.
+
+    ``items`` holds the tasks that were updated; ``errors`` holds the
+    item that stopped the batch (at most one).
+    """
+
+    items: list[TaskOut]
+    errors: list[TaskBatchErrorOut]
+
+
 # ---------------------------------------------------------------------------
 # Journal
 # ---------------------------------------------------------------------------

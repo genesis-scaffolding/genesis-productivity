@@ -10,8 +10,12 @@
    - Add `object_href`, the `CalDAVObject` handle (component, `save()`,
      `delete()`), and the `ObjectResolver` that loads one object by
      href and falls back to the filtered query.
-   - Remember the fallback per collection, and only when the filtered
-     query actually finds the object.
+   - Keep one of three states per collection: unknown (the href is
+     tried first, a miss falls back to the filtered query to tell
+     "not named by uid" apart from "does not exist"), addressed by uid
+     (a 404 means the object does not exist, so no filtered query is
+     issued), and not addressed by uid (the filtered query is used
+     directly).
 
 3. **`src/genesis/caldav/facade.py`**
    - Add `load_object(collection, uid)`; every entity module goes
@@ -53,8 +57,9 @@
 
 10. **Tests**
     - Unit coverage of the addressing helper: href construction, the
-      404 fallback, the UID-mismatch fallback, and the remembered
-      fallback.
+      404 fallback, the UID-mismatch fallback, the remembered
+      fallback, and the positive fact (a 404 on a collection with a
+      prior successful direct load skips the filtered query).
     - Integration coverage of the round trip against a real Radicale,
       including the `If-Match` conflict.
     - API coverage of the batch endpoint: the happy path, the
@@ -77,12 +82,19 @@
   how to write it back (`PUT` with `If-Match`) or delete it. The
   fallback path wraps the python-caldav object and delegates `save()`
   and `delete()` to it, so both paths share one call site.
-- **The fallback is remembered only when it is the server's fault.**
-  A 404 is ambiguous: the object may not exist, or the server may not
-  name its items by UID. The filtered query tells the two apart. If it
-  finds the object, the collection is marked as not addressable by
-  href; if it does not, the object simply does not exist and the fast
-  path stays enabled.
+- **The resolver keeps three states per collection.** A 404 is
+  ambiguous: the object may not exist, or the server may not name its
+  items by UID. For a collection that was never loaded by href, the
+  filtered query tells the two apart: if it finds the object, the
+  collection is marked as not addressed by UID; if it does not, the
+  object simply does not exist and the collection stays unknown, so
+  the fast path stays enabled. Once a direct load has succeeded for a
+  collection, the positive fact is remembered: a later 404 means the
+  object does not exist and the filtered query is skipped. Without
+  that fact, every write to a task without a shadow event would scan
+  the whole events collection to learn that the shadow is not there.
+  A UID mismatch still falls back to the filtered query, because the
+  object may have been renamed.
 - **The UID is validated on every direct load.** A 200 whose
   component carries a different UID is treated as a miss.
 - **The write body is unchanged.** The direct path parses the stored

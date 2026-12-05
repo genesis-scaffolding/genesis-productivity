@@ -63,7 +63,7 @@ We will address a CalDAV object by its href (`<collection>/<uid>.ics`)
 when the server resolves it, and fall back to the filtered query when
 it does not.
 
-### 1. One addressing helper, one fallback
+### 1. One addressing helper, three states per collection
 
 A new module `src/genesis/caldav/objects.py` owns the addressing. The
 facade exposes `load_object(collection, uid)`, and the entity modules
@@ -71,15 +71,33 @@ call it instead of `object_by_uid`.
 
 The direct path is validated on every load:
 
-- a 404 (the href does not resolve) falls back to the filtered query;
+- a 404 (the href does not resolve) is a miss;
 - a 200 whose component carries a different UID (the server does not
-  name its items by UID) falls back to the filtered query.
+  name its items by UID) is a miss too.
 
-The fallback is remembered per collection. It is remembered only when
-the filtered query actually finds the object, so a UID that simply
-does not exist does not disable the fast path for the whole
-collection. A server whose storage names its items differently
-therefore degrades to the previous behaviour instead of breaking.
+A miss is ambiguous: the object may not exist, or the server may not
+name its items by UID. The resolver therefore keeps one of three
+states per collection:
+
+- **unknown** - the collection was never loaded by href. The href is
+  tried first; a miss falls back to the filtered query, which tells
+  the two cases apart. If the filtered query finds the object, the
+  collection is *not addressed by UID*. If it does not, the object
+  simply does not exist and the collection stays unknown, so a UID
+  that is absent does not disable the fast path for the whole
+  collection.
+- **addressed by UID** - a direct load succeeded for this collection
+  before. The href is tried first; a 404 then means the object does
+  not exist, so the filtered query is not issued at all. Without this
+  positive fact, every write to a task without a shadow event would
+  scan the whole events collection to learn that the shadow is not
+  there. A UID mismatch still falls back to the filtered query: the
+  object may have been renamed.
+- **not addressed by UID** - the filtered query is used directly.
+
+A server whose storage names its items differently therefore degrades
+to the previous behaviour instead of breaking, and a collection that
+answers by href never pays for a scan it does not need.
 
 ### 2. The write path keeps its optimistic concurrency check
 

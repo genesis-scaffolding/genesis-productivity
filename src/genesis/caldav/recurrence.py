@@ -254,6 +254,19 @@ class RecurrenceStore(ABC):
     def list_series_tasks(self, series_uid: str) -> list[Task]:
         """Return every task belonging to the given series."""
 
+    def list_tasks_by_series(self) -> dict[str, list[Task]]:
+        """Return every occurrence, grouped by its series UID.
+
+        The default implementation calls ``list_series_tasks`` once per
+        known series. The CalDAV store overrides it with a single
+        collection scan, which is what keeps the series summary list
+        linear instead of quadratic (ADR-036).
+        """
+        grouped: dict[str, list[Task]] = {}
+        for series in self.list_series():
+            grouped[series.uid] = self.list_series_tasks(series.uid)
+        return grouped
+
     @abstractmethod
     def get_task(self, uid: str) -> Task | None:
         """Return one task by UID, or None."""
@@ -861,12 +874,8 @@ def clear_series_project(store: RecurrenceStore, project_uid: str) -> None:
         store.save_series(series)
 
 
-def series_summary(store: RecurrenceStore, series_uid: str) -> SeriesSummary | None:
-    """Return the summary row of one series, or None when unknown."""
-    series = store.get_series(series_uid)
-    if series is None:
-        return None
-    tasks = store.list_series_tasks(series_uid)
+def _summary_of(series: RecurrenceSeries, tasks: list[Task]) -> SeriesSummary:
+    """Build the summary row of one series from its occurrences."""
     current, futures, history = resolve_series_occurrences(series, tasks)
     next_date: date | None = None
     if futures:
@@ -895,13 +904,27 @@ def series_summary(store: RecurrenceStore, series_uid: str) -> SeriesSummary | N
     )
 
 
+def series_summary(store: RecurrenceStore, series_uid: str) -> SeriesSummary | None:
+    """Return the summary row of one series, or None when unknown."""
+    series = store.get_series(series_uid)
+    if series is None:
+        return None
+    return _summary_of(series, store.list_series_tasks(series_uid))
+
+
 def series_summaries(store: RecurrenceStore) -> list[SeriesSummary]:
-    """Return the summary row of every series."""
+    """Return the summary row of every series.
+
+    The series collection is loaded once and the task collection is
+    loaded once; the occurrences are grouped by series in memory. The
+    previous implementation asked the store for the occurrences of each
+    series separately, which cost one full collection scan per series
+    (ADR-036).
+    """
+    grouped = store.list_tasks_by_series()
     summaries: list[SeriesSummary] = []
     for series in store.list_series():
-        summary = series_summary(store, series.uid)
-        if summary is not None:
-            summaries.append(summary)
+        summaries.append(_summary_of(series, grouped.get(series.uid, [])))
     return summaries
 
 
@@ -966,14 +989,9 @@ class CalDAVRecurrenceStore(RecurrenceStore):
     def _tasks_calendar(self) -> Any:
         return self._facade._get_calendar(self._facade.TASKS_COLLECTION)
 
-    @staticmethod
-    def _find_object(calendar: Any, uid: str) -> Any:
-        """Return the object with the given UID, or None."""
-        try:
-            obj = calendar.object_by_uid(uid)
-        except Exception:
-            return None
-        return obj
+    def _load(self, collection: str, uid: str) -> Any:
+        """Load one object by UID, addressed by href (ADR-036)."""
+        return self._facade.load_object(collection, uid)
 
     # -- series -------------------------------------------------------------
 
@@ -996,25 +1014,25 @@ class CalDAVRecurrenceStore(RecurrenceStore):
         return series
 
     def get_series(self, uid: str) -> RecurrenceSeries | None:
-        obj = self._find_object(self._recurrences_calendar(), uid)
+        obj = self._load(self._facade.RECURRENCES_COLLECTION, uid)
         if obj is None:
             return None
         try:
-            return recurrence_series_from_ical(obj.icalendar_component)
+            return recurrence_series_from_ical(obj.component)
         except Exception:
             return None
 
     def save_series(self, series: RecurrenceSeries) -> None:
         calendar = self._recurrences_calendar()
-        obj = self._find_object(calendar, series.uid)
+        obj = self._load(self._facade.RECURRENCES_COLLECTION, series.uid)
         if obj is None:
             calendar.add_todo(recurrence_series_to_ical(series))
             return
-        populate_series(obj.icalendar_component, series)
+        populate_series(obj.component, series)
         obj.save()
 
     def delete_series(self, uid: str) -> None:
-        obj = self._find_object(self._recurrences_calendar(), uid)
+        obj = self._load(self._facade.RECURRENCES_COLLECTION, uid)
         if obj is None:
             return
         try:
@@ -1043,28 +1061,55 @@ class CalDAVRecurrenceStore(RecurrenceStore):
                 continue
         return tasks
 
+    def list_tasks_by_series(self) -> dict[str, list[Task]]:
+        """Return every occurrence, grouped by series UID.
+
+        One collection scan, grouped in memory. Asking the server for
+        one series at a time costs one full scan per series, which is
+        what made the series list quadratic (ADR-036).
+        """
+        from caldav.lib.error import NotFoundError
+
+        searcher = self._tasks_calendar().searcher(todo=True, include_completed=True)
+        grouped: dict[str, list[Task]] = {}
+        for obj in searcher.search():
+            try:
+                component = obj.icalendar_component
+            except NotFoundError:
+                continue
+            if component.name != "VTODO":
+                continue
+            try:
+                task = task_from_ical(component)
+            except Exception:
+                continue
+            if not task.recurrence_series_uid:
+                continue
+            grouped.setdefault(task.recurrence_series_uid, []).append(task)
+        return grouped
+
     def get_task(self, uid: str) -> Task | None:
-        obj = self._find_object(self._tasks_calendar(), uid)
+        obj = self._load(self._facade.TASKS_COLLECTION, uid)
         if obj is None:
             return None
         try:
-            return task_from_ical(obj.icalendar_component)
+            return task_from_ical(obj.component)
         except Exception:
             return None
 
     def put_task(self, task: Task) -> Task:
         calendar = self._tasks_calendar()
-        obj = self._find_object(calendar, task.uid)
+        obj = self._load(self._facade.TASKS_COLLECTION, task.uid)
         if obj is None:
             calendar.add_todo(task_to_ical(task))
         else:
-            populate_task(obj.icalendar_component, task)
+            populate_task(obj.component, task)
             obj.save()
         reconcile_shadow(self._facade, task)
         return task
 
     def delete_task(self, uid: str) -> None:
-        obj = self._find_object(self._tasks_calendar(), uid)
+        obj = self._load(self._facade.TASKS_COLLECTION, uid)
         if obj is None:
             return
         try:

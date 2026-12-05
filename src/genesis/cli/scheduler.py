@@ -85,6 +85,7 @@ def start_scheduler(
         stop.wait(timeout=1.0)
 
     typer.echo("Stopping scheduler...")
+    facade.stop_focus_scheduler()
     facade.shutdown()
     typer.echo("Stopped.")
 

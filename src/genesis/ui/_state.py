@@ -116,9 +116,16 @@ def clear_cached_facade(username: str) -> None:
     """Remove ``username``'s cached Facade and shut it down.
 
     Used on logout so the next render does not see a stale instance.
+    The logout path owns the scheduler's lifetime for that user, so it
+    stops the scheduler too (``Facade.shutdown`` does not: the
+    scheduler is shared by every Facade of the user, ADR-036).
     """
     facade = _facade_cache.pop(username, None)
     if facade is not None:
+        try:
+            facade.stop_focus_scheduler()
+        except Exception:
+            pass
         try:
             facade.shutdown()
         except Exception:

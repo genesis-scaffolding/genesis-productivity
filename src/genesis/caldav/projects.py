@@ -76,14 +76,11 @@ def create_project(facade: CalDAVFacade, data: ProjectCreate) -> Project:
 
 def get_project(facade: CalDAVFacade, uid: str) -> Project | None:
     """Get a project by UID, or None if not found."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.PROJECTS_COLLECTION, uid)
     if obj is None:
         return None
     try:
-        return project_from_ical(obj.icalendar_component)
+        return project_from_ical(obj.component)
     except Exception:
         return None
 
@@ -153,15 +150,12 @@ def update_project(facade: CalDAVFacade, uid: str, data: ProjectUpdate) -> Proje
     the project via update_task, which already sets completed_at on the
     COMPLETED branch.
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.PROJECTS_COLLECTION, uid)
     if obj is None:
         return None
 
     try:
-        project = project_from_ical(obj.icalendar_component)
+        project = project_from_ical(obj.component)
     except Exception:
         return None
 
@@ -171,7 +165,7 @@ def update_project(facade: CalDAVFacade, uid: str, data: ProjectUpdate) -> Proje
             setattr(project, key, value)
     project.modified = now_utc()
 
-    _populate(obj.icalendar_component, project)
+    _populate(obj.component, project)
     obj.save()
 
     if update_data.get("status") in (ProjectStatus.CANCELED, ProjectStatus.COMPLETED):
@@ -201,10 +195,7 @@ def delete_project(facade: CalDAVFacade, uid: str) -> bool:
     next materialized occurrence of such a series would be created
     with a dangling project id (ADR-033).
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return False
+    obj = facade.load_object(facade.PROJECTS_COLLECTION, uid)
     if obj is None:
         return False
 

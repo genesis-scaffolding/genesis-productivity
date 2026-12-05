@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from ..category.enums import TimeLogCategory
-from . import events, projects, recurrence, tasks, time_log, xp_events
+from . import events, objects, projects, recurrence, tasks, time_log, xp_events
 from .constants import (
     EVENTS_COLLECTION,
     PROJECTS_COLLECTION,
@@ -21,7 +21,7 @@ from .constants import (
     TIME_LOG_COLLECTION,
     XP_EVENTS_COLLECTION,
 )
-from .ical import now_utc
+from .ical import now_utc, task_from_ical
 
 
 class CalDAVFacade:
@@ -53,6 +53,7 @@ class CalDAVFacade:
         self._client: Any = None
         self._principal: Any = None
         self._calendars: dict[str, Any] = {}
+        self._objects = objects.ObjectResolver()
 
     def _get_client(self) -> Any:
         if self._client is None:
@@ -88,6 +89,21 @@ class CalDAVFacade:
     def now(self) -> Any:
         """Return current UTC datetime. Exposed for callers that need a clock."""
         return now_utc()
+
+    # -------------------------------------------------------------------------
+    # Object addressing (ADR-036)
+    # -------------------------------------------------------------------------
+
+    def load_object(self, collection: str, uid: str) -> objects.CalDAVObject | None:
+        """Return the object with ``uid`` in ``collection``, or None.
+
+        The object is addressed by href (``<collection>/<uid>.ics``),
+        which is O(1) on Radicale: the server looks up one file
+        instead of scanning and parsing the whole collection. A server
+        that does not name its items by UID falls back to the filtered
+        query, and the fallback is remembered for that collection.
+        """
+        return self._objects.load(self._get_calendar(collection), uid)
 
     # -------------------------------------------------------------------------
     # Project delegations
@@ -155,24 +171,44 @@ class CalDAVFacade:
         # The series owns the schedule of its occurrences. A write
         # that changes one of the series-owned fields of an occurrence
         # is refused here, before anything is written (ADR-033).
-        existing = self.get_task(uid)
-        if existing is not None:
-            changed = recurrence.series_owned_changes(existing, data)
-            if changed:
-                series_uid = existing.recurrence_series_uid
-                verb = "is" if len(changed) == 1 else "are"
-                raise ValueError(
-                    f"task {uid} is an occurrence of recurrence series {series_uid}; "
-                    f"its {', '.join(changed)} {verb} owned by the series. "
-                    f"Edit the series with PATCH /productivity/recurrences/{series_uid} instead.",
-                )
-        task = tasks.update_task(self, uid, data)
+        #
+        # The task is loaded once and handed to the write path, so a
+        # single task write costs one lookup instead of three (ADR-036).
+        obj = self.load_object(self.TASKS_COLLECTION, uid)
+        if obj is None:
+            return None
+        try:
+            existing = task_from_ical(obj.component)
+        except Exception:
+            return None
+        changed = recurrence.series_owned_changes(existing, data)
+        if changed:
+            series_uid = existing.recurrence_series_uid
+            verb = "is" if len(changed) == 1 else "are"
+            raise ValueError(
+                f"task {uid} is an occurrence of recurrence series {series_uid}; "
+                f"its {', '.join(changed)} {verb} owned by the series. "
+                f"Edit the series with PATCH /productivity/recurrences/{series_uid} instead.",
+            )
+        task = tasks.update_task(self, uid, data, obj=obj)
         self._reconcile_series_of(task)
         return task
 
-    def delete_task(self, uid: str) -> bool:
-        existing = self.get_task(uid)
-        deleted = tasks.delete_task(self, uid)
+    def delete_task(self, uid: str, *, cancel_series: bool = False) -> bool:
+        """Delete one occurrence.
+
+        With ``cancel_series`` the series of the deleted occurrence is
+        cancelled in the same call, so the caller does not have to
+        read the task a second time to learn its series.
+        """
+        obj = self.load_object(self.TASKS_COLLECTION, uid)
+        if obj is None:
+            return False
+        try:
+            existing = task_from_ical(obj.component)
+        except Exception:
+            existing = None
+        deleted = tasks.delete_task(self, uid, obj=obj)
         if deleted and existing is not None and existing.recurrence_series_uid:
             # A deleted occurrence is skipped for good: the next open
             # occurrence is promoted, but the window is not refilled by
@@ -182,6 +218,8 @@ class CalDAVFacade:
                 existing.recurrence_series_uid,
                 refill=False,
             )
+            if cancel_series:
+                self.cancel_series(existing.recurrence_series_uid)
         return deleted
 
     # -------------------------------------------------------------------------

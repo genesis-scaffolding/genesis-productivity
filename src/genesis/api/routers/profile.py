@@ -29,8 +29,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...configs import resolve_config_path
-from ...core.facade import Facade
 from ...profile import ProfileTarget, parse_target
 from ..auth import current_subject
 from ..schemas import (
@@ -46,19 +44,9 @@ from ..schemas import (
     ProfileWriteIn,
     ProfileWriteOut,
 )
+from .productivity import _facade
 
 router = APIRouter(prefix="/profile", tags=["profile"])
-
-
-def _facade(subject: str) -> Facade:
-    """Build a per-request :class:`Facade` for ``subject``.
-
-    Same pattern as the productivity router: a fresh facade per
-    request, scoped to the JWT subject. Only ``facade.profile`` is
-    used here; the rest of the Facade (caldav, journal, ...) is
-    constructed lazily and never reached.
-    """
-    return Facade(resolve_config_path(subject))
 
 
 def _parse_target_path_param(target: str) -> ProfileTarget:
@@ -87,22 +75,19 @@ def list_profiles(
 ) -> ProfileListOut:
     """List both profile targets with active path + existence + size."""
     facade = _facade(subject)
-    try:
-        listed = facade.profile.list()
-        return ProfileListOut(
-            rows=[
-                ProfileListRowOut(
-                    target=ProfileWireTarget(row.target.value),
-                    path=row.path,
-                    exists=row.exists,
-                    bytes=row.bytes,
-                )
-                for row in listed.rows
-            ],
-            profile_root=listed.profile_root,
-        )
-    finally:
-        facade.shutdown()
+    listed = facade.profile.list()
+    return ProfileListOut(
+        rows=[
+            ProfileListRowOut(
+                target=ProfileWireTarget(row.target.value),
+                path=row.path,
+                exists=row.exists,
+                bytes=row.bytes,
+            )
+            for row in listed.rows
+        ],
+        profile_root=listed.profile_root,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -118,18 +103,15 @@ def read_profile(
     """Read the canonical content for ``target`` (trimmed)."""
     parsed = _parse_target_path_param(target)
     facade = _facade(subject)
-    try:
-        result = facade.profile.read(parsed)
-        if not result.ok:
-            # File missing or empty: 404.
-            raise HTTPException(status_code=404, detail=result.error)
-        return ProfileContentOut(
-            target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
-            path=result.path,
-            content=result.content,
-        )
-    finally:
-        facade.shutdown()
+    result = facade.profile.read(parsed)
+    if not result.ok:
+        # File missing or empty: 404.
+        raise HTTPException(status_code=404, detail=result.error)
+    return ProfileContentOut(
+        target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
+        path=result.path,
+        content=result.content,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -146,18 +128,15 @@ def write_profile(
     """Overwrite the canonical file. Creates a snapshot after success."""
     parsed = _parse_target_path_param(target)
     facade = _facade(subject)
-    try:
-        result = facade.profile.write(parsed, body.content, note=body.note)
-        if not result.ok:
-            raise HTTPException(status_code=500, detail=result.error)
-        return ProfileWriteOut(
-            target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
-            path=result.path,
-            bytes_written=result.bytes_written,
-            snapshot=_snapshot_filename(result.snapshot),
-        )
-    finally:
-        facade.shutdown()
+    result = facade.profile.write(parsed, body.content, note=body.note)
+    if not result.ok:
+        raise HTTPException(status_code=500, detail=result.error)
+    return ProfileWriteOut(
+        target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
+        path=result.path,
+        bytes_written=result.bytes_written,
+        snapshot=_snapshot_filename(result.snapshot),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -179,34 +158,31 @@ def edit_profile(
     """
     parsed = _parse_target_path_param(target)
     facade = _facade(subject)
-    try:
-        result = facade.profile.edit(
-            parsed,
-            body.old_text,
-            body.new_text,
-            global_replace=body.global_replace,
-            note=body.note,
-        )
-        if not result.ok:
-            # Storage-layer errors are user mistakes (empty / not
-            # found / ambiguous). 500 is reserved for actual bugs;
-            # re-read failures during snapshot are not exercised
-            # here because the edit already wrote the file.
-            err = result.error
-            if "oldText is empty" in err or "oldText not found" in err or "matches" in err:
-                raise HTTPException(status_code=400, detail=err)
-            if "does not exist" in err:
-                raise HTTPException(status_code=404, detail=err)
-            raise HTTPException(status_code=500, detail=err)
-        return ProfileWriteOut(
-            target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
-            path=result.path,
-            bytes_written=result.bytes_written,
-            replacements=result.replacements,
-            snapshot=_snapshot_filename(result.snapshot),
-        )
-    finally:
-        facade.shutdown()
+    result = facade.profile.edit(
+        parsed,
+        body.old_text,
+        body.new_text,
+        global_replace=body.global_replace,
+        note=body.note,
+    )
+    if not result.ok:
+        # Storage-layer errors are user mistakes (empty / not
+        # found / ambiguous). 500 is reserved for actual bugs;
+        # re-read failures during snapshot are not exercised
+        # here because the edit already wrote the file.
+        err = result.error
+        if "oldText is empty" in err or "oldText not found" in err or "matches" in err:
+            raise HTTPException(status_code=400, detail=err)
+        if "does not exist" in err:
+            raise HTTPException(status_code=404, detail=err)
+        raise HTTPException(status_code=500, detail=err)
+    return ProfileWriteOut(
+        target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
+        path=result.path,
+        bytes_written=result.bytes_written,
+        replacements=result.replacements,
+        snapshot=_snapshot_filename(result.snapshot),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -227,28 +203,25 @@ def profile_history(
     """
     parsed = _parse_target_path_param(target)
     facade = _facade(subject)
-    try:
-        result = facade.profile.history(parsed, limit=limit)
-        if not result.ok:
-            raise HTTPException(status_code=500, detail=result.error)
-        rows = [
-            ProfileSnapshotOut(
-                ts=row.ts,
-                filename=row.filename,
-                sha=row.meta.this_sha[:12] if row.meta is not None else None,
-                size=row.size,
-                command=row.meta.command if row.meta is not None else None,
-                note=row.meta.note if row.meta is not None else None,
-            )
-            for row in result.snapshots
-        ]
-        return ProfileHistoryOut(
-            target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
-            rows=rows,
-            total=result.total,
+    result = facade.profile.history(parsed, limit=limit)
+    if not result.ok:
+        raise HTTPException(status_code=500, detail=result.error)
+    rows = [
+        ProfileSnapshotOut(
+            ts=row.ts,
+            filename=row.filename,
+            sha=row.meta.this_sha[:12] if row.meta is not None else None,
+            size=row.size,
+            command=row.meta.command if row.meta is not None else None,
+            note=row.meta.note if row.meta is not None else None,
         )
-    finally:
-        facade.shutdown()
+        for row in result.snapshots
+    ]
+    return ProfileHistoryOut(
+        target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
+        rows=rows,
+        total=result.total,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -269,18 +242,15 @@ def profile_restore(
     """
     parsed = _parse_target_path_param(target)
     facade = _facade(subject)
-    try:
-        result = facade.profile.restore(parsed, body.version, note=body.note)
-        if not result.ok:
-            err = result.error
-            if "No snapshots exist" in err or "matches prefix" in err or "matches" in err:
-                raise HTTPException(status_code=400, detail=err)
-            raise HTTPException(status_code=500, detail=err)
-        return ProfileRestoreOut(
-            target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
-            applied_filename=result.applied_filename,
-            applied_size=result.applied_size,
-            pre_restore_snapshot=_snapshot_filename(result.pre_restore_snapshot),
-        )
-    finally:
-        facade.shutdown()
+    result = facade.profile.restore(parsed, body.version, note=body.note)
+    if not result.ok:
+        err = result.error
+        if "No snapshots exist" in err or "matches prefix" in err or "matches" in err:
+            raise HTTPException(status_code=400, detail=err)
+        raise HTTPException(status_code=500, detail=err)
+    return ProfileRestoreOut(
+        target=ProfileWireTarget(result.target.value if result.target is not None else parsed.value),
+        applied_filename=result.applied_filename,
+        applied_size=result.applied_size,
+        pre_restore_snapshot=_snapshot_filename(result.pre_restore_snapshot),
+    )

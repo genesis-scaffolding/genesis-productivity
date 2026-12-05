@@ -18,9 +18,13 @@ import genesis.ui._state as state
 class _FakeFacade:
     def __init__(self) -> None:
         self.shutdown_called = 0
+        self.stop_focus_scheduler_called = 0
 
     def shutdown(self) -> None:
         self.shutdown_called += 1
+
+    def stop_focus_scheduler(self) -> None:
+        self.stop_focus_scheduler_called += 1
 
 
 def test_sigterm_handler_shuts_down_cached_facades(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,6 +90,23 @@ def test_clear_cached_facade_swallows_shutdown_errors() -> None:
     state._facade_cache["bad"] = _Boom()  # type: ignore[assignment]
     state.clear_cached_facade("bad")  # must not raise
     assert "bad" not in state._facade_cache
+
+
+def test_clear_cached_facade_stops_the_focus_scheduler() -> None:
+    """The logout path owns the scheduler's lifetime for that user.
+
+    ``Facade.shutdown`` does not stop the scheduler (it is shared by
+    every Facade of the user), so the logout path has to stop it
+    itself. ADR-036.
+    """
+    fake = _FakeFacade()
+    state._facade_cache["alice"] = fake  # type: ignore[assignment]
+
+    state.clear_cached_facade("alice")
+
+    assert fake.stop_focus_scheduler_called == 1
+    assert fake.shutdown_called == 1
+    assert "alice" not in state._facade_cache
 
 
 def test_logout_does_not_evict_cached_facade() -> None:

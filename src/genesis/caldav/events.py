@@ -68,14 +68,11 @@ def create_event(facade: CalDAVFacade, data: EventCreate) -> Event:
 
 def get_event(facade: CalDAVFacade, uid: str) -> Event | None:
     """Get an event by UID, or None if not found."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.EVENTS_COLLECTION, uid)
     if obj is None:
         return None
     try:
-        return event_from_ical(obj.icalendar_component)
+        return event_from_ical(obj.component)
     except Exception:
         return None
 
@@ -155,15 +152,12 @@ def update_event(facade: CalDAVFacade, uid: str, data: EventUpdate) -> Event | N
     modify events that have task_id set (those are shadow events;
     manage them via update_task on the source task).
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.EVENTS_COLLECTION, uid)
     if obj is None:
         return None
 
     try:
-        existing = event_from_ical(obj.icalendar_component)
+        existing = event_from_ical(obj.component)
     except Exception:
         return None
 
@@ -178,7 +172,7 @@ def update_event(facade: CalDAVFacade, uid: str, data: EventUpdate) -> Event | N
             setattr(existing, key, value)
     existing.modified = now_utc()
 
-    _populate(obj.icalendar_component, existing)
+    _populate(obj.component, existing)
     obj.save()
     return existing
 
@@ -189,14 +183,11 @@ def delete_event(facade: CalDAVFacade, uid: str) -> bool:
     Refuses to delete shadow events; clear scheduled_start on the source
     task to remove its shadow.
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return False
+    obj = facade.load_object(facade.EVENTS_COLLECTION, uid)
     if obj is None:
         return False
 
-    component = obj.icalendar_component
+    component = obj.component
     if component.get("x-task-id") is not None:
         raise ValueError(f"Event {uid} is a shadow event; clear scheduled_start on its source task to remove it")
 

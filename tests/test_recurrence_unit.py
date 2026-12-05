@@ -15,10 +15,13 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 
 from genesis.caldav.ical import recurrence_occurrence_uid
+from genesis.caldav.recurrence import RecurrenceStore
 from genesis.entities import (
     RecurrenceAnchor,
     RecurrenceFrequency,
     RecurrenceRule,
+    RecurrenceSeries,
+    RecurrenceTemplate,
     SeriesUpdate,
     Task,
     TaskCreate,
@@ -1218,3 +1221,119 @@ class TestLocalTimeAfterEdit:
             start = tasks[index].scheduled_start
             assert start is not None
             assert start.astimezone().timetz().replace(tzinfo=None) == time(12, 0)
+
+
+# -----------------------------------------------------------------------------
+# Series summaries: one scan, not one query per series (ADR-036)
+# -----------------------------------------------------------------------------
+
+
+class _CountingStore(RecurrenceStore):
+    """A store that counts how often each read is used.
+
+    It mirrors the CalDAV store: the occurrences of every series come
+    from one grouped read, not from one query per series.
+    """
+
+    def __init__(self, series: list[RecurrenceSeries], tasks: list[Task]) -> None:
+        self._series = series
+        self._tasks = tasks
+        self.list_series_calls = 0
+        self.list_series_tasks_calls = 0
+        self.list_tasks_by_series_calls = 0
+
+    def list_series(self) -> list[RecurrenceSeries]:
+        self.list_series_calls += 1
+        return list(self._series)
+
+    def get_series(self, uid: str) -> RecurrenceSeries | None:
+        return next((s for s in self._series if s.uid == uid), None)
+
+    def save_series(self, series: RecurrenceSeries) -> None:
+        raise NotImplementedError
+
+    def delete_series(self, uid: str) -> None:
+        raise NotImplementedError
+
+    def list_series_tasks(self, series_uid: str) -> list[Task]:
+        self.list_series_tasks_calls += 1
+        return [t for t in self._tasks if t.recurrence_series_uid == series_uid]
+
+    def list_tasks_by_series(self) -> dict[str, list[Task]]:
+        self.list_tasks_by_series_calls += 1
+        grouped: dict[str, list[Task]] = {}
+        for task in self._tasks:
+            if task.recurrence_series_uid:
+                grouped.setdefault(task.recurrence_series_uid, []).append(task)
+        return grouped
+
+    def get_task(self, uid: str) -> Task | None:
+        return next((t for t in self._tasks if t.uid == uid), None)
+
+    def put_task(self, task: Task) -> Task:
+        raise NotImplementedError
+
+    def delete_task(self, uid: str) -> None:
+        raise NotImplementedError
+
+    def delete_task_shadow(self, uid: str) -> None:
+        raise NotImplementedError
+
+
+def _series(uid: str, title: str) -> RecurrenceSeries:
+    return RecurrenceSeries(
+        uid=uid,
+        rule=_rule(),
+        start_date=date(2026, 1, 1),
+        template=RecurrenceTemplate(title=title),
+        materialized_future_count=1,
+    )
+
+
+def _occurrence(uid: str, series_uid: str, index: int) -> Task:
+    return Task(
+        uid=uid,
+        title="Occurrence",
+        status=TaskStatus.NEEDS_ACTION,
+        recurrence_series_uid=series_uid,
+        recurrence_occurrence=date(2026, 1, 1),
+        recurrence_index=index,
+    )
+
+
+def test_series_summaries_do_not_query_per_series():
+    """The summary list reads the collections once, not once per series."""
+    from genesis.caldav.recurrence import series_summaries
+
+    series = [_series("r-one", "One"), _series("r-two", "Two"), _series("r-three", "Three")]
+    tasks = [
+        _occurrence("t-1", "r-one", 0),
+        _occurrence("t-2", "r-two", 0),
+        _occurrence("t-3", "r-three", 0),
+    ]
+    store = _CountingStore(series, tasks)
+
+    summaries = series_summaries(store)
+
+    assert [s.uid for s in summaries] == ["r-one", "r-two", "r-three"]
+    assert store.list_series_calls == 1
+    assert store.list_tasks_by_series_calls == 1
+    assert store.list_series_tasks_calls == 0
+
+
+def test_series_summaries_report_the_occurrences_of_each_series():
+    """The grouped read still yields the per-series counts."""
+    from genesis.caldav.recurrence import series_summaries
+
+    series = [_series("r-one", "One")]
+    tasks = [
+        _occurrence("t-1", "r-one", 0),
+        _occurrence("t-2", "r-one", 1),
+    ]
+    store = _CountingStore(series, tasks)
+
+    summaries = series_summaries(store)
+
+    assert len(summaries) == 1
+    assert summaries[0].open_occurrence_count == 2
+    assert summaries[0].current_task_uid == "t-1"

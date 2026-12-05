@@ -91,14 +91,11 @@ def create_time_log_entry(facade: CalDAVFacade, data: TimeLogEntryCreate) -> Tim
 
 def get_time_log_entry(facade: CalDAVFacade, uid: str) -> TimeLogEntry | None:
     """Get a time log entry by UID, or None if not found."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.TIME_LOG_COLLECTION, uid)
     if obj is None:
         return None
     try:
-        return time_log_from_ical(obj.icalendar_component)
+        return time_log_from_ical(obj.component)
     except Exception:
         return None
 
@@ -184,15 +181,12 @@ def update_time_log_entry(facade: CalDAVFacade, uid: str, data: TimeLogEntryUpda
     guarantees a single PUT round-trip with If-Match for race
     protection; this is for ad-hoc edits.
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.TIME_LOG_COLLECTION, uid)
     if obj is None:
         return None
 
     try:
-        entry = time_log_from_ical(obj.icalendar_component)
+        entry = time_log_from_ical(obj.component)
     except Exception:
         return None
 
@@ -201,7 +195,7 @@ def update_time_log_entry(facade: CalDAVFacade, uid: str, data: TimeLogEntryUpda
         setattr(entry, key, value)
     entry.modified = now_utc()
 
-    _populate(obj.icalendar_component, entry)
+    _populate(obj.component, entry)
     obj.save()
     return entry
 
@@ -231,15 +225,12 @@ def stop_time_log_entry(
     Returns the updated entry, or None on 404 (already gone) or 412
     (concurrent stop won).
     """
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.TIME_LOG_COLLECTION, uid)
     if obj is None:
         return None
 
     try:
-        entry = time_log_from_ical(obj.icalendar_component)
+        entry = time_log_from_ical(obj.component)
     except Exception:
         return None
 
@@ -250,7 +241,7 @@ def stop_time_log_entry(
         entry.category = category
     entry.modified = now_utc()
 
-    _populate(obj.icalendar_component, entry)
+    _populate(obj.component, entry)
     try:
         obj.save()
     except caldav_error.ETagMismatchError:
@@ -260,10 +251,7 @@ def stop_time_log_entry(
 
 def delete_time_log_entry(facade: CalDAVFacade, uid: str) -> bool:
     """Delete a time log entry."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return False
+    obj = facade.load_object(facade.TIME_LOG_COLLECTION, uid)
     if obj is None:
         return False
     obj.delete()

@@ -56,14 +56,11 @@ def create_xp_event(facade: CalDAVFacade, data: XpEventCreate) -> XpEvent:
 
 def get_xp_event(facade: CalDAVFacade, uid: str) -> XpEvent | None:
     """Get an XP event by UID, or None if not found."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return None
+    obj = facade.load_object(facade.XP_EVENTS_COLLECTION, uid)
     if obj is None:
         return None
     try:
-        return xp_event_from_ical(obj.icalendar_component)
+        return xp_event_from_ical(obj.component)
     except Exception:
         return None
 
@@ -139,10 +136,7 @@ def list_xp_events(
 
 def delete_xp_event(facade: CalDAVFacade, uid: str) -> bool:
     """Delete an XP event by UID."""
-    try:
-        obj = _get_calendar(facade).object_by_uid(uid)
-    except Exception:
-        return False
+    obj = facade.load_object(facade.XP_EVENTS_COLLECTION, uid)
     if obj is None:
         return False
     obj.delete()

@@ -273,7 +273,7 @@ class MockCalDAVFacade:
             recurrence.reconcile_series(self._recurrence_store(), task.recurrence_series_uid)
         return task
 
-    def delete_task(self, uid: str) -> bool:
+    def delete_task(self, uid: str, *, cancel_series: bool = False) -> bool:
         if uid not in self._tasks:
             return False
         task = self._tasks.pop(uid)
@@ -287,6 +287,8 @@ class MockCalDAVFacade:
                 task.recurrence_series_uid,
                 refill=False,
             )
+            if cancel_series:
+                recurrence.cancel_series(self._recurrence_store(), task.recurrence_series_uid)
         return True
 
     # -------------------------------------------------------------------------

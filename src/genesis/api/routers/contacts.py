@@ -64,17 +64,14 @@ def list_contacts(
     match across name, organization, nickname, and emails.
     """
     facade = _facade(subject)
-    try:
-        all_contacts = facade.carddav.list_contacts(
-            search=search_query,
-            sort_by=sort_by,
-            sort_order=order,
-        )
-        items = [_contact_to_wire(c) for c in all_contacts]
-        page, total, offset, limit = _paginate(items, offset, limit)
-        return ContactListOut(items=page, total=total, offset=offset, limit=limit)
-    finally:
-        facade.shutdown()
+    all_contacts = facade.carddav.list_contacts(
+        search=search_query,
+        sort_by=sort_by,
+        sort_order=order,
+    )
+    items = [_contact_to_wire(c) for c in all_contacts]
+    page, total, offset, limit = _paginate(items, offset, limit)
+    return ContactListOut(items=page, total=total, offset=offset, limit=limit)
 
 
 @router.post("", response_model=ContactOut, status_code=status.HTTP_201_CREATED)
@@ -83,29 +80,26 @@ def create_contact(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
     facade = _facade(subject)
-    try:
-        contact = facade.carddav.create_contact(
-            ContactCreate(
-                name=body.name,
-                given_name=body.given_name,
-                family_name=body.family_name,
-                additional_names=body.additional_names,
-                name_prefix=body.name_prefix,
-                name_suffix=body.name_suffix,
-                nickname=body.nickname,
-                organization=body.organization,
-                title=body.title,
-                emails=body.emails,
-                phones=body.phones,
-                urls=body.urls,
-                addresses=body.addresses,
-                note=body.note,
-                birthday=body.birthday,
-            )
+    contact = facade.carddav.create_contact(
+        ContactCreate(
+            name=body.name,
+            given_name=body.given_name,
+            family_name=body.family_name,
+            additional_names=body.additional_names,
+            name_prefix=body.name_prefix,
+            name_suffix=body.name_suffix,
+            nickname=body.nickname,
+            organization=body.organization,
+            title=body.title,
+            emails=body.emails,
+            phones=body.phones,
+            urls=body.urls,
+            addresses=body.addresses,
+            note=body.note,
+            birthday=body.birthday,
         )
-        return _contact_to_wire(contact)
-    finally:
-        facade.shutdown()
+    )
+    return _contact_to_wire(contact)
 
 
 @router.get("/{uid}", response_model=ContactOut)
@@ -114,13 +108,10 @@ def read_contact(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
     facade = _facade(subject)
-    try:
-        contact = facade.carddav.get_contact(uid)
-        if contact is None:
-            raise HTTPException(status_code=404, detail="Contact not found")
-        return _contact_to_wire(contact)
-    finally:
-        facade.shutdown()
+    contact = facade.carddav.get_contact(uid)
+    if contact is None:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    return _contact_to_wire(contact)
 
 
 @router.patch("/{uid}", response_model=ContactOut)
@@ -130,55 +121,52 @@ def update_contact(
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
     facade = _facade(subject)
-    try:
-        existing = facade.carddav.get_contact(uid)
-        if existing is None:
-            raise HTTPException(status_code=404, detail="Contact not found")
+    existing = facade.carddav.get_contact(uid)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Contact not found")
 
-        kwargs: dict[str, Any] = {}
-        for field_name in (
-            "name",
-            "given_name",
-            "family_name",
-            "additional_names",
-            "name_prefix",
-            "name_suffix",
-            "nickname",
-            "organization",
-            "title",
-            "emails",
-            "phones",
-            "urls",
-            "addresses",
-            "note",
-            "birthday",
-        ):
-            value = getattr(body, field_name)
-            if value is not None:
-                kwargs[field_name] = value
-        for clear_field in (
-            "clear_given_name",
-            "clear_family_name",
-            "clear_name_prefix",
-            "clear_name_suffix",
-            "clear_nickname",
-            "clear_organization",
-            "clear_title",
-            "clear_note",
-            "clear_birthday",
-        ):
-            if getattr(body, clear_field):
-                kwargs[clear_field] = True
+    kwargs: dict[str, Any] = {}
+    for field_name in (
+        "name",
+        "given_name",
+        "family_name",
+        "additional_names",
+        "name_prefix",
+        "name_suffix",
+        "nickname",
+        "organization",
+        "title",
+        "emails",
+        "phones",
+        "urls",
+        "addresses",
+        "note",
+        "birthday",
+    ):
+        value = getattr(body, field_name)
+        if value is not None:
+            kwargs[field_name] = value
+    for clear_field in (
+        "clear_given_name",
+        "clear_family_name",
+        "clear_name_prefix",
+        "clear_name_suffix",
+        "clear_nickname",
+        "clear_organization",
+        "clear_title",
+        "clear_note",
+        "clear_birthday",
+    ):
+        if getattr(body, clear_field):
+            kwargs[clear_field] = True
 
-        if not kwargs:
-            return _contact_to_wire(existing)
+    if not kwargs:
+        return _contact_to_wire(existing)
 
-        contact = facade.carddav.update_contact(uid, ContactUpdate(**kwargs))
-        if contact is None:
-            raise HTTPException(status_code=409, detail="Contact was modified concurrently")
-        return _contact_to_wire(contact)
-    finally:
-        facade.shutdown()
+    contact = facade.carddav.update_contact(uid, ContactUpdate(**kwargs))
+    if contact is None:
+        raise HTTPException(status_code=409, detail="Contact was modified concurrently")
+    return _contact_to_wire(contact)
 
 
 @router.delete("/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -187,8 +175,5 @@ def delete_contact(
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
     facade = _facade(subject)
-    try:
-        if not facade.carddav.delete_contact(uid):
-            raise HTTPException(status_code=404, detail="Contact not found")
-    finally:
-        facade.shutdown()
+    if not facade.carddav.delete_contact(uid):
+        raise HTTPException(status_code=404, detail="Contact not found")

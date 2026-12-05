@@ -624,18 +624,34 @@ class Facade:
         """
         return self._focus_scheduler
 
-    def shutdown(self) -> None:
-        """Stop the focus scheduler and the DAV server if we started them.
+    def stop_focus_scheduler(self) -> None:
+        """Stop the focus scheduler of this Facade's user.
 
-        Order matters: the scheduler's tick relies on Radicale,
-        so we stop the scheduler first. If Radicale were stopped
-        first, an in-flight tick would fail.
+        The scheduler is a per-user, per-process resource owned by
+        :mod:`genesis.focus_scheduler.runtime`; one scheduler serves
+        every Facade of that user. Call this only from a caller that
+        owns the scheduler's lifetime (the ``scheduler start`` CLI, the
+        UI teardown, the API's facade eviction).
         """
-        if self._focus_scheduler is not None:
-            from ..focus_scheduler.runtime import stop_for_user
+        if self._focus_scheduler is None:
+            return
+        from ..focus_scheduler.runtime import stop_for_user
 
-            stop_for_user(self._configs.user)
-            self._focus_scheduler = None
+        stop_for_user(self._configs.user)
+        self._focus_scheduler = None
+
+    def shutdown(self) -> None:
+        """Stop the DAV server if this Facade started it.
+
+        The focus scheduler is NOT stopped here: it is a per-user
+        resource shared by every Facade of that user, and its lifetime
+        belongs to :mod:`genesis.focus_scheduler.runtime` (which
+        documents that "a Facade that returns from a request does not
+        stop the scheduler"). A request-scoped Facade that stopped it
+        would kill the notifications for the whole process after the
+        first request. Use :meth:`stop_focus_scheduler` to stop it
+        deliberately.
+        """
         if self._server is not None:
             self._server.stop()
             self._server = None

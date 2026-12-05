@@ -114,12 +114,20 @@ class ObjectResolver:
     """Loads one object per UID, addressed by href.
 
     The resolver remembers, per collection, whether the server names
-    its items by UID. A collection that does not is loaded with the
-    filtered ``calendar-query`` from then on.
+    its items by UID:
+
+    - unknown (the collection was never loaded): the href is tried
+      first; a miss falls back to the filtered query to tell "the
+      server does not name its items by UID" apart from "the object
+      does not exist";
+    - addressed by UID: a miss means the object does not exist, so no
+      filtered query is issued;
+    - not addressed by UID: the filtered query is used directly.
     """
 
     def __init__(self) -> None:
-        # collection url -> True when direct addressing works there.
+        # collection url -> True when the collection is addressed by
+        # UID, False when it is not. A missing entry means unknown.
         self._direct: dict[str, bool] = {}
 
     def supports_direct(self, collection_url: str) -> bool:
@@ -136,48 +144,66 @@ class ObjectResolver:
         resolve (404) or that resolves to a different UID falls back
         to the filtered query; the fallback is remembered for that
         collection only when the filtered query actually finds the
-        object, so a missing UID does not disable the fast path for
-        the whole collection.
+        object, so a UID that simply does not exist does not disable
+        the fast path for the whole collection.
         """
         collection_url = str(calendar.url)
-        if self.supports_direct(collection_url):
-            obj = self._load_direct(calendar, uid)
+        state = self._direct.get(collection_url)
+        if state is not False:
+            obj, reason = self._load_direct(calendar, uid)
             if obj is not None:
+                # The collection answers by href. Remember the
+                # positive fact: a later 404 means the object does
+                # not exist, so no filtered query is needed.
+                self._direct[collection_url] = True
                 return obj
-            obj = self._load_filtered(calendar, uid)
-            if obj is not None:
-                # The href did not resolve but the object exists: the
-                # server does not name its items by UID.
-                self._remember_fallback(collection_url)
-            return obj
-        return self._load_filtered(calendar, uid)
+            if state is True and reason == "missing":
+                # The collection is known to name its items by UID, so
+                # a 404 means the object does not exist. Asking the
+                # filtered query would scan the whole collection to
+                # learn nothing.
+                return None
+        obj = self._load_filtered(calendar, uid)
+        if obj is not None:
+            # The href did not resolve but the object exists: the
+            # server does not name its items by UID.
+            self._remember_fallback(collection_url)
+        return obj
 
-    def _load_direct(self, calendar: Any, uid: str) -> CalDAVObject | None:
-        """Load an object by href. Returns None when it does not resolve."""
+    def _load_direct(self, calendar: Any, uid: str) -> tuple[CalDAVObject | None, str | None]:
+        """Load an object by href.
+
+        Returns ``(object, None)`` on success and ``(None, reason)``
+        on a miss, where reason is ``"missing"`` (the href does not
+        exist) or ``"mismatch"`` (the href holds another UID).
+        """
         client = calendar.client
         if client is None:
-            return None
+            return None, "missing"
         href = object_href(calendar, uid)
         response = client.request(href)
         status = response.status
         if status == 404:
-            return None
+            return None, "missing"
         if status >= 400:
             raise caldav_error.ResponseError(f"GET {href} failed with status {status}")
         calendar_doc = parse_calendar(response.raw)
         if calendar_doc is None:
-            return None
+            return None, "mismatch"
         component = calendar_component(calendar_doc)
         if component is None:
-            return None
+            return None, "mismatch"
         if str(component.get("uid") or "") != uid:
-            return None
-        return CalDAVObject(
-            component,
-            client=client,
-            href=href,
-            etag=response.headers.get("Etag"),
-            calendar=calendar_doc,
+            return None, "mismatch"
+        return (
+            CalDAVObject(
+                component,
+                client=client,
+                href=href,
+                etag=response.headers.get("Etag"),
+                calendar=calendar_doc,
+            ),
+            None,
         )
 
     def _load_filtered(self, calendar: Any, uid: str) -> CalDAVObject | None:

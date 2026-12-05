@@ -1227,3 +1227,47 @@ class TestObjectAddressing:
         # The second load goes straight to the filtered query.
         assert client.urls("GET") == []
         assert cal.queries == ["t-abc123", "t-abc123"]
+
+
+class TestObjectAddressingPositiveFact:
+    """A collection that answered by href is known to name its items by UID.
+
+    Once that is known, a 404 means the object does not exist, so the
+    resolver does not scan the whole collection to find out.
+    """
+
+    def test_a_404_after_a_successful_load_skips_the_filtered_query(self) -> None:
+        from genesis.caldav.objects import ObjectResolver
+
+        href = "http://dav/cal/tasks/t-abc123.ics"
+        client = _StubClient({href: _StubResponse(200, _ical_document("t-abc123"), {"Etag": "v1"})})
+        cal = _StubCalendar("http://dav/cal/tasks/", client)
+        resolver = ObjectResolver()
+
+        assert resolver.load(cal, "t-abc123") is not None
+        assert cal.queries == []
+
+        # The object does not exist. The collection is known to name
+        # its items by UID, so no filtered query is issued.
+        assert resolver.load(cal, "t-gone") is None
+        assert cal.queries == []
+
+    def test_an_unknown_collection_still_disambiguates_with_the_filtered_query(self) -> None:
+        import icalendar
+
+        from genesis.caldav.objects import ObjectResolver
+
+        component = icalendar.Todo()
+        component.add("uid", "t-abc123")
+        component.add("summary", "Test task")
+        stub_object = _StubCalDAVObject(component)
+
+        client = _StubClient({})
+        cal = _StubCalendar("http://dav/cal/tasks/", client, {"t-abc123": stub_object})
+        resolver = ObjectResolver()
+
+        # The collection was never loaded by href, so the filtered
+        # query tells "not named by uid" apart from "does not exist".
+        assert resolver.load(cal, "t-abc123") is not None
+        assert cal.queries == ["t-abc123"]
+        assert resolver.supports_direct("http://dav/cal/tasks/") is False

@@ -113,11 +113,46 @@ def _build_mock_facade() -> object:
             self.game = GameConfig(enabled=True)
             self.recurrence = RecurrenceConfig()
 
+    class _MockProfileFacade:
+        """Minimal profile facade for the mock backend.
+
+        The profile router only needs the list of targets and their
+        state; the real profile storage is exercised by
+        ``tests/test_profile_api.py``.
+        """
+
+        def __init__(self) -> None:
+            from genesis.profile import ProfileTarget
+            from genesis.profile.facade import ProfileList, ProfileListRow
+
+            self._targets = list(ProfileTarget)
+            self._ProfileList = ProfileList
+            self._ProfileListRow = ProfileListRow
+
+        @property
+        def profile_root(self) -> str:
+            return "/mock/profile"
+
+        def list(self):
+            return self._ProfileList(
+                rows=[
+                    self._ProfileListRow(
+                        target=target,
+                        path=f"/mock/profile/{target.value}.md",
+                        exists=False,
+                        bytes=0,
+                    )
+                    for target in self._targets
+                ],
+                profile_root=self.profile_root,
+            )
+
     class _MockFacade:
         def __init__(self) -> None:
             self.caldav = MockCalDAVFacade()
             self.carddav = MockCardDAVFacade()
             self.journal = InMemoryJournalFacade()
+            self.profile = _MockProfileFacade()
             # Lazy wrapper so list/get_character routes don't blow up.
             # Not a full GameFacade — record_xp_event below writes
             # to the mock caldav directly for the same reason.

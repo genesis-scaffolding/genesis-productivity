@@ -72,24 +72,21 @@ def get_character(
     subject: Annotated[str, Depends(current_subject)],
 ) -> CharacterStateOut:
     facade = _facade(subject)
-    try:
-        state = facade.game.get_character()
-        return CharacterStateOut(
-            progress=[
-                StatProgressOut(
-                    stat_id=p.stat_id,
-                    name=p.name,
-                    xp=p.xp,
-                    level=p.level,
-                    label=p.label,
-                    xp_to_next=p.xp_to_next,
-                )
-                for p in state.progress
-            ],
-            recent_events=[_xp_event_to_wire(e) for e in state.recent_events],
-        )
-    finally:
-        facade.shutdown()
+    state = facade.game.get_character()
+    return CharacterStateOut(
+        progress=[
+            StatProgressOut(
+                stat_id=p.stat_id,
+                name=p.name,
+                xp=p.xp,
+                level=p.level,
+                label=p.label,
+                xp_to_next=p.xp_to_next,
+            )
+            for p in state.progress
+        ],
+        recent_events=[_xp_event_to_wire(e) for e in state.recent_events],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -127,25 +124,22 @@ def list_xp_events(
     one-month overview fits in a single page for typical users.
     """
     facade = _facade(subject)
-    try:
-        entity_kind = XpEventKind(kind.value) if kind is not None else None
-        events = facade.game.list_xp_events(
-            stat_id=stat_id,
-            kind=entity_kind,
-            source_task_id=source_task_id,
-            source_session_id=source_session_id,
-            since=since,
-            until=until,
-        )
-        page, total, offset, limit = _paginate(list(events), offset, limit)
-        return XpEventListOut(
-            items=[_xp_event_to_wire(e) for e in page],
-            total=total,
-            offset=offset,
-            limit=limit,
-        )
-    finally:
-        facade.shutdown()
+    entity_kind = XpEventKind(kind.value) if kind is not None else None
+    events = facade.game.list_xp_events(
+        stat_id=stat_id,
+        kind=entity_kind,
+        source_task_id=source_task_id,
+        source_session_id=source_session_id,
+        since=since,
+        until=until,
+    )
+    page, total, offset, limit = _paginate(list(events), offset, limit)
+    return XpEventListOut(
+        items=[_xp_event_to_wire(e) for e in page],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.post("/character/xp-events", response_model=XpEventOut, status_code=status.HTTP_201_CREATED)
@@ -155,27 +149,24 @@ def create_xp_event(
 ) -> XpEventOut:
     facade = _facade(subject)
     try:
-        try:
-            event = facade.record_xp_event(
-                task_id=body.task_id,
-                session_id=body.session_id,
-                reason=body.reason,
-                stat_id=body.stat_id,
-                delta=body.delta,
-                idempotency_key=body.idempotency_key,
-                occurred_at=body.occurred_at,
-            )
-        except GameDisabled as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except GameClassificationError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if event is None:
-            raise HTTPException(status_code=404, detail="source entity not found")
-        return _xp_event_to_wire(event)
-    finally:
-        facade.shutdown()
+        event = facade.record_xp_event(
+            task_id=body.task_id,
+            session_id=body.session_id,
+            reason=body.reason,
+            stat_id=body.stat_id,
+            delta=body.delta,
+            idempotency_key=body.idempotency_key,
+            occurred_at=body.occurred_at,
+        )
+    except GameDisabled as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except GameClassificationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if event is None:
+        raise HTTPException(status_code=404, detail="source entity not found")
+    return _xp_event_to_wire(event)
 
 
 # ---------------------------------------------------------------------------
@@ -188,12 +179,9 @@ def list_stats(
     subject: Annotated[str, Depends(current_subject)],
 ) -> StatListOut:
     facade = _facade(subject)
-    try:
-        return StatListOut(
-            items=[StatOut(id=s.id, name=s.name) for s in facade.game.list_stats()],
-        )
-    finally:
-        facade.shutdown()
+    return StatListOut(
+        items=[StatOut(id=s.id, name=s.name) for s in facade.game.list_stats()],
+    )
 
 
 @router.patch("/stats/{stat_id}", response_model=StatOut)
@@ -211,22 +199,19 @@ def update_stat(
     new value back to ``configs.yaml``).
     """
     facade = _facade(subject)
-    try:
-        stats = facade.game.list_stats()
-        for s in stats:
-            if s.id == stat_id:
-                # The game facade reads from the cached Configs
-                # model. The simplest v1 behaviour is to require
-                # the user to edit configs.yaml directly; this
-                # endpoint is a TODO and returns 501. Tracked in
-                # ADR-026 as "future work".
-                raise HTTPException(
-                    status_code=501,
-                    detail="stat name editing over HTTP not yet implemented; edit configs.yaml",
-                )
-        raise HTTPException(status_code=404, detail=f"unknown stat_id: {stat_id}")
-    finally:
-        facade.shutdown()
+    stats = facade.game.list_stats()
+    for s in stats:
+        if s.id == stat_id:
+            # The game facade reads from the cached Configs
+            # model. The simplest v1 behaviour is to require
+            # the user to edit configs.yaml directly; this
+            # endpoint is a TODO and returns 501. Tracked in
+            # ADR-026 as "future work".
+            raise HTTPException(
+                status_code=501,
+                detail="stat name editing over HTTP not yet implemented; edit configs.yaml",
+            )
+    raise HTTPException(status_code=404, detail=f"unknown stat_id: {stat_id}")
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +224,6 @@ def get_curve(
     subject: Annotated[str, Depends(current_subject)],
 ) -> XpCurveOut:
     facade = _facade(subject)
-    try:
-        return XpCurveOut(
-            items=[
-                XpCurvePointOut(level=level, cumulative_xp=cumulative) for level, cumulative in facade.game.get_curve()
-            ],
-        )
-    finally:
-        facade.shutdown()
+    return XpCurveOut(
+        items=[XpCurvePointOut(level=level, cumulative_xp=cumulative) for level, cumulative in facade.game.get_curve()],
+    )

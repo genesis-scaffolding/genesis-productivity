@@ -696,8 +696,9 @@ def read_task(
 def _task_update_kwargs(body: TaskUpdateIn) -> dict[str, Any]:
     """Build the entity-level update kwargs from a wire task update.
 
-    A field that was not sent keeps the task's current value; a
-    nullable field that was explicitly sent as ``null`` clears it.
+    A field that was not sent keeps the task's current value. An
+    explicit ``null`` is ignored too: only the ``clear_*`` flags
+    remove a value.
     """
     kwargs: dict[str, Any] = {}
     if body.title is not None:

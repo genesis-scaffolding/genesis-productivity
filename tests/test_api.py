@@ -1292,13 +1292,8 @@ def test_task_batch_update_round_trips_through_radicale(api_server_real: TestCli
         assert fetched["status"] == "in-progress"
 
 
-def test_a_request_does_not_shut_the_facade_down(api_server: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The cached facade is shared: a request must not stop it.
-
-    Shutting it down stopped the shared Radicale server and the shared
-    focus scheduler, and neither was ever restarted, so the focus
-    notifications died after the first request. ADR-036.
-    """
+def _track_shutdown(monkeypatch: pytest.MonkeyPatch, modules: list) -> list[str]:
+    """Make every module's ``_facade`` record a shutdown of the facade."""
     from genesis.api.routers import productivity as productivity_router
 
     calls: list[str] = []
@@ -1315,10 +1310,61 @@ def test_a_request_does_not_shut_the_facade_down(api_server: TestClient, monkeyp
         facade.shutdown = _shutdown  # type: ignore[method-assign]
         return facade
 
-    monkeypatch.setattr(productivity_router, "_facade", _tracking_facade)
+    for module in modules:
+        monkeypatch.setattr(module, "_facade", _tracking_facade)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("path", "method"),
+    [
+        ("/productivity/tasks", "GET"),
+        ("/productivity/contacts", "GET"),
+        ("/game/character", "GET"),
+    ],
+)
+def test_a_request_does_not_shut_the_facade_down(
+    api_server: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    method: str,
+) -> None:
+    """The cached facade is shared: a request must not stop it.
+
+    Shutting it down stopped the shared Radicale server and the shared
+    focus scheduler, and neither was ever restarted, so the focus
+    notifications died after the first request, and a contacts or game
+    request could kill the API-owned Radicale. Every router shares the
+    one cached facade, so no router may shut it down. ADR-036.
+    """
+    from genesis.api.routers import contacts as contacts_router
+    from genesis.api.routers import game as game_router
+    from genesis.api.routers import productivity as productivity_router
+
+    calls = _track_shutdown(monkeypatch, [productivity_router, contacts_router, game_router])
 
     token = _login(api_server)
-    resp = api_server.get("/productivity/tasks", headers=_auth(token))
+    resp = api_server.request(method, path, headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert calls == []
+
+
+def test_a_profile_request_does_not_shut_the_facade_down(
+    api_server: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The profile router shares the cached facade too.
+
+    It used to build a facade of its own per request and shut it down
+    at the end of the request, which stopped the API-owned Radicale.
+    """
+    from genesis.api.routers import profile as profile_router
+
+    calls = _track_shutdown(monkeypatch, [profile_router])
+
+    token = _login(api_server)
+    resp = api_server.get("/profile", headers=_auth(token))
 
     assert resp.status_code == 200, resp.text
     assert calls == []

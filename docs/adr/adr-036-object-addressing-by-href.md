@@ -139,9 +139,40 @@ Facade that returns from a request does not stop the scheduler". A
 caller that owns the scheduler's lifetime calls
 `Facade.stop_focus_scheduler()`.
 
+### 7. Amendment to ADR-029
+
+ADR-029 (Accepted) states: "`Facade.shutdown()` calls
+`stop_for_user(self._configs.user)` before stopping Radicale. Order
+matters: stopping Radicale first would make the next tick fail."
+
+That contract is superseded by this ADR. The scheduler is a per-user,
+per-process resource shared by every Facade of that user, and the API
+caches one Facade per subject and shares it across requests. A
+request-scoped `shutdown()` therefore killed the scheduler for the
+whole process after the first request, and the scheduler was never
+restarted (`Facade.__init__` is the only place that starts it). The
+same call also stopped the API-owned Radicale server.
+
+ADR-029 is not edited; this ADR records the amendment:
+
+- `Facade.shutdown()` stops the DAV server it started. It does not
+  touch the focus scheduler.
+- `Facade.stop_focus_scheduler()` stops the scheduler of the Facade's
+  user. It is called by the owners of the scheduler's lifetime: the
+  API's facade-cache eviction, the UI's logout and teardown paths, and
+  the `genesis scheduler start` CLI.
+- The scheduler's tick still relies on Radicale, so the owner stops the
+  scheduler before the server. The API's facade eviction and the UI's
+  teardown keep that order.
+
+Everything else in ADR-029 stands: the per-process runtime cache, the
+`ensure_scheduler_running` contract, the 5 s tick, and the atexit
+drain.
+
 ## Status
 
-Accepted.
+Accepted. Amends ADR-029 (Accepted): the focus scheduler is no longer
+stopped by `Facade.shutdown()`. See section 7.
 
 ## Consequences
 
@@ -175,3 +206,21 @@ Neutral:
   upgraded before the backend is redeployed.
 - The list endpoints keep one collection scan per query. A
   `sync-collection` index would fix them; that is a separate ADR.
+
+Amendment to ADR-029:
+
+- `Facade.shutdown()` no longer stops the focus scheduler (section 7).
+  The scheduler's lifetime belongs to its owner: the API's facade
+  cache eviction, the UI's logout and teardown, the `scheduler start`
+  CLI, and the process-exit drain in `genesis.focus_scheduler.runtime`.
+- A caller that used to rely on `Facade.shutdown()` to stop the
+  scheduler must call `Facade.stop_focus_scheduler()` instead. The
+  in-repo callers were updated; an out-of-tree caller that relied on
+  the old behaviour has to change.
+
+## References
+
+- ADR-029: focus scheduler — the per-process runtime cache and the
+  `Facade.shutdown()` contract this ADR amends (section 7).
+- ADR-012: CalDAV collection layout.
+- ADR-015: agent API server.

@@ -99,9 +99,13 @@ def ensure_scheduler_running(user: str) -> FocusScheduler:
 def stop_for_user(user: str, *, timeout: float = 5.0) -> None:
     """Stop the scheduler for ``user`` and remove it from the cache.
 
-    No-op when no scheduler is running for ``user``. Used by
-    :class:`Facade`'s ``shutdown`` so each user's scheduler
-    dies alongside Radicale.
+    No-op when no scheduler is running for ``user``. The owner of the
+    scheduler's lifetime calls this: the API's facade-cache eviction,
+    the UI's logout and teardown, the ``genesis scheduler start`` CLI.
+    It is deliberately NOT called by :meth:`Facade.shutdown`: the
+    scheduler is shared by every Facade of that user, so a
+    request-scoped shutdown would kill it for the whole process
+    (ADR-036, which amends ADR-029).
     """
     with _lock:
         scheduler = _schedulers.pop(user, None)
@@ -114,8 +118,11 @@ def stop_all(*, timeout: float = 5.0) -> None:
     """Stop every cached scheduler. Best-effort; never raises.
 
     Wired to ``atexit`` at module import and to the Streamlit
-    signal handlers. Called by ``Facade.shutdown`` for the
-    current user only; called wholesale on process exit.
+    signal handlers. It is the process-level drain of the schedulers;
+    a single user's scheduler is stopped by
+    :func:`stop_for_user`, which the owner of that user's scheduler
+    lifetime calls. :meth:`Facade.shutdown` does not stop the
+    scheduler (ADR-036, which amends ADR-029).
     """
     with _lock:
         schedulers = list(_schedulers.values())

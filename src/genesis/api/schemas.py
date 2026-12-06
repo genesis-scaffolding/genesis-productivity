@@ -361,12 +361,39 @@ class CancelSeriesOut(BaseModel):
     active: bool
 
 
+class RecurrencePreviewIn(BaseModel):
+    """The body of ``POST /api/v1/productivity/recurrences/preview``.
+
+    The rule to preview and the day it is anchored on. The preview is
+    the next occurrence date of the rule, so a client can show the
+    user what a recurrence will do before it creates anything.
+    """
+
+    frequency: RecurrenceFrequencyWire
+    interval: int = Field(default=1, ge=1)
+    anchor: RecurrenceAnchorWire
+    anchor_date: datetime.date
+    count: int = Field(default=1, ge=1, le=100, description="How many occurrence dates to return.")
+
+
+class RecurrencePreviewOut(BaseModel):
+    """The preview of a recurrence rule.
+
+    ``next_occurrence_date`` is the first occurrence after the anchor
+    date; ``occurrence_dates`` holds the requested number of dates.
+    """
+
+    next_occurrence_date: datetime.date
+    occurrence_dates: list[datetime.date]
+
+
 class TaskCreateIn(BaseModel):
     title: str
     description: str | None = None
     status: Status = Status.NEEDS_ACTION
     assigned_date: datetime.date | None = None
     hard_deadline: UtcDateTime | None = None
+    hard_deadline_date: datetime.date | None = None
     scheduled_start: UtcDateTime | None = None
     duration_minutes: int | None = None
     priority: int | None = None
@@ -387,6 +414,7 @@ class TaskUpdateIn(PatchBody):
     status: Status | None = None
     assigned_date: datetime.date | None = None
     hard_deadline: UtcDateTime | None = None
+    hard_deadline_date: datetime.date | None = None
     scheduled_start: UtcDateTime | None = None
     duration_minutes: int | None = None
     priority: int | None = None
@@ -397,6 +425,7 @@ class TaskUpdateIn(PatchBody):
             "description",
             "assigned_date",
             "hard_deadline",
+            "hard_deadline_date",
             "scheduled_start",
             "duration_minutes",
             "priority",
@@ -465,6 +494,28 @@ class TaskBatchUpdateOut(BaseModel):
     """
 
     items: list[TaskOut]
+    errors: list[TaskBatchErrorOut]
+
+
+class TaskBatchDeleteIn(BaseModel):
+    """The body of ``DELETE /api/v1/productivity/tasks/batch``.
+
+    The uids of the tasks to delete. The route is declared before
+    ``DELETE /tasks/{uid}``, so the literal path is never read as the
+    uid of a task (ADR-038, the route-ordering rule).
+    """
+
+    uids: list[str] = Field(..., min_length=1, description="The uids of the tasks to delete.")
+
+
+class TaskBatchDeleteOut(BaseModel):
+    """The outcome of a batch delete.
+
+    ``items`` holds the uids that were deleted; ``errors`` holds the
+    items that were refused, one per refused uid.
+    """
+
+    items: list[str]
     errors: list[TaskBatchErrorOut]
 
 

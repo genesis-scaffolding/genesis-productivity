@@ -5,6 +5,8 @@ const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
+
 /** Render an ISO timestamp in the browser's locale. */
 export function formatDateTime(value: string | Date): string {
   const date = typeof value === "string" ? new Date(value) : value;
@@ -15,6 +17,35 @@ export function formatDateTime(value: string | Date): string {
 export function formatDate(value: string | Date): string {
   const date = typeof value === "string" ? new Date(value) : value;
   return Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date);
+}
+
+/**
+ * Render the calendar day of an ISO timestamp.
+ *
+ * The deadline is a calendar day for the user, but the wire carries a
+ * datetime. The day is rendered in the browser's timezone, so it is
+ * the day the user sees.
+ */
+export function formatDay(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : dayFormat.format(date);
+}
+
+/**
+ * Render a duration given in minutes as `1h 30m`.
+ *
+ * The duration of a task is a number of minutes; the wire field is
+ * `duration_minutes`.
+ */
+export function formatMinutes(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return "—";
+  const total = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (hours === 0) return `${rest} min`;
+  if (rest === 0) return `${hours} h`;
+  return `${hours} h ${rest} min`;
 }
 
 /** Render a number with thousands separators. */

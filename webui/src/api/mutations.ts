@@ -2,7 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
-import type { SessionLoginBody, SessionUser, UserConfigDocument, UserConfigPatch } from "./types";
+import type {
+  SessionLoginBody,
+  SessionUser,
+  TaskBatchDeleteOut,
+  TaskBatchUpdateOut,
+  TaskCreateBody,
+  TaskOut,
+  TaskUpdateBody,
+  UserConfigDocument,
+  UserConfigPatch,
+} from "./types";
 
 /**
  * Sign in.
@@ -57,6 +67,132 @@ export function usePatchUserConfig() {
       apiSend<UserConfigDocument>("/user-config", "PATCH", patch),
     onSuccess: (document) => {
       queryClient.setQueryData(queryKeys.config.all, document);
+    },
+  });
+}
+
+/**
+ * Create a task.
+ *
+ * The list is invalidated, not patched: the new task may land on any
+ * page of the sorted list.
+ */
+export function useCreateTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: TaskCreateBody) => apiSend<TaskOut>("/productivity/tasks", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/**
+ * Patch one task.
+ *
+ * The body follows the patch convention: an absent key is not
+ * patched, an explicit `null` clears the field. The detail of the task
+ * and the list are both invalidated.
+ */
+export function useUpdateTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: TaskUpdateBody }) =>
+      apiSend<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: (_task, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(variables.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/** Delete one task. */
+export function useDeleteTask() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) => apiSend<void>(`/productivity/tasks/${encodeURIComponent(uid)}`, "DELETE"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/**
+ * Apply a batch of task updates in one request.
+ *
+ * The batch is not atomic: the server applies the items in order and
+ * reports the refused one per item. The list is invalidated, because
+ * the batch touches rows the caller may not be looking at.
+ */
+export function useBatchUpdateTasks() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: { items: Array<TaskUpdateBody & { uid: string }> }) =>
+      apiSend<TaskBatchUpdateOut>("/productivity/tasks/batch", "PATCH", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/**
+ * Delete several tasks in one request.
+ *
+ * The route answers 204 when every task was deleted, and 200 with the
+ * deleted uids and the per-item refusals when one was refused.
+ */
+export function useBatchDeleteTasks() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uids: string[]) =>
+      apiSend<TaskBatchDeleteOut | undefined>("/productivity/tasks/batch", "DELETE", { uids }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/** Apply a series edit. */
+export function useUpdateSeries() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: Record<string, unknown> }) =>
+      apiSend<unknown>(`/productivity/recurrences/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/** Cancel a recurrence series. */
+export function useCancelSeries() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) =>
+      apiSend<unknown>(`/productivity/recurrences/${encodeURIComponent(uid)}/cancel`, "POST"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    },
+  });
+}
+
+/** Delete one journal entry. */
+export function useDeleteJournal() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) => apiSend<void>(`/productivity/journals/${encodeURIComponent(uid)}`, "DELETE"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
     },
   });
 }

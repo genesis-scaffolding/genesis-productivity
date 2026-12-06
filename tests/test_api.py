@@ -1373,3 +1373,152 @@ def test_a_profile_request_does_not_shut_the_facade_down(
 
     assert resp.status_code == 200, resp.text
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# The batch delete (the literal path, before the {uid} path)
+# ---------------------------------------------------------------------------
+
+
+def test_batch_delete_removes_several_tasks(api_server: TestClient) -> None:
+    token = _login(api_server)
+    uids = []
+    for index in range(5):
+        response = api_server.post(
+            "/api/v1/productivity/tasks",
+            json={"title": f"Doomed {index}"},
+            headers=_auth(token),
+        )
+        assert response.status_code == 201, response.text
+        uids.append(response.json()["uid"])
+
+    response = api_server.request(
+        "DELETE",
+        "/api/v1/productivity/tasks/batch",
+        json={"uids": uids},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 204, response.text
+    for uid in uids:
+        assert api_server.get(f"/api/v1/productivity/tasks/{uid}", headers=_auth(token)).status_code == 404
+
+
+def test_batch_delete_reports_a_refused_item(api_server: TestClient) -> None:
+    token = _login(api_server)
+    kept = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Doomed"},
+        headers=_auth(token),
+    ).json()
+
+    response = api_server.request(
+        "DELETE",
+        "/api/v1/productivity/tasks/batch",
+        json={"uids": [kept["uid"], "no-such-task"]},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # The valid uid is deleted, the unknown one is refused, and the
+    # refusal is reported per item.
+    assert body["items"] == [kept["uid"]]
+    assert [error["uid"] for error in body["errors"]] == ["no-such-task"]
+    assert api_server.get(f"/api/v1/productivity/tasks/{kept['uid']}", headers=_auth(token)).status_code == 404
+
+
+def test_batch_delete_rejects_an_empty_uid_list(api_server: TestClient) -> None:
+    token = _login(api_server)
+    response = api_server.request(
+        "DELETE",
+        "/api/v1/productivity/tasks/batch",
+        json={"uids": []},
+        headers=_auth(token),
+    )
+    assert response.status_code == 422, response.text
+
+
+# ---------------------------------------------------------------------------
+# The date-only deadline
+# ---------------------------------------------------------------------------
+
+
+def test_task_create_accepts_a_deadline_date(api_server: TestClient) -> None:
+    token = _login(api_server)
+    response = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "With a deadline", "hard_deadline_date": "2026-09-05"},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 201, response.text
+    # The day is snapped to the end of the day, so two tasks with the
+    # same calendar date share the same stored value.
+    assert response.json()["hard_deadline"] == "2026-09-05T23:59:59.000Z"
+
+
+def test_task_update_sets_and_clears_a_deadline_date(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Deadline"},
+        headers=_auth(token),
+    ).json()
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"hard_deadline_date": "2026-10-01"},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["hard_deadline"] == "2026-10-01T23:59:59.000Z"
+
+    cleared = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"hard_deadline_date": None},
+        headers=_auth(token),
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["hard_deadline"] is None
+
+
+def test_task_update_rejects_both_deadline_spellings(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Deadline"},
+        headers=_auth(token),
+    ).json()
+
+    response = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"hard_deadline": "2026-10-01T12:00:00.000Z", "hard_deadline_date": "2026-10-01"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 422, response.text
+
+
+# ---------------------------------------------------------------------------
+# The recurrence preview
+# ---------------------------------------------------------------------------
+
+
+def test_recurrence_preview_returns_the_next_occurrence(api_server: TestClient) -> None:
+    token = _login(api_server)
+    response = api_server.post(
+        "/api/v1/productivity/recurrences/preview",
+        json={
+            "frequency": "monthly",
+            "interval": 1,
+            "anchor": "assigned_date",
+            "anchor_date": "2026-01-31",
+            "count": 3,
+        },
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["next_occurrence_date"] == "2026-02-28"
+    assert body["occurrence_dates"] == ["2026-02-28", "2026-03-31", "2026-04-30"]

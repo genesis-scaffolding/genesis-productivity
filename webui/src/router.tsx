@@ -8,6 +8,8 @@ import { Dashboard } from "./routes/dashboard";
 import { Login } from "./routes/login";
 import { NotFound } from "./routes/notfound";
 import { Setup } from "./routes/setup";
+import { TaskDetail } from "./routes/task-detail";
+import { Tasks } from "./routes/tasks";
 
 /**
  * The route table.
@@ -76,6 +78,8 @@ export const router = createBrowserRouter([
     loader: guardLoader,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "tasks", element: <Tasks /> },
+      { path: "tasks/:uid", element: <TaskDetail /> },
       { path: "*", element: <NotFound /> },
     ],
   },

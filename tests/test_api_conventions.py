@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from genesis.api.app import app
@@ -560,3 +561,43 @@ def test_the_batch_route_clears_a_field(api_server: TestClient) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json()["items"][0]["description"] is None
+
+
+def test_the_batch_delete_route_reaches_the_batch_handler(api_server: TestClient) -> None:
+    """The literal path must not be read as the uid of a task.
+
+    FastAPI matches the routes in declaration order, so a
+    ``DELETE /tasks/batch`` declared after ``DELETE /tasks/{uid}``
+    would be a delete of the task whose uid is the literal string
+    "batch" (ADR-038, the route-ordering rule).
+    """
+    token = _login(api_server)
+    task = _create_task(client=api_server, token=token, title="Doomed")
+
+    response = api_server.request(
+        "DELETE",
+        "/api/v1/productivity/tasks/batch",
+        json={"uids": [task["uid"]]},
+        headers=_auth(token),
+    )
+
+    # The batch route answers with its own status, not with the 404
+    # of a task whose uid is "batch".
+    assert response.status_code == 204, response.text
+    assert api_server.get(f"/api/v1/productivity/tasks/{task['uid']}", headers=_auth(token)).status_code == 404
+    assert api_server.get("/api/v1/productivity/tasks/batch", headers=_auth(token)).status_code == 404
+
+
+def test_the_batch_delete_route_is_declared_before_the_uid_route() -> None:
+    """The declaration order is the guarantee; the test pins it."""
+    from genesis.api.routers.productivity import router as productivity_router
+
+    paths = [
+        route.path
+        for route in productivity_router.routes
+        if isinstance(route, APIRoute)
+        and "DELETE" in (route.methods or set())
+        and route.path.startswith("/productivity/tasks")
+    ]
+    assert "/productivity/tasks/batch" in paths
+    assert paths.index("/productivity/tasks/batch") < paths.index("/productivity/tasks/{uid}")

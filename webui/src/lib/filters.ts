@@ -29,6 +29,48 @@ export const EMPTY_TASK_FILTERS: TaskFilters = {
   to: "",
 };
 
+/** The marker of the "every status" selection. */
+export const STATUS_FILTER_ALL = "all";
+
+/**
+ * The status filter of the task list.
+ *
+ * The status filter has three states: a set of statuses, "every
+ * status", and "not chosen yet". The third one is the default the
+ * tasks page starts with (the two open statuses), and the page writes
+ * it into the URL on the first render, so the URL always says what
+ * the table is showing. "Every status" is written as one
+ * `status=all` parameter, so it survives a reload and a shared link.
+ */
+export interface TaskStatusFilter {
+  /** The selected statuses. Empty when every status is selected. */
+  statuses: string[];
+  /** True when every status is selected. */
+  all: boolean;
+}
+
+/** The status filter of a query string. */
+export function taskStatusFilterFromSearchParams(params: URLSearchParams): TaskStatusFilter {
+  const raw = params.getAll("status").filter((value) => value !== "");
+  if (raw.length === 1 && raw[0] === STATUS_FILTER_ALL) {
+    return { statuses: [], all: true };
+  }
+  return { statuses: raw, all: false };
+}
+
+/** The query string of a status filter. */
+export function taskStatusFilterToSearchParams(filter: TaskStatusFilter): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filter.all) {
+    params.set("status", STATUS_FILTER_ALL);
+    return params;
+  }
+  for (const status of filter.statuses) {
+    params.append("status", status);
+  }
+  return params;
+}
+
 /**
  * Return the filters of a query string.
  *

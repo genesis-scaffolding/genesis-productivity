@@ -1,4 +1,4 @@
-import { LayoutDashboard, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, ListTodo, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -23,6 +23,9 @@ export interface NavGroup {
 export const NAV_GROUPS: Array<NavGroup> = [
   {
     label: "Productivity",
-    items: [{ label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10 }],
+    items: [
+      { label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10 },
+      { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40 },
+    ],
   },
 ];

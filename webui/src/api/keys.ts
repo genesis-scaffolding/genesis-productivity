@@ -14,4 +14,24 @@ export const queryKeys = {
   config: {
     all: ["user-config"] as const,
   },
+  tasks: {
+    all: ["tasks"] as const,
+    list: (query: unknown) => ["tasks", "list", query] as const,
+    detail: (uid: string) => ["tasks", "detail", uid] as const,
+  },
+  projects: {
+    all: ["projects"] as const,
+    list: (query: unknown) => ["projects", "list", query] as const,
+    detail: (uid: string) => ["projects", "detail", uid] as const,
+  },
+  journals: {
+    all: ["journals"] as const,
+    list: (query: unknown) => ["journals", "list", query] as const,
+    detail: (uid: string) => ["journals", "detail", uid] as const,
+  },
+  series: {
+    all: ["recurrences"] as const,
+    list: (query: unknown) => ["recurrences", "list", query] as const,
+    detail: (uid: string) => ["recurrences", "detail", uid] as const,
+  },
 } as const;

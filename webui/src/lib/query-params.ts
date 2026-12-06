@@ -123,3 +123,18 @@ export function parseSort(entries: string[]): SortSpec[] {
   }
   return parsed;
 }
+
+/**
+ * The sort of a header click.
+ *
+ * A click on a column that is not the primary sort makes it the
+ * primary sort, ascending. A click on the primary sort flips its
+ * direction. The rule is generic, so every table shares it.
+ */
+export function nextSort(current: SortSpec[], field: string): SortSpec[] {
+  const primary = current[0];
+  if (primary && primary.field === field) {
+    return [{ field, direction: primary.direction === "asc" ? "desc" : "asc" }];
+  }
+  return [{ field, direction: "asc" }];
+}

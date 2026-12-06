@@ -8,6 +8,8 @@ import {
   taskFiltersEqual,
   taskFiltersFromSearchParams,
   taskFiltersToSearchParams,
+  taskStatusFilterFromSearchParams,
+  taskStatusFilterToSearchParams,
 } from "./filters";
 
 describe("the filter codec", () => {
@@ -65,5 +67,34 @@ describe("the pagination", () => {
     expect(pageFromSearchParams(new URLSearchParams("page=4"))).toBe(4);
     expect(pageFromSearchParams(new URLSearchParams("page=nope"))).toBe(1);
     expect(pageFromSearchParams(new URLSearchParams("page=0"))).toBe(1);
+  });
+});
+
+describe("the status filter", () => {
+  it("reads a repeated status", () => {
+    const params = new URLSearchParams("status=needs-action&status=in-progress");
+    expect(taskStatusFilterFromSearchParams(params)).toEqual({
+      statuses: ["needs-action", "in-progress"],
+      all: false,
+    });
+  });
+
+  it("reads the every-status marker", () => {
+    const params = new URLSearchParams("status=all");
+    expect(taskStatusFilterFromSearchParams(params)).toEqual({ statuses: [], all: true });
+  });
+
+  it("reads an absent status as no selection", () => {
+    expect(taskStatusFilterFromSearchParams(new URLSearchParams())).toEqual({ statuses: [], all: false });
+  });
+
+  it("round-trips a selection", () => {
+    const filter = { statuses: ["completed"], all: false };
+    expect(taskStatusFilterFromSearchParams(taskStatusFilterToSearchParams(filter))).toEqual(filter);
+  });
+
+  it("round-trips the every-status marker", () => {
+    const filter = { statuses: [], all: true };
+    expect(taskStatusFilterFromSearchParams(taskStatusFilterToSearchParams(filter))).toEqual(filter);
   });
 });

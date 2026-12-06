@@ -24,8 +24,10 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 
+from ...core.deadlines import snap_deadline_date
 from ...core.facade import Facade
 from ...core.sorting import TASK_TABLE_DEFAULT_SORT
 from ...entities import (
@@ -33,12 +35,14 @@ from ...entities import (
     ProjectUpdate,
     RecurrenceAnchor,
     RecurrenceFrequency,
+    RecurrenceRule,
     SeriesSummary,
     SeriesUpdate,
     TaskCreate,
     TaskStatus,
     TaskUpdate,
     TimeLogStatus,
+    occurrence_date,
     occurrence_role,
     series_status,
 )
@@ -84,6 +88,8 @@ from ..schemas import (
     RecentSessionOut,
     RecurrenceAnchorWire,
     RecurrenceFrequencyWire,
+    RecurrencePreviewIn,
+    RecurrencePreviewOut,
     RecurrenceSeriesListOut,
     RecurrenceSeriesOut,
     RecurrenceSeriesSummaryOut,
@@ -94,6 +100,8 @@ from ..schemas import (
     StatisticsOut,
     StatisticsPeriod,
     Status,
+    TaskBatchDeleteIn,
+    TaskBatchDeleteOut,
     TaskBatchErrorOut,
     TaskBatchUpdateIn,
     TaskBatchUpdateOut,
@@ -548,6 +556,27 @@ def list_tasks(
     )
 
 
+def _resolve_deadline(
+    deadline: datetime | None,
+    deadline_date: date | None,
+) -> datetime | None:
+    """Resolve the two spellings of the deadline into one value.
+
+    ``hard_deadline`` is the stored datetime and ``hard_deadline_date``
+    is the calendar day. They are one field, never two: sending both
+    is a 422, and the calendar day is snapped to the end of the day
+    by the shared helper (``genesis.core.deadlines``).
+    """
+    if deadline is not None and deadline_date is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="send either hard_deadline or hard_deadline_date, not both",
+        )
+    if deadline_date is not None:
+        return snap_deadline_date(deadline_date)
+    return deadline
+
+
 @router.post("/tasks", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(
     body: TaskCreateIn,
@@ -557,7 +586,7 @@ def create_task(
     data = TaskCreate(
         title=body.title,
         description=body.description,
-        hard_deadline=body.hard_deadline,
+        hard_deadline=_resolve_deadline(body.hard_deadline, body.hard_deadline_date),
         assigned_date=body.assigned_date,
         scheduled_start=body.scheduled_start,
         scheduled_duration=body.duration_minutes,
@@ -634,7 +663,14 @@ def _task_update_kwargs(body: TaskUpdateIn) -> dict[str, Any]:
         kwargs["description"] = values["description"]
     if "assigned_date" in values:
         kwargs["assigned_date"] = values["assigned_date"]
-    if "hard_deadline" in values:
+    if "hard_deadline" in values and "hard_deadline_date" in values:
+        raise HTTPException(
+            status_code=422,
+            detail="send either hard_deadline or hard_deadline_date, not both",
+        )
+    if "hard_deadline_date" in values:
+        kwargs["hard_deadline"] = snap_deadline_date(values["hard_deadline_date"])
+    elif "hard_deadline" in values:
         kwargs["hard_deadline"] = values["hard_deadline"]
     if "scheduled_start" in values:
         kwargs["scheduled_start"] = values["scheduled_start"]
@@ -702,6 +738,52 @@ def batch_update_tasks(
         series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
         items.append(_task_to_wire(task, series))
     return TaskBatchUpdateOut(items=items, errors=errors)
+
+
+@router.delete(
+    "/tasks/batch",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        200: {
+            "model": TaskBatchDeleteOut,
+            "description": "Some items were refused; the refusals are listed in `errors`.",
+        },
+        204: {"description": "Every task of the batch was deleted."},
+    },
+)
+def batch_delete_tasks(
+    body: TaskBatchDeleteIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> Response:
+    """Delete several tasks in one request.
+
+    The route is declared **before** ``DELETE /tasks/{uid}``: FastAPI
+    matches the routes in declaration order, so a literal path
+    declared after the ``{uid}`` route would be read as the uid of a
+    task named "batch" (ADR-038, the route-ordering rule).
+
+    The deletion is not atomic: every uid is attempted and a uid that
+    cannot be deleted is reported per item. A batch where every task
+    was deleted answers 204; a batch with a refused item answers 200
+    with the deleted uids and the refusals.
+    """
+    facade = _facade(subject)
+    deleted: list[str] = []
+    errors: list[TaskBatchErrorOut] = []
+    for uid in body.uids:
+        try:
+            removed = facade.caldav.delete_task(uid)
+        except ValueError as exc:
+            errors.append(TaskBatchErrorOut(uid=uid, detail=str(exc)))
+            continue
+        if not removed:
+            errors.append(TaskBatchErrorOut(uid=uid, detail="Task not found"))
+            continue
+        deleted.append(uid)
+    if not errors:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    payload = TaskBatchDeleteOut(items=deleted, errors=errors)
+    return JSONResponse(status_code=200, content=payload.model_dump(mode="json"))
 
 
 @router.patch("/tasks/{uid}", response_model=TaskOut)
@@ -814,6 +896,27 @@ def list_recurrence_series(
     items = sort_items(items, query.sort)
     page, total, offset, limit = paginate(items, query.offset, query.limit)
     return RecurrenceSeriesListOut(items=page, total=total, offset=offset, limit=limit)
+
+
+@router.post("/recurrences/preview", response_model=RecurrencePreviewOut)
+def preview_recurrence(
+    body: RecurrencePreviewIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> RecurrencePreviewOut:
+    """Preview the occurrence dates of a recurrence rule.
+
+    The rule is applied to the anchor date, so the client can show the
+    user what the recurrence will do before it creates anything. The
+    rule itself is the same one the series is created with, so the
+    preview and the series cannot drift.
+    """
+    rule = RecurrenceRule(
+        frequency=RecurrenceFrequency(body.frequency.value),
+        interval=body.interval,
+        anchor=RecurrenceAnchor(body.anchor.value),
+    )
+    dates = [occurrence_date(body.anchor_date, rule, count) for count in range(1, body.count + 1)]
+    return RecurrencePreviewOut(next_occurrence_date=dates[0], occurrence_dates=dates)
 
 
 @router.get("/recurrences/{series_uid}", response_model=RecurrenceSeriesOut)

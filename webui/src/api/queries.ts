@@ -1,8 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
+
 import { apiFetch, apiFetchUnversioned } from "./client";
 import { queryKeys } from "./keys";
-import type { HealthResponse, SessionUser, UserConfigDocument } from "./types";
+import type {
+  CollectionPage,
+  HealthResponse,
+  JournalEntryOut,
+  ProjectOut,
+  RecurrenceSeriesOut,
+  RecurrenceSeriesSummaryOut,
+  SessionUser,
+  TaskOut,
+  UserConfigDocument,
+} from "./types";
 
 export type { HealthResponse } from "./types";
 
@@ -50,5 +62,104 @@ export function useUserConfig() {
     queryFn: () => apiFetch<UserConfigDocument>("/user-config"),
     retry: false,
     staleTime: 30_000,
+  });
+}
+
+/** The query of the task list: the filters, the sort and the page. */
+export interface TaskListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The statuses. An empty list means every status. */
+  status?: string[];
+  /** The project uid. */
+  project_id?: string;
+  /** The free-text filter. */
+  q?: string;
+  /** The deadline window (`YYYY-MM-DD` days). */
+  from?: string;
+  /** The deadline window (`YYYY-MM-DD` days). */
+  to?: string;
+}
+
+/**
+ * The task list.
+ *
+ * The list is server-driven: the filters, the sort and the page are
+ * applied by the API, never in the browser (ADR-038, convention Q).
+ */
+export function useTaskList(query: TaskListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      status: query.status,
+      project_id: query.project_id,
+    },
+    ranges: {
+      hard_deadline: {
+        start: query.from ? `${query.from}T00:00:00Z` : undefined,
+        end: query.to ? `${query.to}T23:59:59Z` : undefined,
+      },
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.tasks.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One task, by its uid. */
+export function useTask(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.tasks.detail(uid ?? ""),
+    queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}
+
+/** Every project. The project column and the project filter need them. */
+export function useProjects() {
+  return useQuery({
+    queryKey: queryKeys.projects.list({ limit: 500 }),
+    queryFn: () => apiFetch<CollectionPage<ProjectOut>>("/productivity/projects?limit=500"),
+    staleTime: 30_000,
+  });
+}
+
+/** The journal entries linked to one task. */
+export function useJournalsForTask(taskId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.journals.list({ task_id: taskId }),
+    queryFn: () =>
+      apiFetch<CollectionPage<JournalEntryOut>>(
+        `/productivity/journals?task_id=${encodeURIComponent(taskId ?? "")}&limit=50`,
+      ),
+    enabled: Boolean(taskId),
+  });
+}
+
+/** Every recurrence series. */
+export function useRecurrenceSeriesList() {
+  return useQuery({
+    queryKey: queryKeys.series.list({ limit: 500 }),
+    queryFn: () => apiFetch<CollectionPage<RecurrenceSeriesSummaryOut>>("/productivity/recurrences?limit=500"),
+    staleTime: 30_000,
+  });
+}
+
+/** One recurrence series, by its uid. */
+export function useRecurrenceSeries(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.series.detail(uid ?? ""),
+    queryFn: () => apiFetch<RecurrenceSeriesOut>(`/productivity/recurrences/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
   });
 }

@@ -14,6 +14,18 @@
 # roots, so the app's default path resolution finds them without any
 # XDG redirection.
 
+FROM node:22-slim AS webui-builder
+
+WORKDIR /app
+
+# The lockfile first, so the dependency layer is cached; the source second.
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY tsconfig.json vite.config.ts eslint.config.js components.json ./
+COPY webui ./webui
+RUN npm run build
+
 FROM python:3.12-slim
 
 RUN apt-get update \
@@ -27,6 +39,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY src ./src
 RUN uv sync --frozen --no-dev
+
+# The built SPA. FastAPI serves it from the same origin (ADR-037).
+COPY --from=webui-builder /app/webui/dist ./webui/dist
 
 COPY Makefile ./
 COPY scripts ./scripts

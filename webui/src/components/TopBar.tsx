@@ -1,0 +1,102 @@
+import { Menu, Monitor, Moon, Sun } from "lucide-react";
+
+import { useHealth } from "../api/queries";
+import { cn } from "@/lib/utils";
+import { useLayout } from "../providers/layout-provider";
+import { useTheme, type Theme } from "../providers/theme-provider";
+import { StatusBadge } from "./StatusBadge";
+import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+
+const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
+];
+
+export function TopBar() {
+  const { theme, setTheme } = useTheme();
+  const { setMobileNavOpen } = useLayout();
+  const health = useHealth();
+
+  const tone = health.isError ? "danger" : health.isPending ? "neutral" : "success";
+  const label = health.isError ? "API unreachable" : health.isPending ? "Checking API" : health.data?.status ?? "unknown";
+  const CurrentIcon = THEMES.find((option) => option.value === theme)?.Icon ?? Monitor;
+
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 sm:gap-3">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="lg:hidden"
+        aria-label="Open navigation"
+        onClick={() => setMobileNavOpen(true)}
+      >
+        <Menu aria-hidden="true" className="size-4" />
+      </Button>
+
+      <h1 className="truncate text-sm font-semibold text-ink">Genesis Productivity</h1>
+
+      <StatusBadge tone={tone} className="gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-1.5 rounded-full",
+            health.isError ? "bg-danger" : health.isPending ? "bg-ink-muted" : "bg-success",
+          )}
+        />
+        {label}
+      </StatusBadge>
+
+      <div className="ml-auto flex items-center gap-1">
+        <div className="hidden sm:block">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={theme}
+            onValueChange={(value) => {
+              if (value) setTheme(value as Theme);
+            }}
+          >
+            {THEMES.map(({ value, label: themeLabel, Icon }) => (
+              <ToggleGroupItem key={value} value={value} aria-label={`${themeLabel} theme`}>
+                <Icon aria-hidden="true" className="size-4" />
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+
+        <div className="sm:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Theme">
+                <CurrentIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={theme}
+                onValueChange={(value) => setTheme(value as Theme)}
+              >
+                {THEMES.map(({ value, label: themeLabel, Icon }) => (
+                  <DropdownMenuRadioItem key={value} value={value}>
+                    <Icon aria-hidden="true" />
+                    {themeLabel}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </header>
+  );
+}

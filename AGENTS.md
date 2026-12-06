@@ -205,6 +205,59 @@ Use Pydantic for data input.
 
 Developer approval is required before adding any new package.
 
+## Web UI
+
+The browser surface is a Vite + React SPA in `webui/`. The npm package
+root is the repository root: `package.json`, `package-lock.json`,
+`tsconfig.json`, `vite.config.ts`, `eslint.config.js` and
+`components.json` sit next to the Python project.
+
+The SPA never imports Python. Every datum it shows comes from the HTTP
+API, and the API is the single implementation of the domain rules.
+
+The toolchain:
+
+```
+make webui-install   # npm ci, from the committed lockfile
+make webui-typecheck # tsc --noEmit
+make webui-lint      # eslint
+make webui-test      # vitest
+make webui-build     # vite build into webui/dist
+make test-webui      # the SPA gate
+make check           # the Python gate and the SPA gate
+make dev             # FastAPI with reload plus the Vite dev server
+make prod            # build the SPA and serve it from FastAPI
+```
+
+The two gates are separate on purpose: a machine without Node is not
+blocked by the Python gate.
+
+The conventions live in `docs/webui-frontend-conventions.md` (where
+code and state belong), `docs/webui-shadcn.md` (the vendored primitive
+layer), `docs/webui-mobile-first.md` (the layout rules and the manual
+checklist) and `docs/webui-migration.md` (porting a Streamlit page).
+Read them before writing a page.
+
+The rules:
+
+- A page is a file in `webui/src/routes/`, registered in
+  `webui/src/router.tsx` and in the nav registry `webui/src/nav.ts`.
+- API data goes through TanStack Query in `webui/src/api/queries.ts`.
+  Linkable state (filters, the active tab, the page) goes in the URL
+  query string. Everything else is local state, a provider or a pure
+  helper in `webui/src/lib/`.
+- `webui/src/components/ui/` is vendored shadcn source. Do not
+  hand-edit it and do not put application logic in it.
+- The import direction is one-way, downwards.
+  `webui/src/boundaries.test.ts` is the test.
+- The API owns its path prefixes and the health probe; the SPA owns
+  every other path. `webui/src/api-paths.test.ts` is the test.
+- FastAPI serves the built SPA from `webui/dist` and every response it
+  serves carries a strict Content-Security-Policy. There is no inline
+  script in the bundle: `script-src 'self'` has no `unsafe-inline`.
+- A new npm dependency needs the developer's approval, and it is
+  added with an exact version.
+
 ## Docs
 
 Agent proposes updates to architecture docs. Developer confirms.

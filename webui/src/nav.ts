@@ -1,0 +1,28 @@
+import { LayoutDashboard, type LucideIcon } from "lucide-react";
+
+export interface NavItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  /** Lower sorts first. A SPA has no filename ordering, so it is explicit. */
+  order: number;
+}
+
+export interface NavGroup {
+  label: string;
+  items: Array<NavItem>;
+}
+
+/**
+ * The navigation registry. Add a page here when it is added to the
+ * router.
+ *
+ * The registry is data, so a hidden item is a flag, not a second code
+ * path. The rest of the groups land with the pages they point at.
+ */
+export const NAV_GROUPS: Array<NavGroup> = [
+  {
+    label: "Productivity",
+    items: [{ label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10 }],
+  },
+];

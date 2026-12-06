@@ -167,6 +167,30 @@ is the container id when Genesis Productivity runs in a container,
 so the default topic changes on every restart. Set an explicit
 topic on the Settings page to pin it. See ADR-027 and ADR-035.
 
+## Web UI (SPA)
+
+The browser surface is being ported to a Vite + React SPA that lives in
+`webui/` and is served by the FastAPI server from the same origin
+(ADR-037). The Streamlit UI above is the legacy surface and stays
+until the port is accepted.
+
+```
+make webui-install   # npm ci, once
+make dev             # FastAPI with reload on :8765 and vite on :5173
+make prod            # build the SPA into webui/dist and serve it from FastAPI
+```
+
+The SPA never imports Python. Everything it shows comes from the HTTP
+API, so there is one implementation of the domain rules and the two
+frontends cannot drift. In development the vite dev server proxies the
+API's own paths to FastAPI, so the browser sees one origin in both
+modes and the session cookie rides along.
+
+The frontend conventions (where code and state belong, the vendored
+shadcn layer, the mobile-first layout and the checklist) are in
+`docs/webui-frontend-conventions.md`, `docs/webui-shadcn.md`,
+`docs/webui-mobile-first.md` and `docs/webui-migration.md`.
+
 ## Architecture
 
 - **core**: Facade and shared infrastructure
@@ -174,7 +198,8 @@ topic on the Settings page to pin it. See ADR-027 and ADR-035.
 - **carddav**: Contacts via CardDAV
 - **journal**: Markdown journal entries
 - **cli**: Command-line interface (Typer)
-- **ui**: Web interface (Streamlit)
+- **ui**: Web interface (Streamlit, the legacy surface)
+- **webui**: The Vite + React SPA (the new surface)
 
 ## Docs
 

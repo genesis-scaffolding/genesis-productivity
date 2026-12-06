@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,32 @@ export interface Column<T> {
   align?: "left" | "right" | "center";
   /** The column is hidden below this breakpoint on the card layout. */
   hideBelow?: "md" | "lg";
+  /**
+   * This column is the card's heading, below md.
+   *
+   * The card layout is a different view of the row, not a narrower
+   * table: the heading column carries the row's identity, so it
+   * becomes the card's heading instead of a label/value row. It is a
+   * mechanical concept, so it belongs here; which column it is, is
+   * the table's decision.
+   */
+  cardHeading?: boolean;
+  /**
+   * The card's heading is a link to this URL.
+   *
+   * It is a URL, not a callback: the heading is a real anchor, so it
+   * can be middle-clicked and copied (ADR-037 section 6.5 A). The
+   * table does not know the route: the column supplies the URL.
+   */
+  cardHref?: (row: T) => string;
+  /**
+   * The field is always shown on the card.
+   *
+   * A card is narrow, so most of the fields are hidden below a
+   * breakpoint. The always-shown ones are the fields the reader
+   * needs at a glance; they are shown whatever `hideBelow` says.
+   */
+  cardAlways?: boolean;
 }
 
 export interface DataTableProps<T> {
@@ -179,6 +206,14 @@ export function DataTable<T>({
   // header carries the sort buttons from md up; below md the sort
   // moves into a sub-header of its own.
   const sortableColumns = columns.filter((column) => column.sortKey);
+
+  // The card layout (below md) splits the columns in three: the
+  // heading, the fields that are always shown and the rest. The
+  // split is opt-in: a table with no heading column keeps the plain
+  // label/value cards.
+  const headingColumn = columns.find((column) => column.cardHeading);
+  const alwaysColumns = columns.filter((column) => column.cardAlways && !column.cardHeading);
+  const fieldColumns = columns.filter((column) => !column.cardHeading && !column.cardAlways);
   const primarySort = sort[0];
   const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
   const sortDirection = primarySort?.direction ?? "asc";
@@ -359,7 +394,7 @@ export function DataTable<T>({
       </div>
 
       {/* The cards: below md. */}
-      <div className="space-y-2 md:hidden">
+      <div className="space-y-2 md:hidden" role="list">
         {/* The sort control: a sticky sub-header above the cards.
             Below md the header row of the table is not rendered, so
             the sort would be unreachable without it. */}
@@ -403,7 +438,11 @@ export function DataTable<T>({
           const rowId = getRowId(row);
           const isSelected = selected.has(rowId);
           return (
-            <div key={rowId} className="rounded-[var(--radius)] border border-line bg-panel p-3">
+            <div
+              key={rowId}
+              role="listitem"
+              className="rounded-[var(--radius)] border border-line bg-panel p-3"
+            >
               <div className="flex items-start gap-2">
                 {selectable ? (
                   <Checkbox
@@ -414,7 +453,45 @@ export function DataTable<T>({
                   />
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  {columns.map((column) => (
+                  {/* The heading: the row's identity. It is a link to
+                      the row itself, so the card is openable with a
+                      middle click (ADR-037 section 6.5 A). It is not
+                      an editable cell here: the table branch owns
+                      the editing, the card branch owns the reading. */}
+                  {headingColumn ? (
+                    <h3 className="text-base leading-snug font-semibold text-ink">
+                      {headingColumn.cardHref ? (
+                        <Link
+                          to={headingColumn.cardHref(row)}
+                          className="inline-flex min-h-11 min-w-0 items-center hover:text-brand"
+                        >
+                          {headingColumn.render(row, { selected: isSelected })}
+                        </Link>
+                      ) : (
+                        headingColumn.render(row, { selected: isSelected })
+                      )}
+                    </h3>
+                  ) : null}
+
+                  {/* The always-shown fields: the facts the reader
+                      needs at a glance, whatever the breakpoint. */}
+                  {alwaysColumns.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {alwaysColumns.map((column) => (
+                        <div key={column.id} className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                            {column.header}
+                          </span>
+                          <span className="min-w-0 text-sm">
+                            {column.render(row, { selected: isSelected })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* The other fields: a label and a value. */}
+                  {fieldColumns.map((column) => (
                     <div
                       key={column.id}
                       className={cn(

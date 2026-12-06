@@ -15,6 +15,14 @@ export interface TaskColumnOptions {
   showProject: boolean;
   /** Write one task. */
   onPatch: (uid: string, body: TaskUpdateBody) => void;
+  /**
+   * Where the task's own page is.
+   *
+   * It is a URL, not a callback: the card's heading is a real
+   * anchor, so it can be middle-clicked and copied (ADR-037
+   * section 6.5 A). Absent means the card's heading is not a link.
+   */
+  openHref?: (task: TaskOut) => string;
 }
 
 /** The name of a project, or a placeholder. */
@@ -107,7 +115,7 @@ function projectEditor(projects: ProjectOut[]) {
  * P), never a `clear_*` flag.
  */
 export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskOut>> {
-  const { projects, editableColumns, showProject, onPatch } = options;
+  const { projects, editableColumns, showProject, onPatch, openHref } = options;
   const editable = (columnId: string) =>
     editableColumns === undefined || editableColumns.includes(columnId);
 
@@ -117,6 +125,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Title",
       sortKey: "title",
       width: "32%",
+      // The card's heading: the title names the task, so it is the
+      // heading of the card and the link to the task (plan 7.7).
+      cardHeading: true,
+      cardHref: openHref ? (task) => openHref(task) : undefined,
       render: (task) => <span className="font-medium text-ink">{task.title}</span>,
       edit: editable("title")
         ? {
@@ -135,6 +147,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Status",
       sortKey: "status",
       width: "12%",
+      // The status is always shown on the card (plan 7.7).
+      cardAlways: true,
       render: (task) => (
         <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>
       ),
@@ -199,6 +213,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Deadline",
       sortKey: "hard_deadline",
       width: "12%",
+      // The deadline is always shown on the card (plan 7.7).
+      cardAlways: true,
       render: (task) => formatDay(task.hard_deadline),
     },
     {

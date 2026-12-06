@@ -200,9 +200,14 @@ a middle click, with a right-click "open in a new tab", and with a
 copy of the link, and the title cell keeps its inline edit.
 
 The card layout below `md` has no cell editing, so there the title
-is the card's heading (section 7.7). Making it a link there is the
-one part of section 7.7 that is still open; the row menu carries the
-link in the meantime.
+is the card's heading (section 7.7), and it is a link: the card's
+heading is a `<Link>` to the same URL the row menu's "Open" carries.
+The generic table owns the mechanics (a column declares that it is
+the card's heading, and the URL of the row); the task table owns the
+meaning (the title is the heading, and the status and the deadline
+are the two fields always shown). The card's heading is never an
+editable cell: the table branch owns the editing and the card branch
+owns the reading.
 
 ## The open follow-ons
 

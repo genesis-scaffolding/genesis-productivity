@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 import { DataTable, type Column } from "./DataTable";
 import type { SortSpec } from "@/lib/query-params";
@@ -187,5 +188,110 @@ describe("the generic table", () => {
 
     expect(commit).not.toHaveBeenCalled();
     expect(onEditError).toHaveBeenCalledWith("not a valid title");
+  });
+});
+
+/**
+ * The card layout, below md.
+ *
+ * The card is a different view of the row, not a narrower table: the
+ * heading column names the row and links to it, the always-shown
+ * fields carry the facts at a glance and the rest are label/value
+ * rows.
+ */
+describe("the card layout", () => {
+  const HEADING_COLUMNS: Array<Column<Row>> = [
+    {
+      id: "title",
+      header: "Title",
+      cardHeading: true,
+      cardHref: (row) => `/tasks/${row.uid}`,
+      render: (row) => row.title,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cardAlways: true,
+      hideBelow: "md",
+      render: () => "Needs action",
+    },
+    {
+      id: "note",
+      header: "Note",
+      hideBelow: "md",
+      render: () => "A note",
+    },
+  ];
+
+  function renderCards(columns: Array<Column<Row>>) {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={columns}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    return screen.getAllByRole("listitem")[0] as HTMLElement;
+  }
+
+  it("renders the heading column as the card's heading", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    const heading = within(card).getByRole("heading", { name: "One" });
+    expect(heading).toBeInTheDocument();
+  });
+
+  it("renders the card's heading as a link to the row", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    const link = within(card).getByRole("link", { name: "One" });
+    expect(link).toHaveAttribute("href", "/tasks/t-1");
+  });
+
+  it("renders the card's heading as an anchor, so it can be middle-clicked", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    const link = within(card).getByRole("link", { name: "One" });
+    expect(link.tagName).toBe("A");
+  });
+
+  it("shows the always-shown fields, whatever the breakpoint says", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    // The status is always shown, so the breakpoint does not hide it.
+    expect(within(card).getByText("Status")).toBeInTheDocument();
+    expect(within(card).getByText("Needs action")).toBeInTheDocument();
+    expect(within(card).getByText("Status").parentElement).not.toHaveClass("hidden");
+  });
+
+  it("hides the other fields below the breakpoint", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    expect(within(card).getByText("Note").parentElement).toHaveClass("hidden");
+  });
+
+  it("keeps the label/value cards when no column is a heading", () => {
+    // The change is opt-in: a table that says nothing about a
+    // heading keeps the cards it had.
+    renderCards(COLUMNS);
+
+    // No column is a heading, so the table produces no heading and
+    // no link at all.
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+
+    const card = screen.getAllByRole("listitem")[0] as HTMLElement;
+    expect(within(card).queryByRole("heading")).toBeNull();
+    expect(within(card).queryByRole("link")).toBeNull();
+    expect(within(card).getByText("Title")).toBeInTheDocument();
+    expect(within(card).getByText("One")).toBeInTheDocument();
   });
 });

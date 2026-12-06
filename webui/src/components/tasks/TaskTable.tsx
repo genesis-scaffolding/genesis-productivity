@@ -215,11 +215,12 @@ export function TaskTable({
         editableColumns,
         showProject: activeColumns.includes("project"),
         onPatch: patch,
+        openHref,
       }),
     // The columns are rebuilt when the projects or the visible columns
     // change; the patch function is stable enough for the table.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [projects, activeColumns, editableColumns],
+    [projects, activeColumns, editableColumns, openHref],
   );
 
   const visibleColumns = useMemo(

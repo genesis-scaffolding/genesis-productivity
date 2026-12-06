@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,14 +25,14 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function task(uid: string, title: string): TaskOut {
+function task(uid: string, title: string, hardDeadline: string | null = null): TaskOut {
   return {
     uid,
     title,
     description: null,
     status: "needs-action",
     assigned_date: null,
-    hard_deadline: null,
+    hard_deadline: hardDeadline,
     scheduled_start: null,
     duration_minutes: null,
     priority: 5,
@@ -47,7 +47,13 @@ function task(uid: string, title: string): TaskOut {
 const TASKS: Record<string, TaskOut> = {
   "t-1": task("t-1", "One"),
   "t-2": task("t-2", "Two"),
+  "t-3": task("t-3", "Three", "2026-01-15T12:00:00Z"),
 };
+
+/** The day of a deadline, as the browser's locale writes it. */
+const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).format(
+  new Date("2026-01-15T12:00:00Z"),
+);
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 
@@ -151,5 +157,47 @@ describe("the task table's selection", () => {
 
     expect(await screen.findByText("One")).toBeInTheDocument();
     expect(screen.getByText("(not on this page)")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The card layout, below md.
+ *
+ * The card names the task and links to it, and it always shows the
+ * status badge and the deadline (plan 7.7).
+ */
+describe("the task table's cards", () => {
+  it("renders the title as the card's heading", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.getByRole("heading", { name: "One" })).toBeInTheDocument();
+  });
+
+  it("renders the card's heading as a link to the task", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "One" });
+    const link = within(heading).getByRole("link", { name: "One" });
+    expect(link).toHaveAttribute("href", "/tasks/t-1");
+  });
+
+  it("renders the card's heading as an anchor, so it can be middle-clicked", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "One" });
+    const link = within(heading).getByRole("link", { name: "One" });
+    expect(link.tagName).toBe("A");
+  });
+
+  it("shows the status badge and the deadline on the card", () => {
+    renderTable([TASKS["t-3"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "Three" });
+    const card = heading.closest("[role='listitem']") as HTMLElement;
+
+    expect(within(card).getByText("Status")).toBeInTheDocument();
+    expect(within(card).getByText("Needs action")).toBeInTheDocument();
+    expect(within(card).getByText("Deadline")).toBeInTheDocument();
+    expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
   });
 });

@@ -1,0 +1,72 @@
+/**
+ * The query key registry.
+ *
+ * Every hook uses one key factory, so an invalidation is a key
+ * prefix and not a string literal.
+ */
+
+export const queryKeys = {
+  health: ["health"] as const,
+  session: {
+    all: ["session"] as const,
+    current: ["session", "current"] as const,
+  },
+  config: {
+    all: ["user-config"] as const,
+  },
+  game: {
+    all: ["game"] as const,
+    status: ["game", "status"] as const,
+    character: ["game", "character"] as const,
+    curve: ["game", "curve"] as const,
+  },
+  profile: {
+    all: ["profile"] as const,
+    content: (target: string) => ["profile", "content", target] as const,
+    history: (target: string) => ["profile", "history", target] as const,
+  },
+  backup: {
+    all: ["backup"] as const,
+  },
+  tasks: {
+    all: ["tasks"] as const,
+    list: (query: unknown) => ["tasks", "list", query] as const,
+    detail: (uid: string) => ["tasks", "detail", uid] as const,
+  },
+  projects: {
+    all: ["projects"] as const,
+    list: (query: unknown) => ["projects", "list", query] as const,
+    detail: (uid: string) => ["projects", "detail", uid] as const,
+    summary: (uid: string) => ["projects", "summary", uid] as const,
+  },
+  journals: {
+    all: ["journals"] as const,
+    list: (query: unknown) => ["journals", "list", query] as const,
+    detail: (uid: string) => ["journals", "detail", uid] as const,
+    period: (type: string, date: string) => ["journals", "period", type, date] as const,
+  },
+  series: {
+    all: ["recurrences"] as const,
+    list: (query: unknown) => ["recurrences", "list", query] as const,
+    detail: (uid: string) => ["recurrences", "detail", uid] as const,
+  },
+  timeLog: {
+    all: ["time-log"] as const,
+    list: (query: unknown) => ["time-log", "list", query] as const,
+    detail: (uid: string) => ["time-log", "detail", uid] as const,
+    active: ["time-log", "active"] as const,
+  },
+  statistics: {
+    all: ["statistics"] as const,
+    period: (period: string) => ["statistics", period] as const,
+  },
+  events: {
+    all: ["events"] as const,
+    week: (start: string) => ["events", "week", start] as const,
+  },
+  contacts: {
+    all: ["contacts"] as const,
+    list: (query: unknown) => ["contacts", "list", query] as const,
+    detail: (uid: string) => ["contacts", "detail", uid] as const,
+  },
+} as const;

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 def authed_client(api_server_real: TestClient) -> TestClient:
     """Yield a TestClient backed by a real Radicale with a token."""
     response = api_server_real.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "test-pw", "grant_type": "password"},
     )
     assert response.status_code == 200, response.text
@@ -28,7 +28,7 @@ def authed_client(api_server_real: TestClient) -> TestClient:
 class TestContactAPIRoundTrip:
     def test_create_then_get_against_real_radicale(self, authed_client: TestClient) -> None:
         response = authed_client.post(
-            "/productivity/contacts",
+            "/api/v1/productivity/contacts",
             json={
                 "name": "Ada Lovelace",
                 "given_name": "Ada",
@@ -42,7 +42,7 @@ class TestContactAPIRoundTrip:
         assert uid.startswith("c-")
 
         # GET round-trips through the real Radicale vCard store.
-        response = authed_client.get(f"/productivity/contacts/{uid}")
+        response = authed_client.get(f"/api/v1/productivity/contacts/{uid}")
         assert response.status_code == 200
         fetched = response.json()
         assert fetched["name"] == "Ada Lovelace"
@@ -50,13 +50,13 @@ class TestContactAPIRoundTrip:
 
     def test_list_then_delete_against_real_radicale(self, authed_client: TestClient) -> None:
         for i in range(3):
-            response = authed_client.post("/productivity/contacts", json={"name": f"C{i}"})
+            response = authed_client.post("/api/v1/productivity/contacts", json={"name": f"C{i}"})
             assert response.status_code == 201
 
-        response = authed_client.get("/productivity/contacts")
+        response = authed_client.get("/api/v1/productivity/contacts")
         assert response.json()["total"] == 3
 
         # Delete the first and verify the count drops.
         first_uid = response.json()["items"][0]["uid"]
-        assert authed_client.delete(f"/productivity/contacts/{first_uid}").status_code == 204
-        assert authed_client.get("/productivity/contacts").json()["total"] == 2
+        assert authed_client.delete(f"/api/v1/productivity/contacts/{first_uid}").status_code == 204
+        assert authed_client.get("/api/v1/productivity/contacts").json()["total"] == 2

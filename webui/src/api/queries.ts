@@ -1,0 +1,522 @@
+import { useQueries, useQuery } from "@tanstack/react-query";
+
+import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
+
+import { apiFetch, apiFetchUnversioned } from "./client";
+import { queryKeys } from "./keys";
+import type {
+  ActiveSessions,
+  CharacterStateOut,
+  CollectionPage,
+  ContactOut,
+  EventOut,
+  GameStatusOut,
+  HealthResponse,
+  JournalEntryOut,
+  JournalPeriodOut,
+  ProfileContentOut,
+  ProfileHistoryOut,
+  ProfileTarget,
+  ProjectOut,
+  ProjectSummaryOut,
+  RecurrenceSeriesOut,
+  RecurrenceSeriesSummaryOut,
+  SessionUser,
+  StatisticsOut,
+  StatisticsPeriod,
+  TaskOut,
+  UserConfigDocument,
+  XpCurveOut,
+} from "./types";
+
+export type { HealthResponse } from "./types";
+
+/**
+ * Liveness of the productivity API.
+ *
+ * The probe is unversioned on purpose (ADR-037 section 3a), so the SPA
+ * can call it before it knows which API version the backend speaks, and
+ * the vite dev proxy forwards it unchanged.
+ */
+export function useHealth() {
+  return useQuery({
+    queryKey: queryKeys.health,
+    queryFn: () => apiFetchUnversioned<HealthResponse>("/health"),
+    refetchInterval: 30_000,
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * The signed-in user.
+ *
+ * The session is server state: the credential is an HttpOnly cookie
+ * the JavaScript never sees, so the only way to ask "who am I?" is the
+ * API. A 401 means there is no session.
+ */
+export function useSession() {
+  return useQuery({
+    queryKey: queryKeys.session.current,
+    queryFn: () => apiFetch<SessionUser>("/auth/me"),
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The user's configuration document.
+ *
+ * One document with one descriptor per field: the effective value, the
+ * stored value and the layer it came from.
+ */
+export function useUserConfig() {
+  return useQuery({
+    queryKey: queryKeys.config.all,
+    queryFn: () => apiFetch<UserConfigDocument>("/user-config"),
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Whether the game layer is on.
+ *
+ * The SPA hides the Character entry in the nav while the layer is
+ * off, so the nav reads this query. The layer is a deliberate user
+ * choice, so the answer changes when the user changes it: the
+ * settings page invalidates the key after a patch.
+ */
+export function useGameStatus() {
+  return useQuery({
+    queryKey: queryKeys.game.status,
+    queryFn: () => apiFetch<GameStatusOut>("/game/status"),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The character state: the stat progress and the recent XP events.
+ */
+export function useCharacter() {
+  return useQuery({
+    queryKey: queryKeys.game.character,
+    queryFn: () => apiFetch<CharacterStateOut>("/game/character"),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The XP curve: the cumulative XP of every level.
+ *
+ * The curve is what turns a stat's XP into a band: the share of the
+ * current level the stat has filled.
+ */
+export function useGameCurve() {
+  return useQuery({
+    queryKey: queryKeys.game.curve,
+    queryFn: () => apiFetch<XpCurveOut>("/game/curve"),
+    staleTime: 300_000,
+  });
+}
+
+/**
+ * One markdown document: the profile or the life story.
+ *
+ * A missing document is a 404, not an error: the page shows its
+ * empty state and the user starts writing.
+ */
+export function useProfile(target: ProfileTarget) {
+  return useQuery({
+    queryKey: queryKeys.profile.content(target),
+    queryFn: () => apiFetch<ProfileContentOut>(`/profile/${encodeURIComponent(target)}`),
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/** The snapshots of one markdown document, newest first. */
+export function useProfileHistory(target: ProfileTarget) {
+  return useQuery({
+    queryKey: queryKeys.profile.history(target),
+    queryFn: () => apiFetch<ProfileHistoryOut>(`/profile/${encodeURIComponent(target)}/history`),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Several tasks, by their uids.
+ *
+ * The selection of the task table survives a page change and a filter
+ * change by design, so the selected tasks are not always the tasks on
+ * the page. The bulk bar has to name the ones it cannot see, and it
+ * reads them here.
+ *
+ * The uid is the query key, so a task that is already in the cache is
+ * not fetched again.
+ */
+export function useTasksByIds(uids: string[]) {
+  return useQueries({
+    queries: uids.map((uid) => ({
+      queryKey: queryKeys.tasks.detail(uid),
+      queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`),
+      staleTime: 30_000,
+    })),
+  });
+}
+
+/** The query of the task list: the filters, the sort and the page. */
+export interface TaskListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The statuses. An empty list means every status. */
+  status?: string[];
+  /** The project uid. */
+  project_id?: string;
+  /** The free-text filter. */
+  q?: string;
+  /** The deadline window (`YYYY-MM-DD` days). */
+  from?: string;
+  /** The deadline window (`YYYY-MM-DD` days). */
+  to?: string;
+  /** The end of the assignment window (`YYYY-MM-DD` day). */
+  assigned_date_end?: string;
+  /** The start of the scheduled window (an ISO timestamp). */
+  scheduled_start_start?: string;
+  /** The end of the scheduled window (an ISO timestamp). */
+  scheduled_start_end?: string;
+}
+
+/**
+ * The task list.
+ *
+ * The list is server-driven: the filters, the sort and the page are
+ * applied by the API, never in the browser (ADR-038, convention Q).
+ */
+export function useTaskList(query: TaskListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      status: query.status,
+      project_id: query.project_id,
+    },
+    ranges: {
+      hard_deadline: {
+        start: query.from ? `${query.from}T00:00:00Z` : undefined,
+        end: query.to ? `${query.to}T23:59:59Z` : undefined,
+      },
+      assigned_date: {
+        end: query.assigned_date_end,
+      },
+      scheduled_start: {
+        start: query.scheduled_start_start,
+        end: query.scheduled_start_end,
+      },
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.tasks.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One task, by its uid. */
+export function useTask(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.tasks.detail(uid ?? ""),
+    queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}
+
+/** Every project. The project column and the project filter need them. */
+export function useProjects() {
+  return useQuery({
+    queryKey: queryKeys.projects.list({ limit: 500 }),
+    queryFn: () => apiFetch<CollectionPage<ProjectOut>>("/productivity/projects?limit=500"),
+    staleTime: 30_000,
+  });
+}
+
+/** The query of the project list: the filters, the sort and the page. */
+export interface ProjectListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The statuses. An empty list means every status. */
+  status?: string[];
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The project list.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q).
+ */
+export function useProjectList(query: ProjectListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      status: query.status,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.projects.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<ProjectOut>>(`/productivity/projects?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/**
+ * One project, with its task counts and its progress.
+ *
+ * The summary is a derived resource: the API answers it in one
+ * request, so the page does not have to count the tasks itself.
+ */
+export function useProjectSummary(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.projects.summary(uid ?? ""),
+    queryFn: () =>
+      apiFetch<ProjectSummaryOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/summary`),
+    enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The journal entry that owns a period.
+ *
+ * The entry is `null` when the period has no entry yet.
+ */
+export function useJournalPeriod(type: string, date?: string) {
+  const day = date ?? "";
+  return useQuery({
+    queryKey: queryKeys.journals.period(type, day),
+    queryFn: () => {
+      // No date means "the server's today". The period rule (the
+      // Monday of the week, the first of the month, January 1) is
+      // the API's, not the browser's: the browser asks, the API
+      // answers.
+      const query = date ? `?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}` : `?type=${encodeURIComponent(type)}`;
+      return apiFetch<JournalPeriodOut>(`/productivity/journals/period${query}`);
+    },
+    staleTime: 30_000,
+  });
+}
+
+/** The query of the journal list: the type filter, the text filter and the page. */
+export interface JournalListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The entry types. An empty list means every type. */
+  type?: string[];
+  /** The project uid. */
+  project_id?: string;
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The journal entries.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q). The
+ * type filter is a multi-select and travels as a repeated `type`
+ * parameter.
+ */
+export function useJournalList(query: JournalListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      type: query.type,
+      project_id: query.project_id,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.journals.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<JournalEntryOut>>(`/productivity/journals?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One journal entry, by its uid. */
+export function useJournal(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.journals.detail(uid ?? ""),
+    queryFn: () => apiFetch<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}
+
+/** The journal entries linked to one task. */
+export function useJournalsForTask(taskId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.journals.list({ task_id: taskId }),
+    queryFn: () =>
+      apiFetch<CollectionPage<JournalEntryOut>>(
+        `/productivity/journals?task_id=${encodeURIComponent(taskId ?? "")}&limit=50`,
+      ),
+    enabled: Boolean(taskId),
+  });
+}
+
+/** Every recurrence series. */
+export function useRecurrenceSeriesList() {
+  return useQuery({
+    queryKey: queryKeys.series.list({ limit: 500 }),
+    queryFn: () => apiFetch<CollectionPage<RecurrenceSeriesSummaryOut>>("/productivity/recurrences?limit=500"),
+    staleTime: 30_000,
+  });
+}
+
+/** One recurrence series, by its uid. */
+export function useRecurrenceSeries(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.series.detail(uid ?? ""),
+    queryFn: () => apiFetch<RecurrenceSeriesOut>(`/productivity/recurrences/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The running focus session.
+ *
+ * The clock's query. The running session is server state: an entry of
+ * the time log whose status is not `completed`. The poll is what
+ * carries the *identity* of the session (which one is running, and
+ * when it started); the seconds are ticked locally, so the clock does
+ * not ask the API once a second.
+ *
+ * Five seconds is the poll interval. It is a compromise: the clock's
+ * own accuracy is one second (the local tick), and the poll only has
+ * to catch the state changes. A session started from the CLI shows up
+ * here within one interval.
+ *
+ * The query is mounted in the shell, so it runs on every route. It is
+ * not a provider: a provider would hold a second copy of the server
+ * state with its own staleness rule.
+ */
+export function useRunningSession() {
+  return useQuery({
+    queryKey: queryKeys.timeLog.active,
+    queryFn: () => apiFetch<ActiveSessions>("/productivity/time_log/active"),
+    refetchInterval: 5_000,
+    staleTime: 2_000,
+  });
+}
+
+/** The statistics rollup of one period. */
+export function useStatistics(period: StatisticsPeriod) {
+  return useQuery({
+    queryKey: queryKeys.statistics.period(period),
+    queryFn: () => apiFetch<StatisticsOut>(`/productivity/statistics?period=${period}`),
+    staleTime: 30_000,
+  });
+}
+
+/** The query of the event list: the window of the calendar. */
+export interface EventListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The start of the window (an ISO timestamp). */
+  start?: string;
+  /** The end of the window (an ISO timestamp). */
+  end?: string;
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The calendar events of a window.
+ *
+ * The window is half-open: `[start, end)`. It is the calendar's own
+ * window, not a filter on one field, so the two bounds travel as
+ * `start` and `end`.
+ */
+export function useEventList(query: EventListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      start: query.start,
+      end: query.end,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.events.week(query.start ?? ""),
+    queryFn: () => apiFetch<CollectionPage<EventOut>>(`/productivity/events?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** The query of the contact list: the text filter and the page. */
+export interface ContactListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The contacts.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q). The
+ * free-text filter matches the name, the organization, the nickname
+ * and the emails.
+ */
+export function useContactList(query: ContactListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+  });
+
+  return useQuery({
+    queryKey: queryKeys.contacts.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<ContactOut>>(`/productivity/contacts?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One contact, by its uid. */
+export function useContact(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.contacts.detail(uid ?? ""),
+    queryFn: () => apiFetch<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}

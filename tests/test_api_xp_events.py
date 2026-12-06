@@ -1,7 +1,7 @@
 """API tests for the game layer.
 
-Covers the /game/character/xp-events endpoint filters and the
-POST /game/character/xp-events endpoint. Uses the in-memory
+Covers the /api/v1/game/character/xp-events endpoint filters and the
+POST /api/v1/game/character/xp-events endpoint. Uses the in-memory
 ``api_server_with_mock`` fixture so the tests stay fast (no
 Radicale subprocess).
 """
@@ -20,7 +20,7 @@ from tests.mock_caldav import MockCalDAVFacade
 
 def _login(client: TestClient) -> str:
     resp = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={
             "username": "default",
             "password": "test-pw",
@@ -81,7 +81,7 @@ def test_xp_events_since_until_filters_by_window(
     window_start = (now - timedelta(hours=1)).isoformat()
     window_end = (now + timedelta(hours=1)).isoformat()
     resp = client.get(
-        "/game/character/xp-events",
+        "/api/v1/game/character/xp-events",
         params={"since": window_start, "until": window_end},
         headers=headers,
     )
@@ -106,7 +106,7 @@ def test_xp_events_since_only_returns_open_window(
 
     since = (now - timedelta(days=5)).isoformat()
     resp = client.get(
-        "/game/character/xp-events",
+        "/api/v1/game/character/xp-events",
         params={"since": since},
         headers=headers,
     )
@@ -130,7 +130,7 @@ def test_xp_events_until_only_returns_events_before(
 
     until = (now - timedelta(days=5)).isoformat()
     resp = client.get(
-        "/game/character/xp-events",
+        "/api/v1/game/character/xp-events",
         params={"until": until},
         headers=headers,
     )
@@ -153,7 +153,7 @@ def test_xp_events_no_filters_returns_all(
     _seed_xp(mock, stat_id="vitality", delta=10, occurred_at=now - timedelta(days=1), idempotency_key="b")
     _seed_xp(mock, stat_id="courage", delta=15, occurred_at=now, idempotency_key="c")
 
-    resp = client.get("/game/character/xp-events", headers=headers)
+    resp = client.get("/api/v1/game/character/xp-events", headers=headers)
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["total"] == 3
@@ -175,7 +175,7 @@ def test_create_xp_event_via_api(
     headers = _auth(token)
 
     resp = client.post(
-        "/game/character/xp-events",
+        "/api/v1/game/character/xp-events",
         json={
             "reason": "manual reward",
             "stat_id": "discipline",
@@ -201,7 +201,7 @@ def test_create_xp_event_reason_without_idempotency_key_returns_400(
     headers = _auth(token)
 
     resp = client.post(
-        "/game/character/xp-events",
+        "/api/v1/game/character/xp-events",
         json={
             "reason": "manual",
             "stat_id": "discipline",
@@ -226,7 +226,7 @@ def test_create_xp_event_game_disabled_returns_403(
     mock.configs.game.enabled = False  # type: ignore[attr-defined]
     try:
         resp = client.post(
-            "/game/character/xp-events",
+            "/api/v1/game/character/xp-events",
             json={
                 "reason": "manual",
                 "stat_id": "discipline",
@@ -236,5 +236,40 @@ def test_create_xp_event_game_disabled_returns_403(
             headers=headers,
         )
         assert resp.status_code == 403, resp.text
+    finally:
+        mock.configs.game.enabled = original_enabled  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
+# /status
+# ---------------------------------------------------------------------------
+
+
+def test_game_status_reports_the_layer_as_on(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """``GET /api/v1/game/status`` reports the layer as on by default."""
+    client, _mock = api_server_with_mock
+    token = _login(client)
+
+    resp = client.get("/api/v1/game/status", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"enabled": True}
+
+
+def test_game_status_reports_the_layer_as_off(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """The status follows ``configs.game.enabled``."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    original_enabled = mock.configs.game.enabled  # type: ignore[attr-defined]
+    mock.configs.game.enabled = False  # type: ignore[attr-defined]
+    try:
+        resp = client.get("/api/v1/game/status", headers=_auth(token))
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"enabled": False}
     finally:
         mock.configs.game.enabled = original_enabled  # type: ignore[attr-defined]

@@ -29,8 +29,9 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> UserStore:
     as the module-level default so the convenience functions hit it.
 
     The XDG homes are pointed at the temp dir as well: creating a
-    user also writes the account's onboarding state file, and that
-    write must not land in the developer's real home.
+    user also writes the account's onboarding decision into its
+    configuration file, and that write must not land in the
+    developer's real home.
     """
     store_path = tmp_path / "users.yaml"
     store = UserStore(store_path)
@@ -174,28 +175,29 @@ def test_delete_user_unknown_raises(store: UserStore) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_create_user_writes_an_onboarding_state(store: UserStore, tmp_path: Path) -> None:
-    """A brand-new account gets the state file that marks it as
-    needing the onboarding wizard."""
-    from genesis.onboarding import STATE_FILENAME, OnboardingFacade
+def test_create_user_writes_the_onboarding_decision(store: UserStore, tmp_path: Path) -> None:
+    """A brand-new account gets the configuration section that marks
+    it as needing the onboarding wizard."""
+    import yaml
 
     create_user("alice", "pw")
-    state_path = tmp_path / "state" / "genesis" / "alice" / STATE_FILENAME
-    assert state_path.exists()
-    state = OnboardingFacade(state_path).state()
-    assert state.status.value == "not_started"
-    assert state.is_terminal is False
+    config_path = tmp_path / "config" / "genesis" / "alice" / "configs.yaml"
+    assert config_path.exists()
+    raw = yaml.safe_load(config_path.read_text()) or {}
+    assert raw["onboarding"]["completed"] is False
+    assert raw["onboarding"]["skipped"] is False
 
 
-def test_delete_user_keeps_the_onboarding_state(store: UserStore, tmp_path: Path) -> None:
-    """The onboarding state is not the users table: deleting the
-    account does not delete the state file."""
-    from genesis.onboarding import STATE_FILENAME
+def test_delete_user_keeps_the_onboarding_decision(store: UserStore, tmp_path: Path) -> None:
+    """The onboarding decision is not the users table: deleting the
+    account does not delete the configuration."""
+    import yaml
 
     create_user("alice", "pw")
     delete_user("alice")
-    state_path = tmp_path / "state" / "genesis" / "alice" / STATE_FILENAME
-    assert state_path.exists()
+    config_path = tmp_path / "config" / "genesis" / "alice" / "configs.yaml"
+    raw = yaml.safe_load(config_path.read_text()) or {}
+    assert raw["onboarding"]["completed"] is False
 
 
 # ---------------------------------------------------------------------------

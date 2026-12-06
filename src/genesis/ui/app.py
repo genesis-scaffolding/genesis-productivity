@@ -1,11 +1,20 @@
 """Streamlit entry script for the genesis productivity UI.
 
-Sets the page config, configures the sidebar navigation, and runs
-the selected page. Authentication is not gated in this script;
-``genesis.ui._state.get_facade`` is the single source of truth and
-self-heals when called without an authenticated user (it shows
-the login form inline and stops the page module). Doing it this
-way keeps the sidebar styled correctly on first load — if we
+**This surface is frozen and deprecated.** The browser surface is the
+Vite + React SPA in ``webui/`` (ADR-037); this module and the pages
+it drives are the legacy surface. Nothing is to be added here: no
+feature, no fix that is not a compatibility fix the port requires.
+The module is kept, with its dependency on ``streamlit``, because it
+still runs and because the deployment that serves it lives in
+another repository. Retiring it is a later, separate decision by the
+human, once the SPA has been live for a while.
+
+What this module does today: it sets the page config, configures the
+sidebar navigation, and runs the selected page. Authentication is not
+gated in this script; ``genesis.ui._state.get_facade`` is the single
+source of truth and self-heals when called without an authenticated
+user (it shows the login form inline and stops the page module). Doing
+it this way keeps the sidebar styled correctly on first load — if we
 called ``st.stop()`` here, Streamlit would fall back to its
 auto-discovered file list and render the sidebar as plain text
 instead of our configured nav with icons and section grouping.

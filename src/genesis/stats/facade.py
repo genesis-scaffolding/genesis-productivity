@@ -2,7 +2,7 @@
 
 Pure aggregation over completed time log entries and task completion
 timestamps. Used by the Streamlit Statistics page and the FastAPI
-``/productivity/statistics`` endpoint. No imports from the UI or the
+``/api/v1/productivity/statistics`` endpoint. No imports from the UI or the
 API package — those modules are callers, not dependencies.
 
 Period scope
@@ -186,6 +186,7 @@ class RecentSession:
     task_title: str
     mode: str
     duration_seconds: float
+    category: TimeLogCategory
 
 
 @dataclass(frozen=True)
@@ -362,6 +363,7 @@ def compute_rollup(
             task_title=(task_titles.get(e.task_id, "(deleted)") if e.task_id is not None else ""),
             mode=e.mode.value,
             duration_seconds=duration_seconds(e),
+            category=e.category,
         )
         for e in recent_sorted
     ]

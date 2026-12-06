@@ -1,0 +1,166 @@
+/**
+ * The focus clock's arithmetic and the focus page's vocabulary.
+ *
+ * Pure functions: no React, no provider, no fetch. The clock's
+ * numbers are computed here from the server's `start` and `due` and
+ * the browser's `now`, so they can be unit tested with a fixed clock.
+ */
+
+/** The session categories. The values are the API's wire values. */
+export type TimeLogCategory = "work" | "play" | "workout" | "personal" | "other";
+
+/** The session modes. The values are the API's wire values. */
+export type TimeLogMode = "countdown" | "countup";
+
+/**
+ * The session the clock needs.
+ *
+ * It is the shape of the API's `ActiveSession`, narrowed to the
+ * fields the clock reads. The type lives here, in the leaf layer, so
+ * the pure helpers do not depend on the API layer.
+ */
+export interface FocusSession {
+  uid: string;
+  label: string;
+  start: string;
+  due: string | null;
+  mode: TimeLogMode;
+  category: TimeLogCategory;
+  task_id: string | null;
+  task_title: string | null;
+  last_milestone_minutes: number;
+}
+
+/** The countdown turns amber under this many seconds. */
+export const WARN_THRESHOLD_SECONDS = 300;
+
+/** The milestone interval of the focus scheduler (30 minutes). */
+export const MILESTONE_MINUTES = 30;
+
+/** The category labels. The values are the API's wire values. */
+const CATEGORY_LABELS: Record<TimeLogCategory, string> = {
+  work: "Work",
+  play: "Play",
+  workout: "Workout",
+  personal: "Personal",
+  other: "Other",
+};
+
+/** The label of a category. An unknown category is shown as it is. */
+export function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category as TimeLogCategory] ?? category;
+}
+
+/** The categories, in the order the API's enum declares them. */
+export const TIME_LOG_CATEGORIES: ReadonlyArray<TimeLogCategory> = [
+  "work",
+  "play",
+  "workout",
+  "personal",
+  "other",
+];
+
+/**
+ * Render a number of seconds as a clock: `MM:SS`, or `H:MM:SS` when
+ * there is an hour in it.
+ *
+ * The clock never counts up past zero: a countdown that reached its
+ * due time reads `0:00`.
+ */
+export function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+  }
+  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
+
+/** The seconds between an ISO timestamp and a local timestamp. */
+function secondsBetween(iso: string, now: number): number {
+  const start = Date.parse(iso);
+  if (Number.isNaN(start)) return 0;
+  return Math.floor((now - start) / 1000);
+}
+
+/** The seconds a session has been running. */
+export function elapsedSeconds(session: FocusSession, now: number): number {
+  return Math.max(0, secondsBetween(session.start, now));
+}
+
+/**
+ * The seconds a countdown session has left.
+ *
+ * Zero when the session has no due time (a countup session) or when
+ * the due time has passed.
+ */
+export function remainingSeconds(session: FocusSession, now: number): number {
+  if (!session.due) return 0;
+  const due = Date.parse(session.due);
+  if (Number.isNaN(due)) return 0;
+  return Math.max(0, Math.floor((due - now) / 1000));
+}
+
+/**
+ * The number the clock shows.
+ *
+ * The mode decides the direction: a countdown shows the time that is
+ * left, a countup the time that has passed.
+ */
+export function sessionSeconds(session: FocusSession, now: number): number {
+  if (session.mode === "countdown") return remainingSeconds(session, now);
+  return elapsedSeconds(session, now);
+}
+
+/** The tone of the clock: normal, amber under five minutes, red at zero. */
+export type ClockTone = "normal" | "warn" | "over";
+
+/** The tone of a session's clock. */
+export function clockTone(session: FocusSession, now: number): ClockTone {
+  if (session.mode !== "countdown") return "normal";
+  const remaining = remainingSeconds(session, now);
+  if (remaining <= 0) return "over";
+  if (remaining < WARN_THRESHOLD_SECONDS) return "warn";
+  return "normal";
+}
+
+/**
+ * The share of a countdown that has passed, from 0 to 1.
+ *
+ * It is the progress of the bar under the countdown. A countup
+ * session has no share: it has no end.
+ */
+export function countdownProgress(session: FocusSession, now: number): number {
+  if (session.mode !== "countdown" || !session.due) return 0;
+  const start = Date.parse(session.start);
+  const due = Date.parse(session.due);
+  if (Number.isNaN(start) || Number.isNaN(due) || due <= start) return 0;
+  const elapsed = Math.max(0, now - start);
+  return Math.min(1, elapsed / (due - start));
+}
+
+/**
+ * The minutes until the next milestone notification.
+ *
+ * The focus scheduler fires one every 30 minutes of a running
+ * session. The number is what the session card shows.
+ */
+export function minutesToNextMilestone(session: FocusSession, now: number): number {
+  const elapsedMinutes = elapsedSeconds(session, now) / 60;
+  const fired = session.last_milestone_minutes ?? 0;
+  const next = Math.max((Math.floor(elapsedMinutes / MILESTONE_MINUTES) + 1) * MILESTONE_MINUTES, fired + MILESTONE_MINUTES);
+  return Math.max(0, Math.ceil(next - elapsedMinutes));
+}
+
+/** The label of a session: its own, and the task's title when there is one. */
+export function sessionLabel(session: FocusSession): string {
+  if (session.task_title) return `${session.label} · ${session.task_title}`;
+  return session.label;
+}
+
+/** The mode of a session, in words. */
+export function modeLabel(mode: TimeLogMode): string {
+  return mode === "countdown" ? "Countdown" : "Count up";
+}

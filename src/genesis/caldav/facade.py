@@ -188,7 +188,7 @@ class CalDAVFacade:
             raise ValueError(
                 f"task {uid} is an occurrence of recurrence series {series_uid}; "
                 f"its {', '.join(changed)} {verb} owned by the series. "
-                f"Edit the series with PATCH /productivity/recurrences/{series_uid} instead.",
+                f"Edit the series with PATCH /api/v1/productivity/recurrences/{series_uid} instead.",
             )
         task = tasks.update_task(self, uid, data, obj=obj)
         self._reconcile_series_of(task)

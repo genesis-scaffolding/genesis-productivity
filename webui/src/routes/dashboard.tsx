@@ -1,0 +1,349 @@
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+import { useJournalPeriod, useProjectList, useTaskList, type TaskListQuery } from "@/api/queries";
+import { JournalEditor } from "@/components/JournalEditor";
+import { Markdown } from "@/components/Markdown";
+import { PageHeader } from "@/components/PageHeader";
+import { StatCard } from "@/components/StatCard";
+import { TaskTable } from "@/components/tasks/TaskTable";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EMPTY_TASK_FILTERS } from "@/lib/filters";
+import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
+import { TASK_TABLE_DEFAULT_SORT } from "@/lib/task-sort";
+
+/**
+ * The dashboard.
+ *
+ * Three views of the open work and one count of the active projects.
+ * Each of the four numbers is its own query, with the API's own
+ * filters: the API counts what matches, and the browser never counts
+ * the rows it happened to receive. The same is true of the three
+ * tables: each one is a query with its own window, not a slice of one
+ * big list.
+ */
+
+/** The page size of every table on the page. */
+const PAGE_SIZE = DEFAULT_LIMIT;
+
+/** The open statuses: a closed task is not on the dashboard. */
+const OPEN_STATUSES = ["needs-action", "in-progress"];
+
+/** The calendar day of a date, in the browser's timezone. */
+function toDay(date: Date): string {
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Today, in the browser's timezone. */
+function today(): string {
+  return toDay(new Date());
+}
+
+/** The day that is `days` days from today. */
+function dayFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return toDay(date);
+}
+
+/** The end of a calendar day, as the API's datetime windows want it. */
+function endOfDay(day: string): string {
+  return `${day}T23:59:59Z`;
+}
+
+/** The start of a calendar day, as the API's datetime windows want it. */
+function startOfDay(day: string): string {
+  return `${day}T00:00:00Z`;
+}
+
+/** The query builder of one section of the dashboard. */
+type BuildQuery = (sort: SortSpec[], offset: number) => TaskListQuery;
+
+/** One section of the dashboard: its query, its sort and its page. */
+interface DashboardSection {
+  sort: SortSpec[];
+  setSort: (sort: SortSpec[]) => void;
+  page: number;
+  setPage: (page: number) => void;
+  rows: ReturnType<typeof useTaskList>["data"];
+  total: number;
+  loading: boolean;
+}
+
+/**
+ * The state and the query of one section of the dashboard.
+ *
+ * The sort and the page are local state: the dashboard's URL carries
+ * nothing, so there is nothing to make them linkable.
+ */
+function useDashboardSection(defaultSort: SortSpec[], buildQuery: BuildQuery): DashboardSection {
+  const [sort, setSort] = useState<SortSpec[]>(defaultSort);
+  const [page, setPage] = useState(1);
+
+  const query = useTaskList(buildQuery(sort, (page - 1) * PAGE_SIZE));
+
+  return {
+    sort,
+    setSort,
+    page,
+    setPage,
+    rows: query.data,
+    total: query.data?.total ?? 0,
+    loading: query.isPending,
+  };
+}
+
+interface TaskSectionProps {
+  /** The heading of the section. */
+  title: string;
+  /** The one-line explanation under the heading. */
+  description: string;
+  /** The state of a section with no rows. */
+  emptyState: string;
+  /** The section's query, its sort and its page. */
+  section: DashboardSection;
+  /** Where the "Open" affordance of a row points. */
+  openHref: (uid: string) => string;
+}
+
+/**
+ * One task table of the dashboard.
+ *
+ * The table is the same component the tasks page and the project page
+ * use. The difference is that every filter control is hidden here:
+ * the section's window is the filter.
+ */
+function TaskSection({ title, description, emptyState, section, openHref }: TaskSectionProps) {
+  const rows = useMemo(() => section.rows?.items ?? [], [section.rows]);
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+          {title} ({section.total})
+        </h3>
+        <p className="text-sm text-ink-muted">{description}</p>
+      </div>
+      <TaskTable
+        rows={rows}
+        loading={section.loading}
+        total={section.total}
+        page={section.page}
+        pageSize={PAGE_SIZE}
+        onPageChange={section.setPage}
+        filters={EMPTY_TASK_FILTERS}
+        onFiltersChange={() => undefined}
+        status={{ statuses: OPEN_STATUSES, all: false }}
+        onStatusChange={() => undefined}
+        sort={section.sort}
+        onSortChange={section.setSort}
+        defaultSort={section.sort}
+        hiddenFilters={["status", "project", "q", "from", "to"]}
+        openHref={(task) => openHref(task.uid)}
+        emptyState={emptyState}
+      />
+    </section>
+  );
+}
+
+/**
+ * The daily briefing.
+ *
+ * The briefing is the agent-written morning summary. It is a journal
+ * entry of the type `briefing`, and the period rule is the API's: the
+ * day itself owns the briefing of that day.
+ *
+ * The entry is read-only here. The Edit button opens the entry's own
+ * page in its edit mode, and the "Write briefing" button creates the
+ * entry through the shared editor.
+ */
+function DailyBriefing() {
+  const navigate = useNavigate();
+  const period = useJournalPeriod("briefing");
+  const [writing, setWriting] = useState(false);
+
+  const entry = period.data?.entry ?? null;
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+        Daily briefing — {period.data?.date ?? ""}
+      </h3>
+      {period.isPending ? (
+        <p className="text-sm text-ink-muted">Looking for today's briefing...</p>
+      ) : entry ? (
+        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-ink">{entry.title ?? entry.date}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/journal/${encodeURIComponent(entry.uid)}?mode=edit`)}
+            >
+              Edit
+            </Button>
+          </div>
+          <Markdown content={entry.content} />
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm text-ink-muted">No briefing yet for today.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setWriting(true)}>
+            Write briefing
+          </Button>
+        </div>
+      )}
+
+      <Dialog
+        open={writing}
+        onOpenChange={(open) => {
+          if (!open) setWriting(false);
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Write the briefing</DialogTitle>
+            <DialogDescription>
+              The briefing is a journal entry of the type briefing. The content is markdown.
+            </DialogDescription>
+          </DialogHeader>
+          <JournalEditor
+            key="dashboard-briefing"
+            defaultType="briefing"
+            onSaved={(saved) => {
+              setWriting(false);
+              void period.refetch();
+              navigate(`/journal/${encodeURIComponent(saved.uid)}`);
+            }}
+            onCancel={() => setWriting(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+/**
+ * The dashboard.
+ *
+ * The landing page: what is on your plate.
+ */
+export function Dashboard() {
+  const location = useLocation();
+
+  function taskHref(uid: string) {
+    const returnTo = `${location.pathname}${location.search}`;
+    return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
+  }
+
+  // The active projects: their own query, with the API's status
+  // filter. Only the count is shown, so the page asks for one row.
+  const projectsQuery = useProjectList({
+    limit: 1,
+    offset: 0,
+    sort: [{ field: "name", direction: "asc" }],
+    status: ["in-progress"],
+  });
+  const activeProjects = projectsQuery.data?.total ?? 0;
+
+  // The assignments: assigned today or earlier, and still open.
+  const assignments = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
+    limit: PAGE_SIZE,
+    offset,
+    sort,
+    status: OPEN_STATUSES,
+    assigned_date_end: today(),
+  }));
+
+  // The deadlines: due in the next seven days, or already overdue.
+  const deadlines = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
+    limit: PAGE_SIZE,
+    offset,
+    sort,
+    status: OPEN_STATUSES,
+    to: dayFromToday(7),
+  }));
+
+  // The appointments: scheduled in the next seven days.
+  const appointments = useDashboardSection(
+    [{ field: "scheduled_start", direction: "asc" }],
+    (sort, offset) => ({
+      limit: PAGE_SIZE,
+      offset,
+      sort,
+      status: OPEN_STATUSES,
+      scheduled_start_start: startOfDay(today()),
+      scheduled_start_end: endOfDay(dayFromToday(7)),
+    }),
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Dashboard" caption="What's on your plate." />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Active assignments"
+          value={assignments.total}
+          caption="Assigned today or earlier"
+          to="/tasks?status=needs-action&status=in-progress"
+        />
+        <StatCard
+          label="Deadlines this week"
+          value={deadlines.total}
+          caption="Due in the next 7 days or overdue"
+        />
+        <StatCard
+          label="Appointments this week"
+          value={appointments.total}
+          caption="Scheduled in the next 7 days"
+        />
+        <StatCard
+          label="Active projects"
+          value={activeProjects}
+          caption="Projects currently in progress"
+          to="/projects?status=in-progress"
+        />
+      </div>
+
+      <TaskSection
+        title="Active assignments"
+        description="Assigned today or earlier."
+        emptyState="No overdue or today assignments."
+        section={assignments}
+        openHref={taskHref}
+      />
+
+      <TaskSection
+        title="Deadlines"
+        description="Due in the next 7 days or already overdue."
+        emptyState="Nothing due in the next 7 days."
+        section={deadlines}
+        openHref={taskHref}
+      />
+
+      <TaskSection
+        title="Appointments"
+        description="Scheduled in the next 7 days (meetings, inspections, events)."
+        emptyState="Nothing scheduled in the next 7 days."
+        section={appointments}
+        openHref={taskHref}
+      />
+
+      <p className="text-xs text-ink-muted">
+        Every number and every table above is a separate query against the API, with the API's own filters.
+      </p>
+
+      <DailyBriefing />
+    </div>
+  );
+}

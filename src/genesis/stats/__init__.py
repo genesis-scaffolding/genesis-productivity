@@ -2,7 +2,7 @@
 
 Pure aggregation over completed time log entries and task completion
 timestamps. No I/O, no UI, no network. Both the Streamlit Statistics
-page and the FastAPI ``/productivity/statistics`` endpoint call
+page and the FastAPI ``/api/v1/productivity/statistics`` endpoint call
 :func:`compute_rollup` to get a :class:`Rollup`. The UI formats the
 result for display; the API serialises it as JSON.
 

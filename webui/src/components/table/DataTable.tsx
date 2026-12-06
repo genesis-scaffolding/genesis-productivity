@@ -1,0 +1,527 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { Link } from "react-router-dom";
+
+import { nextSort, type SortSpec } from "@/lib/query-params";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TablePagination } from "./TablePagination";
+
+/**
+ * The props of a cell editor.
+ *
+ * The generic table owns the draft and the commit; the editor owns the
+ * input. The default editor is a text input.
+ */
+export interface EditorProps {
+  /** The draft. */
+  value: string;
+  /** Change the draft. */
+  onChange: (value: string) => void;
+  /**
+   * Commit the draft.
+   *
+   * The editor may pass the new value: an editor that commits
+   * without a blur (a select) knows the value it chose, and the
+   * table's draft may not be updated yet.
+   */
+  onCommit: (value?: string) => void;
+  /** Abandon the draft. */
+  onCancel: () => void;
+}
+
+/**
+ * The editing contract of one column.
+ *
+ * The generic table owns the mechanics of an edit: the draft lives in
+ * the cell, the commit happens on blur, and a refused value reverts.
+ * The column owns the meaning: how the text is read and what is
+ * written.
+ */
+export interface ColumnEdit<T> {
+  /** The text of the cell. It seeds the draft when the cell is edited. */
+  value: (row: T) => string;
+  /** Read the raw text. Throws when the text is not a valid value. */
+  parse: (raw: string) => unknown;
+  /** Write the parsed value. The caller surfaces a refusal. */
+  commit: (row: T, value: unknown) => void;
+  /** The editor of the cell. The default is a text input. */
+  editor?: (props: EditorProps) => ReactNode;
+}
+
+/** One column of the table. */
+export interface Column<T> {
+  /** The identity of the column. It is also the sort field's key. */
+  id: string;
+  /** The header text. */
+  header: string;
+  /** The field the server sorts by. Absent means the column is not sortable. */
+  sortKey?: string;
+  /** Render the cell. */
+  render: (row: T, ctx: { selected: boolean }) => ReactNode;
+  /** The column is editable in the cell. */
+  edit?: ColumnEdit<T>;
+  /** The width of the column, as a CSS width. */
+  width?: string;
+  /** The alignment of the cell. */
+  align?: "left" | "right" | "center";
+  /** The column is hidden below this breakpoint on the card layout. */
+  hideBelow?: "md" | "lg";
+  /**
+   * This column is the card's heading, below md.
+   *
+   * The card layout is a different view of the row, not a narrower
+   * table: the heading column carries the row's identity, so it
+   * becomes the card's heading instead of a label/value row. It is a
+   * mechanical concept, so it belongs here; which column it is, is
+   * the table's decision.
+   */
+  cardHeading?: boolean;
+  /**
+   * The card's heading is a link to this URL.
+   *
+   * It is a URL, not a callback: the heading is a real anchor, so it
+   * can be middle-clicked and copied (ADR-037 section 6.5 A). The
+   * table does not know the route: the column supplies the URL.
+   */
+  cardHref?: (row: T) => string;
+  /**
+   * The field is always shown on the card.
+   *
+   * A card is narrow, so most of the fields are hidden below a
+   * breakpoint. The always-shown ones are the fields the reader
+   * needs at a glance; they are shown whatever `hideBelow` says.
+   */
+  cardAlways?: boolean;
+}
+
+export interface DataTableProps<T> {
+  /** The columns. */
+  columns: Array<Column<T>>;
+  /** The rows of the current page. */
+  rows: Array<T>;
+  /** The row identity. Never a row index. */
+  getRowId: (row: T) => string;
+  /** The server-driven sort state. */
+  sort: SortSpec[];
+  /** The server-driven sort change. */
+  onSortChange: (sort: SortSpec[]) => void;
+  /** The page number (1-based). */
+  page: number;
+  /** The page size. */
+  pageSize: number;
+  /** The number of rows that match the filters. */
+  total: number;
+  /** The page change. */
+  onPageChange: (page: number) => void;
+  /** The table offers the selection checkboxes. */
+  selectable?: boolean;
+  /** The selected row ids. */
+  selectedIds?: ReadonlySet<string>;
+  /** The selection change. */
+  onSelectionChange?: (ids: Set<string>) => void;
+  /** The rows are loading. */
+  loading?: boolean;
+  /** The state of a table with no rows. */
+  emptyState?: ReactNode;
+  /** The row density. */
+  density?: "comfortable" | "compact";
+  /** The table's caption, for the screen reader. */
+  caption?: string;
+  /** A refused edit. The caller shows it. */
+  onEditError?: (message: string) => void;
+}
+
+const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
+  left: "text-left",
+  right: "text-right",
+  center: "text-center",
+};
+
+/**
+ * The generic, server-driven table.
+ *
+ * It knows about rows, columns, sorting, pagination, selection and
+ * rendering. It knows nothing about tasks: the task table supplies the
+ * columns and the actions.
+ *
+ * It does not sort, filter or paginate in the browser: the list is
+ * paginated on the server, and a client-side sort of one page is a
+ * lie. Every interaction is a call back to the owner.
+ */
+export function DataTable<T>({
+  columns,
+  rows,
+  getRowId,
+  sort,
+  onSortChange,
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  selectable = false,
+  selectedIds,
+  onSelectionChange,
+  loading = false,
+  emptyState,
+  density = "comfortable",
+  caption,
+  onEditError,
+}: DataTableProps<T>) {
+  const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
+  const [draft, setDraft] = useState("");
+
+  // The rows of the "load more" control accumulate: the list is
+  // paginated on the server, so the mobile control keeps the rows it
+  // already showed and appends the next page.
+  const [displayRows, setDisplayRows] = useState<T[]>(rows);
+  const appending = useRef(false);
+
+  useEffect(() => {
+    if (appending.current) {
+      appending.current = false;
+      setDisplayRows((current) => [...current, ...rows]);
+      return;
+    }
+    setDisplayRows(rows);
+  }, [rows]);
+
+  const selected = selectedIds ?? new Set<string>();
+  const pageIds = displayRows.map((row) => getRowId(row));
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+
+  // The sortable columns, for the mobile sort control. The table's
+  // header carries the sort buttons from md up; below md the sort
+  // moves into a sub-header of its own.
+  const sortableColumns = columns.filter((column) => column.sortKey);
+
+  // The card layout (below md) splits the columns in three: the
+  // heading, the fields that are always shown and the rest. The
+  // split is opt-in: a table with no heading column keeps the plain
+  // label/value cards.
+  const headingColumn = columns.find((column) => column.cardHeading);
+  const alwaysColumns = columns.filter((column) => column.cardAlways && !column.cardHeading);
+  const fieldColumns = columns.filter((column) => !column.cardHeading && !column.cardAlways);
+  const primarySort = sort[0];
+  const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
+  const sortDirection = primarySort?.direction ?? "asc";
+
+  function toggleSortDirection() {
+    if (!sortField) return;
+    onSortChange([
+      { field: sortField, direction: sortDirection === "asc" ? "desc" : "asc" },
+    ]);
+  }
+
+  function toggleRow(rowId: string, checked: boolean) {
+    if (!onSelectionChange) return;
+    const next = new Set(selected);
+    if (checked) next.add(rowId);
+    else next.delete(rowId);
+    onSelectionChange(next);
+  }
+
+  function togglePage(checked: boolean) {
+    if (!onSelectionChange) return;
+    const next = new Set(selected);
+    for (const id of pageIds) {
+      if (checked) next.add(id);
+      else next.delete(id);
+    }
+    onSelectionChange(next);
+  }
+
+  function startEdit(row: T, column: Column<T>) {
+    if (!column.edit) return;
+    setEditing({ rowId: getRowId(row), columnId: column.id });
+    setDraft(column.edit.value(row));
+  }
+
+  function commitEdit(row: T, column: Column<T>, override?: string) {
+    setEditing(null);
+    if (!column.edit) return;
+    const original = column.edit.value(row);
+    const value = override ?? draft;
+    if (value === original) return;
+    let parsed: unknown;
+    try {
+      parsed = column.edit.parse(value);
+    } catch (error) {
+      onEditError?.(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    column.edit.commit(row, parsed);
+  }
+
+  function handleLoadMore() {
+    appending.current = true;
+    onPageChange(page + 1);
+  }
+
+  const cellPadding = density === "compact" ? "py-1.5" : "py-2.5";
+  if (!loading && displayRows.length === 0) {
+    return <div className="rounded-[var(--radius)] border border-line bg-panel p-6 text-sm text-ink-muted">{emptyState ?? "Nothing to show."}</div>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* The table: from md up. */}
+      <div className="hidden md:block">
+        <Table>
+          {caption ? <TableCaption>{caption}</TableCaption> : null}
+          <TableHeader>
+            <TableRow>
+              {selectable ? (
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allOnPageSelected}
+                    onCheckedChange={(checked) => togglePage(checked === true)}
+                    aria-label="Select every task on this page"
+                  />
+                </TableHead>
+              ) : null}
+              {columns.map((column) => (
+                <TableHead key={column.id} style={column.width ? { width: column.width } : undefined}>
+                  {column.sortKey ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
+                      onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
+                    >
+                      {column.header}
+                      {sort[0]?.field === column.sortKey ? (
+                        sort[0].direction === "asc" ? (
+                          <ArrowUp aria-hidden="true" className="size-3" />
+                        ) : (
+                          <ArrowDown aria-hidden="true" className="size-3" />
+                        )
+                      ) : (
+                        <ChevronsUpDown aria-hidden="true" className="size-3 opacity-40" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold tracking-wide uppercase">{column.header}</span>
+                  )}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading
+              ? Array.from({ length: 5 }, (_, index) => (
+                  <TableRow key={`skeleton-${index}`}>
+                    <TableCell colSpan={columns.length + (selectable ? 1 : 0)}>
+                      <Skeleton className="h-5 w-full" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              : displayRows.map((row) => {
+                  const rowId = getRowId(row);
+                  const isSelected = selected.has(rowId);
+                  return (
+                    <TableRow key={rowId} data-state={isSelected ? "selected" : undefined}>
+                      {selectable ? (
+                        <TableCell>
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
+                            aria-label={`Select ${rowId}`}
+                          />
+                        </TableCell>
+                      ) : null}
+                      {columns.map((column) => (
+                        <TableCell
+                          key={column.id}
+                          className={cn(cellPadding, ALIGNMENT[column.align ?? "left"])}
+                        >
+                          {editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
+                            column.edit.editor ? (
+                              column.edit.editor({
+                                value: draft,
+                                onChange: setDraft,
+                                onCommit: (value) => commitEdit(row, column, value),
+                                onCancel: () => setEditing(null),
+                              })
+                            ) : (
+                              <input
+                                autoFocus
+                                className="w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+                                value={draft}
+                                onChange={(event) => setDraft(event.target.value)}
+                                onBlur={() => commitEdit(row, column)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    commitEdit(row, column);
+                                  }
+                                  if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    setEditing(null);
+                                  }
+                                }}
+                              />
+                            )
+                          ) : column.edit ? (
+                            <button
+                              type="button"
+                              className="w-full rounded-[var(--radius-sm)] px-1 py-0.5 text-left hover:bg-panel-muted"
+                              onClick={() => startEdit(row, column)}
+                            >
+                              {column.render(row, { selected: isSelected })}
+                            </button>
+                          ) : (
+                            column.render(row, { selected: isSelected })
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* The cards: below md. */}
+      <div className="space-y-2 md:hidden" role="list">
+        {/* The sort control: a sticky sub-header above the cards.
+            Below md the header row of the table is not rendered, so
+            the sort would be unreachable without it. */}
+        {sortableColumns.length > 0 ? (
+          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
+              <Select
+                value={sortField}
+                onValueChange={(value) => onSortChange([{ field: value, direction: sortDirection }])}
+              >
+                <SelectTrigger className="h-8 flex-1" size="sm" aria-label="Sort the rows by">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortableColumns.map((column) => (
+                    <SelectItem key={column.id} value={column.sortKey ?? column.id}>
+                      {column.header}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={sortDirection === "asc" ? "Sort descending" : "Sort ascending"}
+                onClick={toggleSortDirection}
+              >
+                {sortDirection === "asc" ? (
+                  <ArrowUp aria-hidden="true" className="size-4" />
+                ) : (
+                  <ArrowDown aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {displayRows.map((row) => {
+          const rowId = getRowId(row);
+          const isSelected = selected.has(rowId);
+          return (
+            <div
+              key={rowId}
+              role="listitem"
+              className="rounded-[var(--radius)] border border-line bg-panel p-3"
+            >
+              <div className="flex items-start gap-2">
+                {selectable ? (
+                  <Checkbox
+                    className="mt-1"
+                    checked={isSelected}
+                    onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
+                    aria-label={`Select ${rowId}`}
+                  />
+                ) : null}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  {/* The heading: the row's identity. It is a link to
+                      the row itself, so the card is openable with a
+                      middle click (ADR-037 section 6.5 A). It is not
+                      an editable cell here: the table branch owns
+                      the editing, the card branch owns the reading. */}
+                  {headingColumn ? (
+                    <h3 className="text-base leading-snug font-semibold text-ink">
+                      {headingColumn.cardHref ? (
+                        <Link
+                          to={headingColumn.cardHref(row)}
+                          className="inline-flex min-h-11 min-w-0 items-center hover:text-brand"
+                        >
+                          {headingColumn.render(row, { selected: isSelected })}
+                        </Link>
+                      ) : (
+                        headingColumn.render(row, { selected: isSelected })
+                      )}
+                    </h3>
+                  ) : null}
+
+                  {/* The always-shown fields: the facts the reader
+                      needs at a glance, whatever the breakpoint. */}
+                  {alwaysColumns.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {alwaysColumns.map((column) => (
+                        <div key={column.id} className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                            {column.header}
+                          </span>
+                          <span className="min-w-0 text-sm">
+                            {column.render(row, { selected: isSelected })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* The other fields: a label and a value. */}
+                  {fieldColumns.map((column) => (
+                    <div
+                      key={column.id}
+                      className={cn(
+                        "flex items-baseline justify-between gap-3",
+                        column.hideBelow === "md" && "hidden",
+                      )}
+                    >
+                      <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                        {column.header}
+                      </span>
+                      <span className="min-w-0 text-right text-sm">{column.render(row, { selected: isSelected })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* The pager. */}
+      <TablePagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        shown={displayRows.length}
+        loading={loading}
+        onPageChange={onPageChange}
+        onLoadMore={handleLoadMore}
+      />
+    </div>
+  );
+}

@@ -60,53 +60,64 @@ src/genesis/onboarding/
   __init__.py   re-export OnboardingFacade, OnboardingState, OnboardingStatus
   state.py      OnboardingStatus, OnboardingStep, STEP_ORDER, read_state, write_state
   facade.py     OnboardingFacade: the only entry point callers use
+  copy.py       the accessor for the shared copy file
+  copy.json     the wizard's copy, read by Python and by the SPA
 ```
 
 `OnboardingFacade` is wired onto the main facade as `facade.onboarding`,
 next to `facade.profile` and `facade.game`. The facade is constructed
-lazily and reads a single JSON file.
+lazily and reads the user's configuration file.
 
-The module takes the state file path as a constructor argument and
-depends only on the standard library plus pydantic. It does not import
-`genesis.configs`, `genesis.ui`, `genesis.caldav`, `genesis.carddav`, or
-`genesis.journal`. The core facade builds the path from the config, and
-the wizard page calls the caldav, carddav, journal, and profile facades
-itself.
+The state module takes the state file path and the configuration path as
+constructor arguments and depends only on the standard library plus
+pydantic. It does not import `genesis.configs`, `genesis.ui`,
+`genesis.caldav`, `genesis.carddav`, or `genesis.journal`. The core
+facade builds the paths from the config, and the wizard page calls the
+caldav, carddav, journal, and profile facades itself.
 
-### 2. The state lives in one per-user JSON file
+### 2. The decision lives in the user's configuration file
 
-The file lives at:
+**Amended by the Vite + React SPA port (ADR-037).** The decision used
+to live in its own per-user JSON file:
 
 ```text
 <state_home>/genesis/<user>/onboarding.json
 ```
 
-That is `configs.paths.state` plus a file name. The state home already
-holds genesis runtime state: the users table lives at
-`<state_home>/genesis/users.yaml`, and the per-user state directory is
-`<state_home>/genesis/<user>/`. The onboarding file is per user, so one
-account's bootstrap never affects another's.
+It now lives in the `onboarding` section of the user's configuration
+file:
 
-The file is written atomically: a temp file in the same directory, then
-`os.replace`. This matches the write pattern already used by the users
-table in `genesis.users.store`.
+```text
+<config_home>/genesis/<user>/configs.yaml
+```
 
-The schema:
+The reason is the client-server boundary: the SPA is the client, and it
+reads server state through the HTTP API. A decision that lived in a
+file the API did not serve would need an endpoint of its own, and the
+configuration endpoint was already there. One file, one writer
+(`genesis.settings.facade`), one place to read.
 
-| Field            | Meaning                                                    |
-|------------------|------------------------------------------------------------|
-| `status`         | `not_started`, `in_progress`, `completed`, or `skipped`     |
-| `current_step`   | Step id the wizard resumes at, or `null`                   |
-| `started_at`     | When the wizard was first opened                            |
-| `updated_at`     | When the state last changed                                 |
-| `completed_at`   | When the wizard was completed                               |
-| `skipped_at`     | When the wizard was skipped                                 |
-| `attempts`       | How many times the wizard has been started                  |
+The section's schema:
 
-A missing file reads as `skipped`, and so does a corrupt one (the read
-logs a warning). A missing file means the account predates the wizard;
-a corrupt file means the state cannot be trusted. Both are terminal on
-purpose: a broken state file must never lock a user out of the app,
+| Field          | Meaning                                                    |
+|----------------|------------------------------------------------------------|
+| `completed`    | The decision is made: the wizard ran to its end or was skipped |
+| `skipped`      | The user skipped the wizard rather than completing it       |
+| `current_step` | Step id the wizard resumes at, or `null`                   |
+| `started_at`   | When the wizard was first opened                            |
+| `completed_at` | When the decision was made                                  |
+| `attempts`     | How many times the wizard has been started                  |
+
+The legacy JSON file is read **once**, to seed the section, and is
+ignored afterwards. A legacy file with a wizard in progress seeds the
+section with `completed: false`; a legacy file that is terminal, and a
+missing legacy file, leave the account alone. The file is written
+atomically, like every other configuration write: a temp file in the
+same directory, then `os.replace`.
+
+A missing section reads as "the account predates the wizard", and so
+does a corrupt legacy file (the read logs a warning). Both are terminal
+on purpose: a broken state file must never lock a user out of the app,
 and the Settings control is the way back in.
 
 ### 3. `completed` and `skipped` are terminal
@@ -255,19 +266,23 @@ and the create button, like every other entity step, and a second
 way to create a project is a second thing to learn and to keep in
 sync with the real flow.
 
-### 10. A missing state file means the account predates the wizard
+### 10. A missing configuration section means the account predates the wizard
 
-The onboarding state file is written when the account is created. The
+The onboarding section is written when the account is created. The
 account creation path is `genesis.users.create_user`, which is the one
 function both the signup form and the CLI call, so it is the one place
 where the invariant "a new account starts in the needs-onboarding
 state" can be enforced. The write is best effort: a failure is logged
 and the account is created anyway.
 
-An account with no state file is an account that predates this feature.
+An account with no section is an account that predates this feature.
 It is treated as terminal: the wizard never appears, the nav is never
 suppressed, and the account is never interrupted. It can still be given
 the wizard, but only by asking for it in Settings.
+
+The one exception is the legacy state file: an account that has one
+with a wizard in progress is seeded from it, once, the first time the
+configuration is read.
 
 This replaces the first draft's data probe, which asked whether the
 account already held projects, tasks, journal entries, or contacts and
@@ -301,10 +316,14 @@ the timestamps survive.
 
 ### 12. Out of scope
 
-- No API endpoints for the onboarding state. The wizard is a human
-  surface.
+- No API endpoints of their own for the onboarding state. The wizard
+  is a human surface. The SPA reads the decision through the
+  configuration endpoint (`GET /api/v1/user-config`) and writes it
+  through the same endpoint's patch (`PATCH /api/v1/user-config`),
+  which is the convention every other configuration field follows
+  (ADR-038).
 - No CLI command. The state is read and written by the UI.
-- The state file is not part of the backup archive (ADR-024). Restoring
+- The decision is not part of the backup archive (ADR-024). Restoring
   a backup onto an account leaves the wizard pending, which is the
   honest outcome: the restored data says nothing about whether that
   person has been shown the tour.
@@ -312,6 +331,11 @@ the timestamps survive.
 ## Status
 
 Proposed
+
+Amended in place by the Vite + React SPA port (ADR-037, phase 2): the
+decision moved from its own JSON file into the user's configuration
+file, the legacy file is read once to seed it, and the wizard's copy
+moved into one JSON file that Python and the SPA both read.
 
 ## Consequences
 
@@ -329,6 +353,9 @@ Positive:
   written through the same facade the Profile page uses.
 - The bootstrap decision survives a refresh, a new tab, and a restart,
   because it lives in a file and not in session state.
+- The decision is one field of the user's configuration, so the SPA
+  reads it through the API it already has, and there is no second
+  endpoint and no second writer.
 - The wizard cannot drift from the real product, because its lists and
   its create forms are the app's own components.
 - The state machine is unit-testable without Streamlit.
@@ -337,9 +364,10 @@ Positive:
 
 Negative:
 
-- A new module and a new per-user file are added to the system.
-- The user store now writes a file outside the users table. The
-  dependency is leaf-ward (`genesis.users` to `genesis.onboarding`) and
+- A new module and a per-user configuration section are added to the
+  system.
+- The user store now writes into the account's configuration file. The
+  dependency is leaf-ward (`genesis.users` to `genesis.settings`) and
   the write is best effort.
 - The sign-out control is hidden while the wizard runs. A user who wants
   to sign out has to finish or skip the wizard first.

@@ -1,0 +1,203 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { TaskOut } from "@/api/types";
+import { ToastProvider } from "@/providers/toast-provider";
+
+import { TaskTable } from "./TaskTable";
+
+/**
+ * The task table.
+ *
+ * The selection survives a page change and a filter change by design,
+ * so the selected tasks are not always the tasks on the page. The bulk
+ * bar has to name the ones it cannot see, so it reads them from the
+ * API.
+ */
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function task(uid: string, title: string, hardDeadline: string | null = null): TaskOut {
+  return {
+    uid,
+    title,
+    description: null,
+    status: "needs-action",
+    assigned_date: null,
+    hard_deadline: hardDeadline,
+    scheduled_start: null,
+    duration_minutes: null,
+    priority: 5,
+    project_id: null,
+    completed_at: null,
+    created: null,
+    modified: null,
+    recurrence: null,
+  };
+}
+
+const TASKS: Record<string, TaskOut> = {
+  "t-1": task("t-1", "One"),
+  "t-2": task("t-2", "Two"),
+  "t-3": task("t-3", "Three", "2026-01-15T12:00:00Z"),
+};
+
+/** The day of a deadline, as the browser's locale writes it. */
+const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).format(
+  new Date("2026-01-15T12:00:00Z"),
+);
+
+const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
+
+function renderTable(rows: TaskOut[]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
+    const url = String(args[0]);
+    if (url.startsWith("/api/v1/productivity/tasks/")) {
+      const uid = decodeURIComponent(url.split("/").pop() ?? "");
+      const found = TASKS[uid];
+      if (!found) return jsonResponse({ detail: "not found" }, 404);
+      return jsonResponse(found);
+    }
+    if (url.startsWith("/api/v1/productivity/projects")) {
+      return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+    }
+    return jsonResponse({});
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  function table(currentRows: TaskOut[], page: number) {
+    return (
+      <TaskTable
+        rows={currentRows}
+        total={2}
+        page={page}
+        pageSize={1}
+        onPageChange={vi.fn()}
+        filters={EMPTY_FILTERS}
+        onFiltersChange={vi.fn()}
+        status={{ statuses: [], all: true }}
+        onStatusChange={vi.fn()}
+        sort={[]}
+        onSortChange={vi.fn()}
+        openHref={(row) => `/tasks/${encodeURIComponent(row.uid)}`}
+        selectable
+      />
+    );
+  }
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <MemoryRouter>{table(rows, 1)}</MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+
+  return {
+    fetchMock,
+    /** The page changes: the rows change, the selection does not. */
+    nextPage: (rows: TaskOut[]) =>
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <ToastProvider>
+            <MemoryRouter>{table(rows, 2)}</MemoryRouter>
+          </ToastProvider>
+        </QueryClientProvider>,
+      ),
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the task table's selection", () => {
+  it("offers the row as a real link", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    // The row's menu carries the "Open" affordance.
+    await user.click(screen.getAllByRole("button", { name: "The actions of One" })[0] as HTMLElement);
+
+    // Radix gives the menu item the role, so the anchor is a
+    // "menuitem" that is an <a> with an href.
+    const open = await screen.findByRole("menuitem", { name: "Open" });
+    expect(open.tagName).toBe("A");
+    expect(open).toHaveAttribute("href", "/tasks/t-1");
+  });
+
+  it("names the selected tasks that are not on the page", async () => {
+    const user = userEvent.setup();
+    const { fetchMock, nextPage } = renderTable([TASKS["t-1"] as TaskOut]);
+
+    // Select the task of the first page. The table and the card
+    // layout both render the row, so there are two checkboxes.
+    const checkboxes = screen.getAllByLabelText("Select t-1");
+    await user.click(checkboxes[0] as HTMLElement);
+
+    // The page changes: the task is not on it any more, but the
+    // selection keeps it.
+    nextPage([TASKS["t-2"] as TaskOut]);
+
+    // The bar reads the task it cannot see.
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/tasks/t-1"))).toBe(true),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Show" }));
+
+    expect(await screen.findByText("One")).toBeInTheDocument();
+    expect(screen.getByText("(not on this page)")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The card layout, below md.
+ *
+ * The card names the task and links to it, and it always shows the
+ * status badge and the deadline (plan 7.7).
+ */
+describe("the task table's cards", () => {
+  it("renders the title as the card's heading", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.getByRole("heading", { name: "One" })).toBeInTheDocument();
+  });
+
+  it("renders the card's heading as a link to the task", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "One" });
+    const link = within(heading).getByRole("link", { name: "One" });
+    expect(link).toHaveAttribute("href", "/tasks/t-1");
+  });
+
+  it("renders the card's heading as an anchor, so it can be middle-clicked", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "One" });
+    const link = within(heading).getByRole("link", { name: "One" });
+    expect(link.tagName).toBe("A");
+  });
+
+  it("shows the status badge and the deadline on the card", () => {
+    renderTable([TASKS["t-3"] as TaskOut]);
+
+    const heading = screen.getByRole("heading", { name: "Three" });
+    const card = heading.closest("[role='listitem']") as HTMLElement;
+
+    expect(within(card).getByText("Status")).toBeInTheDocument();
+    expect(within(card).getByText("Needs action")).toBeInTheDocument();
+    expect(within(card).getByText("Deadline")).toBeInTheDocument();
+    expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
+  });
+});

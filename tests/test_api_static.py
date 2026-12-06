@@ -1,0 +1,121 @@
+"""The SPA mount, the client-side route fallback and the CSP.
+
+The contract: the browser's page requests get the shell, the API's own
+paths get JSON, and every response carries the policy.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from genesis.api.app import create_app
+from genesis.api.static import API_PREFIXES, CONTENT_SECURITY_POLICY, register_spa
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ROUTER_SOURCE = REPO_ROOT / "webui" / "src" / "router.tsx"
+
+
+@pytest.fixture
+def dist(tmp_path: Path) -> Path:
+    """A built bundle with one asset and one shell."""
+    build = tmp_path / "dist"
+    (build / "assets").mkdir(parents=True)
+    (build / "index.html").write_text("<!doctype html><title>shell</title>", encoding="utf-8")
+    (build / "assets" / "app.js").write_text("console.log(1);", encoding="utf-8")
+    return build
+
+
+@pytest.fixture
+def client(dist: Path) -> TestClient:
+    app = FastAPI()
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "online"}
+
+    register_spa(app, dist_dir=dist)
+    return TestClient(app)
+
+
+def test_the_root_serves_the_shell(client: TestClient) -> None:
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "shell" in response.text
+
+
+def test_a_client_route_falls_back_to_the_shell(client: TestClient) -> None:
+    response = client.get("/tasks/t-abc123")
+
+    assert response.status_code == 200
+    assert "shell" in response.text
+
+
+def test_an_asset_is_served_as_it_is(client: TestClient) -> None:
+    response = client.get("/assets/app.js")
+
+    assert response.status_code == 200
+    assert "console.log" in response.text
+
+
+def test_an_unknown_api_path_answers_json(client: TestClient) -> None:
+    response = client.get("/api/v1/productivity/nope")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json() == {"detail": "Not Found"}
+
+
+@pytest.mark.parametrize("prefix", API_PREFIXES)
+def test_every_api_prefix_answers_json(client: TestClient, prefix: str) -> None:
+    response = client.get(f"{prefix}/nope")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("application/json")
+
+
+def test_the_health_route_is_not_shadowed(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "online"}
+
+
+def test_every_response_carries_the_policy(client: TestClient) -> None:
+    for path in ("/", "/health", "/tasks/t-abc123", "/api/v1/productivity/nope"):
+        response = client.get(path)
+        assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+
+
+def test_the_policy_forbids_inline_scripts() -> None:
+    script_src = CONTENT_SECURITY_POLICY.split("script-src")[1].split(";")[0]
+    style_src = CONTENT_SECURITY_POLICY.split("style-src")[1].split(";")[0]
+
+    assert script_src.strip() == "'self'"
+    assert "unsafe-inline" in style_src
+    assert "'unsafe-eval'" not in CONTENT_SECURITY_POLICY
+
+
+def test_the_real_app_carries_the_policy() -> None:
+    with TestClient(create_app()) as client:
+        response = client.get("/health")
+
+    assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+
+
+def test_the_spa_routes_do_not_collide_with_the_api_paths() -> None:
+    """The SPA's own paths and the API's own paths do not meet."""
+    source = ROUTER_SOURCE.read_text(encoding="utf-8")
+    spa_paths = set(re.findall(r'path:\s*"([^"]*)"', source))
+    api_paths = set(create_app().openapi()["paths"])
+
+    assert spa_paths, "the router table was not found"
+    for path in spa_paths:
+        assert not any(path.startswith(prefix) for prefix in API_PREFIXES), path
+        for api_path in api_paths:
+            assert not path.startswith(api_path), path

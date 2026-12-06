@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { ApiError } from "../api/client";
-import { useLogin } from "../api/mutations";
-import { Button } from "../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
+import { ApiError } from "@/api/client";
+import { useLogin } from "@/api/mutations";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { safeInternalPath } from "@/lib/navigation";
 
 /**
  * The sign-in page.
@@ -25,7 +26,7 @@ export function Login() {
   const navigate = useNavigate();
   const login = useLogin();
 
-  const next = searchParams.get("next") ?? "/";
+  const next = safeInternalPath(searchParams.get("next"), "/");
   const error = login.error instanceof ApiError ? login.error.message : null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

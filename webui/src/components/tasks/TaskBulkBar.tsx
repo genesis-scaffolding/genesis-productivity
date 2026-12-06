@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/providers/toast-provider";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 import {
@@ -57,6 +58,10 @@ export function TaskBulkBar({
   onClear,
 }: TaskBulkBarProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The pickers show a placeholder, so their value is reset after
+  // every choice.
+  const [statusChoice, setStatusChoice] = useState("");
+  const [projectChoice, setProjectChoice] = useState("");
   const batchUpdate = useBatchUpdateTasks();
   const batchDelete = useBatchDeleteTasks();
   const toast = useToast();
@@ -152,50 +157,64 @@ export function TaskBulkBar({
                   {selectedTasks.map((task) => (
                     <li key={task.uid} className="truncate text-ink">
                       {task.title}
+                      {visibleIds.has(task.uid) ? null : (
+                        <span className="text-ink-muted"> (not on this page)</span>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {selectedTasks.length < count ? (
+                  <p className="pt-2 text-xs text-ink-muted">
+                    {count - selectedTasks.length} of the selected tasks could not be read.
+                  </p>
+                ) : null}
               </ScrollArea>
             </PopoverContent>
           </Popover>
 
           <div className="flex flex-1 items-center gap-2 overflow-x-auto">
             {offered("status") ? (
-              <select
-                aria-label="Set the status of the selected tasks"
-                className="h-8 rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
-                value=""
+              <Select
+                value={statusChoice}
                 disabled={batchUpdate.isPending}
-                onChange={(event) => {
-                  if (event.target.value) void setStatus(event.target.value as TaskStatus);
+                onValueChange={(value) => {
+                  setStatusChoice("");
+                  void setStatus(value as TaskStatus);
                 }}
               >
-                <option value="">Set status...</option>
-                {TASK_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {statusLabel(status)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger size="sm" className="w-40" aria-label="Set the status of the selected tasks">
+                  <SelectValue placeholder="Set status..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASK_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {statusLabel(status)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : null}
 
             {offered("assign-project") ? (
-              <select
-                aria-label="Assign the selected tasks to a project"
-                className="h-8 rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
-                value=""
+              <Select
+                value={projectChoice}
                 disabled={batchUpdate.isPending}
-                onChange={(event) => {
-                  if (event.target.value) void assignProject(event.target.value);
+                onValueChange={(value) => {
+                  setProjectChoice("");
+                  void assignProject(value);
                 }}
               >
-                <option value="">Assign project...</option>
-                {projects.map((project) => (
-                  <option key={project.uid} value={project.uid}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger size="sm" className="w-44" aria-label="Assign the selected tasks to a project">
+                  <SelectValue placeholder="Assign project..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((project) => (
+                    <SelectItem key={project.uid} value={project.uid}>
+                      {project.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : null}
 
             {offered("unassign-project") ? (

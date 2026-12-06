@@ -1,11 +1,11 @@
 import { LogOut, Menu, Monitor, Moon, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import { useLogout } from "../api/mutations";
-import { useHealth, useSession } from "../api/queries";
+import { useLogout } from "@/api/mutations";
+import { useHealth, useSession } from "@/api/queries";
 import { cn } from "@/lib/utils";
-import { useLayout } from "../providers/layout-provider";
-import { useTheme, type Theme } from "../providers/theme-provider";
+import { useLayout } from "@/providers/layout-provider";
+import { useTheme, type Theme } from "@/providers/theme-provider";
 import { FocusClock } from "./FocusClock";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "./ui/button";

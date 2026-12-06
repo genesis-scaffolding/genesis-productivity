@@ -61,7 +61,64 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.skipped",
         "onboarding.started_at",
         "onboarding.completed_at",
+        "onboarding.current_step",
+        "onboarding.attempts",
     ]
+
+
+def test_the_document_carries_every_key_of_the_onboarding_section(
+    facade: SettingsFacade,
+    config_path: Path,
+) -> None:
+    """The document and the configuration file agree.
+
+    The onboarding section holds the wizard's own state, and every
+    key of it is a field of the document: a key the document does not
+    carry is a key the settings page cannot show, and a key the
+    document carries that the file does not hold is a key the file
+    cannot be patched on.
+    """
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "onboarding": {
+                    "completed": False,
+                    "skipped": False,
+                    "started_at": None,
+                    "completed_at": None,
+                    "current_step": "tasks",
+                    "attempts": 2,
+                }
+            }
+        )
+    )
+
+    document = facade.user_config()
+    stored = {field.path: field.stored for field in document.fields}
+
+    assert stored["onboarding.current_step"] == "tasks"
+    assert stored["onboarding.attempts"] == 2
+
+    step = document.field("onboarding.current_step")
+    assert step is not None
+    assert step.value == "tasks"
+    assert step.source is ConfigSource.YAML
+    assert step.clearable is False
+    assert step.readonly is True
+
+    attempts = document.field("onboarding.attempts")
+    assert attempts is not None
+    assert attempts.value == 2
+    assert attempts.readonly is True
+
+
+def test_a_read_only_field_cannot_be_patched(facade: SettingsFacade, config_path: Path) -> None:
+    """The wizard's own state is the application's, not the user's."""
+    with pytest.raises(ConfigFieldError, match="read-only"):
+        facade.patch_config({"onboarding": {"current_step": "tasks"}})
+    with pytest.raises(ConfigFieldError, match="read-only"):
+        facade.patch_config({"onboarding": {"attempts": 3}})
+    assert "onboarding" not in _raw(config_path)
 
 
 def test_a_default_field_reports_the_default_layer(facade: SettingsFacade) -> None:

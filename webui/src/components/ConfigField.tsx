@@ -137,26 +137,34 @@ export function ConfigField({ field }: ConfigFieldProps) {
           </p>
         ) : null}
 
-        <div className="space-y-2">
-          <Label htmlFor={inputId}>{field.label}</Label>
-          {field.type === "boolean" ? (
-            <div className="flex items-center gap-2">
-              <Checkbox
+        {field.readonly ? (
+          <p className="text-xs text-ink-muted">
+            This field is the application&apos;s own state. It is shown here; it is not edited.
+          </p>
+        ) : null}
+
+        {field.readonly ? null : (
+          <div className="space-y-2">
+            <Label htmlFor={inputId}>{field.label}</Label>
+            {field.type === "boolean" ? (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={inputId}
+                  checked={draft === true}
+                  onCheckedChange={(checked) => setDraft(checked === true)}
+                />
+                <span className="text-sm text-ink-muted">{draft === true ? "on" : "off"}</span>
+              </div>
+            ) : (
+              <Input
                 id={inputId}
-                checked={draft === true}
-                onCheckedChange={(checked) => setDraft(checked === true)}
+                type={field.type === "integer" ? "number" : "text"}
+                value={String(draft)}
+                onChange={(event) => setDraft(event.target.value)}
               />
-              <span className="text-sm text-ink-muted">{draft === true ? "on" : "off"}</span>
-            </div>
-          ) : (
-            <Input
-              id={inputId}
-              type={field.type === "integer" ? "number" : "text"}
-              value={String(draft)}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {error ? (
           <p role="alert" className="text-sm text-danger">
@@ -164,25 +172,27 @@ export function ConfigField({ field }: ConfigFieldProps) {
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" onClick={save} disabled={patch.isPending}>
-            {patch.isPending ? "Saving..." : "Save"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={clear}
-            disabled={patch.isPending || !field.clearable || field.stored === null}
-            title={
-              field.clearable
-                ? "Remove the value from the configuration file. The value falls back to the default."
-                : "This field cannot be cleared."
-            }
-          >
-            Clear
-          </Button>
-        </div>
+        {field.readonly ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={save} disabled={patch.isPending}>
+              {patch.isPending ? "Saving..." : "Save"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={clear}
+              disabled={patch.isPending || !field.clearable || field.stored === null}
+              title={
+                field.clearable
+                  ? "Remove the value from the configuration file. The value falls back to the default."
+                  : "This field cannot be cleared."
+              }
+            >
+              Clear
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

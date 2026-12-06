@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 import { journalTypeLabel } from "@/lib/journal";
+import { safeInternalPath } from "@/lib/navigation";
 import { useToast } from "@/providers/toast-provider";
 
 /**
@@ -41,7 +42,7 @@ export function JournalEntry() {
 
   const mode = searchParams.get("mode") === "edit" ? "edit" : "view";
   const returnTo = searchParams.get("returnTo");
-  const backTo = returnTo && returnTo.startsWith("/") ? returnTo : "/journal";
+  const backTo = safeInternalPath(returnTo, "/journal");
 
   function setMode(next: "view" | "edit") {
     const params = new URLSearchParams(searchParams);

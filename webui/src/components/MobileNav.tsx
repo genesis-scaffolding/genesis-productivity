@@ -1,4 +1,4 @@
-import { useLayout } from "../providers/layout-provider";
+import { useLayout } from "@/providers/layout-provider";
 import { NavList } from "./NavList";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "./ui/sheet";
 

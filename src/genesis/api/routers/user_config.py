@@ -24,6 +24,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from ...configs import Configs, resolve_config_path
 from ...settings.facade import ConfigFieldError, SettingsFacade
 from ..auth import current_subject
+from ..facades import clear_facade
 from ..schemas import PATCH_DESCRIPTION, ConfigFieldOut, UserConfigOut, UserConfigPatch
 
 router = APIRouter(tags=["configuration"])
@@ -55,6 +56,7 @@ def _document(facade: SettingsFacade) -> UserConfigOut:
                 source=field.source.value,
                 env_var=field.env_var,
                 clearable=field.clearable,
+                readonly=field.readonly,
             )
             for field in facade.user_config().fields
         ]
@@ -96,7 +98,5 @@ def patch_user_config(
 
     # The cached facade holds a snapshot of the configuration; drop it
     # so the new values take effect on the next request.
-    from ..facades import clear_facade
-
     clear_facade(subject)
     return _document(facade)

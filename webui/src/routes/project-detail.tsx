@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { useProjectSummary, useTaskList } from "@/api/queries";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
@@ -24,6 +24,7 @@ import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { formatDate } from "@/lib/format";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 import { statusLabel, statusTone } from "@/lib/status";
+import { safeInternalPath } from "@/lib/navigation";
 
 /**
  * The project detail.
@@ -45,7 +46,6 @@ const DEFAULT_STATUSES = ["needs-action", "in-progress"];
 export function ProjectDetail() {
   const { uid } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
 
   const summaryQuery = useProjectSummary(uid);
@@ -97,7 +97,7 @@ export function ProjectDetail() {
   const total = tasksQuery.data?.total ?? 0;
 
   const returnTo = searchParams.get("returnTo");
-  const backTo = returnTo && returnTo.startsWith("/") ? returnTo : "/projects";
+  const backTo = safeInternalPath(returnTo, "/projects");
 
   function writeParams(update: (next: URLSearchParams) => void, keepPage = false) {
     const next = new URLSearchParams(searchParams);
@@ -225,9 +225,9 @@ export function ProjectDetail() {
           defaultSort={TASK_TABLE_DEFAULT_SORT}
           hiddenFilters={["project"]}
           selectable
-          onOpen={(task) => {
+          openHref={(task) => {
             const back = `/projects/${encodeURIComponent(uid ?? "")}`;
-            navigate(`/tasks/${encodeURIComponent(task.uid)}?returnTo=${encodeURIComponent(back)}`);
+            return `/tasks/${encodeURIComponent(task.uid)}?returnTo=${encodeURIComponent(back)}`;
           }}
           emptyState="No tasks in this project."
         />

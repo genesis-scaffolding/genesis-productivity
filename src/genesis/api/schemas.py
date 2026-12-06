@@ -1008,10 +1008,17 @@ class GameStatusOut(BaseModel):
     enabled: bool
 
 
-class StatUpdateIn(BaseModel):
-    """PATCH body for updating a stat's display name."""
+class StatUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/game/stats/{stat_id}``.
 
-    name: str
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The name
+    cannot be empty: a stat without a name has nothing to show.
+    """
+
+    name: str | None = None
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset()
 
 
 class XpEventOut(BaseModel):
@@ -1251,6 +1258,7 @@ class ConfigFieldOut(BaseModel):
     source: str
     env_var: str | None
     clearable: bool
+    readonly: bool = False
 
 
 class UserConfigOut(BaseModel):

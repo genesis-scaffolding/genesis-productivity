@@ -29,6 +29,7 @@ import yaml
 from pydantic import BaseModel, field_validator
 
 from ..configs import DEFAULT_APP_NAME, DEFAULT_STATE_HOME, Configs, resolve_config_path
+from ..settings.facade import SettingsFacade
 from .password import hash_password, needs_rehash, verify_hash
 
 logger = logging.getLogger(__name__)
@@ -193,8 +194,6 @@ def _write_initial_onboarding_state(username: str) -> None:
     offered it. ADR-032.
     """
     configs = Configs(yaml_path=resolve_config_path(username))
-    from ..settings.facade import SettingsFacade
-
     SettingsFacade(configs).write_onboarding_section(
         {
             "completed": False,

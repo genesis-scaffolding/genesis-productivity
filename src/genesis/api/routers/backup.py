@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 
 from ...backup.facade import ArchiveError
+from ...core.facade import Facade
 from ..auth import current_subject
 from ..facades import _facade as _shared_facade
 
@@ -26,7 +27,7 @@ MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 """The biggest archive the routes accept (512 MiB)."""
 
 
-def _facade(subject: str):
+def _facade(subject: str) -> Facade:
     """Return the facade of one account."""
     return _shared_facade(subject)
 

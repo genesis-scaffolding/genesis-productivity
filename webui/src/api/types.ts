@@ -47,6 +47,8 @@ export interface ConfigField {
   source: ConfigSource;
   env_var: string | null;
   clearable: boolean;
+  /** The field is the application's own state: it is shown, not edited. */
+  readonly: boolean;
 }
 
 /** The user's configuration document. `GET /api/v1/user-config`. */

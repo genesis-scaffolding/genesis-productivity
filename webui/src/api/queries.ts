@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
 
@@ -140,6 +140,27 @@ export function useProfileHistory(target: ProfileTarget) {
     queryKey: queryKeys.profile.history(target),
     queryFn: () => apiFetch<ProfileHistoryOut>(`/profile/${encodeURIComponent(target)}/history`),
     staleTime: 30_000,
+  });
+}
+
+/**
+ * Several tasks, by their uids.
+ *
+ * The selection of the task table survives a page change and a filter
+ * change by design, so the selected tasks are not always the tasks on
+ * the page. The bulk bar has to name the ones it cannot see, and it
+ * reads them here.
+ *
+ * The uid is the query key, so a task that is already in the cache is
+ * not fetched again.
+ */
+export function useTasksByIds(uids: string[]) {
+  return useQueries({
+    queries: uids.map((uid) => ({
+      queryKey: queryKeys.tasks.detail(uid),
+      queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`),
+      staleTime: 30_000,
+    })),
   });
 }
 

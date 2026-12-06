@@ -39,6 +39,7 @@ function document(completed = false, skipped = false) {
         source: "yaml",
         env_var: null,
         clearable: false,
+        readonly: false,
       },
       {
         path: "onboarding.skipped",
@@ -51,6 +52,7 @@ function document(completed = false, skipped = false) {
         source: "yaml",
         env_var: null,
         clearable: false,
+        readonly: false,
       },
       {
         path: "onboarding.started_at",
@@ -63,6 +65,7 @@ function document(completed = false, skipped = false) {
         source: "default",
         env_var: null,
         clearable: true,
+        readonly: false,
       },
     ],
   };

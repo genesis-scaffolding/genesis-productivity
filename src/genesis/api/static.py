@@ -13,8 +13,9 @@ Three things live here:
 - the Content-Security-Policy, which every response the app serves
   carries (ADR-037 section 3).
 
-The API's prefixes are the ones the API serves today. Phase 1 moves the
-API under ``/api/v1`` and updates this list in the same change.
+The API's prefixes are the ones the API serves today: every route of
+the API lives under the version prefix ``/api/v1`` (ADR-037), and
+``/health`` is a real route that needs no entry here.
 """
 
 from __future__ import annotations

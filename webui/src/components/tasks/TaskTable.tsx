@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { useProjects } from "@/api/queries";
+import { useProjects, useTasksByIds } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -100,8 +101,13 @@ export interface TaskTableProps {
   selectable?: boolean;
   /** The bulk actions the bar offers. */
   bulkActions?: TaskBulkActionId[];
-  /** The row was opened. The caller decides where it goes. */
-  onOpen?: (task: TaskOut) => void;
+  /**
+   * Where the "Open" affordance of a row points.
+   *
+   * It is a URL, not a callback: the affordance is a real anchor, so
+   * it can be middle-clicked and copied (ADR-037 section 6.5 A).
+   */
+  openHref: (task: TaskOut) => string;
   /** The columns whose cells are editable. */
   editableColumns?: TaskColumnId[];
 
@@ -118,8 +124,9 @@ export interface TaskTableProps {
  * It knows the task columns, the task cell renderers, the task row
  * actions, which cells are editable and the bulk actions. It knows
  * nothing about the page it is on: it takes rows, the filters, the
- * sort and the page as props, and it navigates nowhere except through
- * the `onOpen` callback it is given.
+ * sort and the page as props. It navigates nowhere itself: the "Open"
+ * affordance is an anchor built from the `openHref` the caller gives
+ * it, so the URL of the row is the browser's, not the router's.
  *
  * The selection lives here, in one `useState`: it is not shareable and
  * it must not survive a navigation. It is keyed by the task uid, never
@@ -146,7 +153,7 @@ export function TaskTable({
   density = "comfortable",
   selectable = false,
   bulkActions,
-  onOpen,
+  openHref,
   editableColumns = ["title", "status", "priority", "project"],
   emptyState,
   caption,
@@ -234,12 +241,8 @@ export function TaskTable({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onSelect={() => {
-              if (onOpen) onOpen(task);
-            }}
-          >
-            Open
+          <DropdownMenuItem asChild>
+            <Link to={openHref(task)}>Open</Link>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
             <Play aria-hidden="true" className="size-4" />
@@ -267,8 +270,24 @@ export function TaskTable({
   };
 
   const allColumns = [...visibleColumns, actionsColumn];
-  const selectedTasks = rows.filter((task) => selectedIds.has(task.uid));
-  const visibleIds = new Set(rows.map((task) => task.uid));
+  const visibleIds = useMemo(() => new Set(rows.map((task) => task.uid)), [rows]);
+
+  // The selection survives a page change and a filter change, so the
+  // selected tasks are not always the tasks on the page. The ones
+  // that are not on the page are read from the API, so the bulk bar
+  // can name them before it acts on them.
+  const offPageIds = useMemo(
+    () => [...selectedIds].filter((uid) => !visibleIds.has(uid)),
+    [selectedIds, visibleIds],
+  );
+  const offPageQueries = useTasksByIds(offPageIds);
+  const selectedTasks = useMemo(() => {
+    const onPage = rows.filter((task) => selectedIds.has(task.uid));
+    const offPage = offPageQueries
+      .map((query) => query.data)
+      .filter((task): task is TaskOut => task !== undefined);
+    return [...onPage, ...offPage];
+  }, [rows, selectedIds, offPageQueries]);
 
   return (
     <div className="space-y-3">

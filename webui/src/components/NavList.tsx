@@ -2,7 +2,7 @@ import { NavLink } from "react-router-dom";
 
 import { useGameStatus } from "@/api/queries";
 import { cn } from "@/lib/utils";
-import { NAV_GROUPS, type NavItem } from "../nav";
+import { NAV_GROUPS, type NavItem } from "@/nav";
 
 export interface NavListProps {
   /** The rail shows icons only. */

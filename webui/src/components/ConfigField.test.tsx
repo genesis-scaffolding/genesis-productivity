@@ -32,6 +32,7 @@ const NTFY_URL: ConfigFieldDescriptor = {
   source: "yaml",
   env_var: "GENESIS__NTFY__URL",
   clearable: true,
+  readonly: false,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -121,6 +122,13 @@ describe("the configuration field", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Server URL must start with http:// or https://.",
     );
+  });
+
+  it("offers no editor on a read-only field", () => {
+    renderField({ ...NTFY_URL, readonly: true });
+
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ntfy server URL")).not.toBeInTheDocument();
   });
 
   it("does not offer a clear on a field that cannot be cleared", () => {

@@ -91,6 +91,21 @@ describe("the generic table", () => {
     expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "asc" }]);
   });
 
+  it("carries the sort control in the card branch, below md", async () => {
+    // Below md the table is a list of cards and the header row is not
+    // rendered, so the sort moves into a sub-header of its own.
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    render(<Harness onSortChange={onSortChange} />);
+
+    const trigger = screen.getByLabelText("Sort the rows by");
+    expect(trigger).toBeInTheDocument();
+
+    // The direction button writes the sort of the current field.
+    await user.click(screen.getByRole("button", { name: "Sort descending" }));
+    expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "desc" }]);
+  });
+
   it("commits an edited cell on blur", async () => {
     const user = userEvent.setup();
     const commit = vi.fn();

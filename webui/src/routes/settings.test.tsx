@@ -47,6 +47,7 @@ const DOCUMENT = {
       source: "default",
       env_var: null,
       clearable: true,
+      readonly: false,
     },
   ],
 };

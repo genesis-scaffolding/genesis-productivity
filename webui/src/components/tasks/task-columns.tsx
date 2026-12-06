@@ -1,6 +1,7 @@
 import type { Column, EditorProps } from "@/components/table/DataTable";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
@@ -31,47 +32,61 @@ export function recurrenceLabel(task: TaskOut): string {
   return `${frequency}, ${recurrence.materialized_future_count} ahead · ${recurrence.role}`;
 }
 
+/** The marker of "no project". A select item cannot carry an empty value. */
+const NO_PROJECT = "none";
+
 function statusEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
   return (
-    <select
-      autoFocus
-      className="w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+    <Select
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onCommit}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onCancel();
+      onValueChange={(next) => {
+        onChange(next);
+        onCommit(next);
+      }}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
       }}
     >
-      {TASK_STATUSES.map((status) => (
-        <option key={status} value={status}>
-          {statusLabel(status)}
-        </option>
-      ))}
-    </select>
+      <SelectTrigger size="sm" className="w-full" aria-label="The status of the task">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {TASK_STATUSES.map((status) => (
+          <SelectItem key={status} value={status}>
+            {statusLabel(status)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
 function projectEditor(projects: ProjectOut[]) {
   return function Editor({ value, onChange, onCommit, onCancel }: EditorProps) {
     return (
-      <select
-        autoFocus
-        className="w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={onCommit}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onCancel();
+      <Select
+        value={value === "" ? NO_PROJECT : value}
+        onValueChange={(next) => {
+          const projectId = next === NO_PROJECT ? "" : next;
+          onChange(projectId);
+          onCommit(projectId);
+        }}
+        onOpenChange={(open) => {
+          if (!open) onCancel();
         }}
       >
-        <option value="">(none)</option>
-        {projects.map((project) => (
-          <option key={project.uid} value={project.uid}>
-            {project.name}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger size="sm" className="w-full" aria-label="The project of the task">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_PROJECT}>(none)</SelectItem>
+          {projects.map((project) => (
+            <SelectItem key={project.uid} value={project.uid}>
+              {project.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     );
   };
 }

@@ -160,11 +160,39 @@ wizard.
 | 8 | The settings, the profile, the life story, the character and the wizard | `42513e2` |
 | 9 | The parity gaps, the frozen Streamlit surface and the documentation | the phase 9 commit (the tip of this branch) |
 
-The SPA has eighteen routes: `/` (the dashboard), `/tasks`,
+The SPA has nineteen routes: `/` (the dashboard), `/tasks`,
 `/tasks/:uid`, `/projects`, `/projects/:uid`, `/journal`,
 `/journal/:uid`, `/focus`, `/statistics`, `/calendar`, `/contacts`,
 `/contacts/:uid`, `/settings`, `/profile`, `/life-story`,
 `/character`, `/setup`, `/login` and the not-found page.
+
+## The reconciliation of the row's open affordance
+
+Two sections of the plan pull in opposite directions here, and the
+code has to pick one and say so.
+
+- Section 6.5 A: "A row's 'Open' affordance is a Link, not a button
+  that calls a router function, so it can be middle-clicked and
+  copied."
+- Section 7.8: the title is an **editable cell**. The edit happens in
+  the cell, on blur, with one PATCH per changed row.
+
+A cell that is edited is a control: the title text cannot be an
+anchor at the same time, or the click that starts the edit would
+leave the page.
+
+**The reconciliation.** The title cell stays an editable cell, and
+the "Open" affordance of the row menu is the link. It is a real
+anchor (`<Link>` as the child of the menu item), it carries the row's
+own URL, and the caller builds that URL: the task table takes an
+`openHref` and navigates nowhere itself. So the row is openable with
+a middle click, with a right-click "open in a new tab", and with a
+copy of the link, and the title cell keeps its inline edit.
+
+The card layout below `md` has no cell editing, so there the title
+is the card's heading (section 7.7). Making it a link there is the
+one part of section 7.7 that is still open; the row menu carries the
+link in the meantime.
 
 ## The open follow-ons
 

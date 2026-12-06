@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
 import { SeriesTable } from "@/components/SeriesTable";
@@ -32,7 +32,6 @@ const DEFAULT_STATUSES = ["needs-action", "in-progress"];
  */
 export function Tasks() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const [creating, setCreating] = useState(false);
 
@@ -125,9 +124,9 @@ export function Tasks() {
     );
   }
 
-  function openTask(uid: string) {
+  function taskHref(uid: string) {
     const returnTo = `${location.pathname}${location.search}`;
-    navigate(`/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`);
+    return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 
   return (
@@ -158,7 +157,7 @@ export function Tasks() {
         onSortChange={setSort}
         defaultSort={TASK_TABLE_DEFAULT_SORT}
         selectable
-        onOpen={(task) => openTask(task.uid)}
+        openHref={(task) => taskHref(task.uid)}
         emptyState="No tasks to show."
       />
 

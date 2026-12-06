@@ -119,6 +119,8 @@ class ConfigField:
             or ``None``.
         clearable: Whether an explicit ``null`` in a patch clears
             the field (ADR-038 convention P).
+        readonly: Whether the field is a state field that the
+            application writes and the user cannot patch.
     """
 
     path: str
@@ -131,6 +133,7 @@ class ConfigField:
     source: ConfigSource
     env_var: str | None
     clearable: bool
+    readonly: bool = False
 
 
 @dataclass(frozen=True)
@@ -218,6 +221,27 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         "type": "string",
         "env_var": None,
         "clearable": True,
+    },
+    # The wizard's own state. The application writes it; the user
+    # cannot patch it: the wizard's progress is the wizard's, and the
+    # document reports it so the settings page can show it.
+    "onboarding.current_step": {
+        "section": "onboarding",
+        "key": "current_step",
+        "label": "Onboarding current step",
+        "type": "string",
+        "env_var": None,
+        "clearable": False,
+        "readonly": True,
+    },
+    "onboarding.attempts": {
+        "section": "onboarding",
+        "key": "attempts",
+        "label": "Onboarding attempts",
+        "type": "integer",
+        "env_var": None,
+        "clearable": False,
+        "readonly": True,
     },
 }
 
@@ -499,6 +523,32 @@ class SettingsFacade:
                 env_var=None,
                 clearable=True,
             ),
+            "onboarding.current_step": ConfigField(
+                path="onboarding.current_step",
+                section="onboarding",
+                key="current_step",
+                label="Onboarding current step",
+                type="string",
+                value=decision.current_step,
+                stored=stored_onboarding.get("current_step"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=False,
+                readonly=True,
+            ),
+            "onboarding.attempts": ConfigField(
+                path="onboarding.attempts",
+                section="onboarding",
+                key="attempts",
+                label="Onboarding attempts",
+                type="integer",
+                value=decision.attempts,
+                stored=stored_onboarding.get("attempts"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=False,
+                readonly=True,
+            ),
         }
         return UserConfig(fields=tuple(values[path] for path in _FIELD_SPECS))
 
@@ -570,6 +620,8 @@ class SettingsFacade:
                 spec = _FIELD_SPECS.get(path)
                 if spec is None:
                     raise ConfigFieldError(f"unknown field: {path}")
+                if spec.get("readonly"):
+                    raise ConfigFieldError(f"{path} is read-only")
                 if value is None:
                     if not spec["clearable"]:
                         raise ConfigFieldError(f"{path} cannot be empty")

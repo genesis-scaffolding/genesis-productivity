@@ -217,7 +217,12 @@ def update_stat(
     body: StatUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> StatOut:
-    """Update a stat's display name.
+    """Patch one stat's display name.
+
+    The patch convention (ADR-038) applies: a key that is absent is
+    not patched, an explicit null clears the field, a value sets it,
+    and an unknown key is a 422. The name cannot be cleared: a stat
+    without a name has nothing to show.
 
     The ``stat_id`` is immutable (renaming an id is a breaking
     change to stored events). Only the display ``name`` changes,
@@ -225,6 +230,11 @@ def update_stat(
     ( ADR-026 ships YAML-only editing; this endpoint writes the
     new value back to ``configs.yaml``).
     """
+    # The shared applier enforces the rules of the convention: an
+    # absent key is not patched and a null for a field that cannot
+    # be empty is a 422.
+    body.patch()
+
     facade = _facade(subject)
     stats = facade.game.list_stats()
     for s in stats:

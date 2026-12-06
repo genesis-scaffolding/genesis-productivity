@@ -38,6 +38,7 @@ from genesis.api.schemas import (
     JournalEntryUpdateIn,
     ProjectUpdateIn,
     RecurrenceSeriesUpdateIn,
+    StatUpdateIn,
     TaskBatchUpdateIn,
     TaskUpdateIn,
     TimeLogEntryUpdateIn,
@@ -65,6 +66,7 @@ PATCH_MODELS: tuple[tuple[str, type[PatchBody]], ...] = (
     ("/api/v1/productivity/contacts/{uid}", ContactUpdateIn),
     ("/api/v1/productivity/recurrences/{series_uid}", RecurrenceSeriesUpdateIn),
     ("/api/v1/productivity/time_log/{uid}", TimeLogEntryUpdateIn),
+    ("/api/v1/game/stats/{stat_id}", StatUpdateIn),
 )
 
 # The legacy names the agent extension still sends.
@@ -591,6 +593,27 @@ def test_the_journal_patch_clears_a_field(api_server: TestClient) -> None:
 
     assert patched.status_code == 200, patched.text
     assert patched.json()["title"] is None
+
+
+def test_the_game_stat_patch_follows_the_convention(api_server: TestClient) -> None:
+    """The stat patch is a field patch, like every other one."""
+    token = _login(api_server)
+
+    unknown = api_server.patch(
+        "/api/v1/game/stats/discipline",
+        json={"nope": "x"},
+        headers=_auth(token),
+    )
+    assert unknown.status_code == 422
+
+    # The name cannot be cleared: a stat without a name has nothing
+    # to show.
+    cleared = api_server.patch(
+        "/api/v1/game/stats/discipline",
+        json={"name": None},
+        headers=_auth(token),
+    )
+    assert cleared.status_code == 422
 
 
 def test_the_extension_body_shapes_are_pinned(api_server: TestClient) -> None:

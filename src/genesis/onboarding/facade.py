@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from ..configs import read_config_yaml, write_config_yaml
 from .state import (
     STATE_FILENAME,
     STEP_ORDER,
@@ -50,8 +51,6 @@ def _default_writer(config_path: Path) -> SectionWriter:
     """
 
     def _write(section: Mapping[str, Any]) -> None:
-        from ..configs import read_config_yaml, write_config_yaml
-
         raw = read_config_yaml(config_path)
         raw["onboarding"] = dict(section)
         write_config_yaml(config_path, raw)
@@ -100,7 +99,6 @@ class OnboardingFacade:
         """Return the ``onboarding`` section of the configuration."""
         if self._config_path is None:
             return None
-        from ..configs import read_config_yaml
 
         try:
             raw = read_config_yaml(self._config_path)

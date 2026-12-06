@@ -110,8 +110,8 @@ interface TaskSectionProps {
   emptyState: string;
   /** The section's query, its sort and its page. */
   section: DashboardSection;
-  /** The task that was opened. */
-  onOpen: (uid: string) => void;
+  /** Where the "Open" affordance of a row points. */
+  openHref: (uid: string) => string;
 }
 
 /**
@@ -121,7 +121,7 @@ interface TaskSectionProps {
  * use. The difference is that every filter control is hidden here:
  * the section's window is the filter.
  */
-function TaskSection({ title, description, emptyState, section, onOpen }: TaskSectionProps) {
+function TaskSection({ title, description, emptyState, section, openHref }: TaskSectionProps) {
   const rows = useMemo(() => section.rows?.items ?? [], [section.rows]);
 
   return (
@@ -147,7 +147,7 @@ function TaskSection({ title, description, emptyState, section, onOpen }: TaskSe
         onSortChange={section.setSort}
         defaultSort={section.sort}
         hiddenFilters={["status", "project", "q", "from", "to"]}
-        onOpen={(task) => onOpen(task.uid)}
+        openHref={(task) => openHref(task.uid)}
         emptyState={emptyState}
       />
     </section>
@@ -238,12 +238,11 @@ function DailyBriefing() {
  * The landing page: what is on your plate.
  */
 export function Dashboard() {
-  const navigate = useNavigate();
   const location = useLocation();
 
-  function openTask(uid: string) {
+  function taskHref(uid: string) {
     const returnTo = `${location.pathname}${location.search}`;
-    navigate(`/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`);
+    return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 
   // The active projects: their own query, with the API's status
@@ -321,7 +320,7 @@ export function Dashboard() {
         description="Assigned today or earlier."
         emptyState="No overdue or today assignments."
         section={assignments}
-        onOpen={openTask}
+        openHref={taskHref}
       />
 
       <TaskSection
@@ -329,7 +328,7 @@ export function Dashboard() {
         description="Due in the next 7 days or already overdue."
         emptyState="Nothing due in the next 7 days."
         section={deadlines}
-        onOpen={openTask}
+        openHref={taskHref}
       />
 
       <TaskSection
@@ -337,7 +336,7 @@ export function Dashboard() {
         description="Scheduled in the next 7 days (meetings, inspections, events)."
         emptyState="Nothing scheduled in the next 7 days."
         section={appointments}
-        onOpen={openTask}
+        openHref={taskHref}
       />
 
       <p className="text-xs text-ink-muted">

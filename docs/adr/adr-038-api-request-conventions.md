@@ -125,6 +125,8 @@ is the settings facade's registry to decide; section 5.)
 - `PATCH /api/v1/productivity/recurrences/{series_uid}`
 - `PATCH /api/v1/productivity/contacts/{uid}`
 - `PATCH /api/v1/productivity/time_log/{uid}` (added by the SPA port)
+- `PATCH /api/v1/game/stats/{stat_id}` (brought onto the convention in
+  the SPA port)
 - `PATCH /api/v1/profile/{target}` (out of scope: a text surgery, not
   a field patch)
 - `PATCH /api/v1/user-config` (added by the SPA port)

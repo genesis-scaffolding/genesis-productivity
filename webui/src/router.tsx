@@ -4,6 +4,7 @@ import { createBrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { ApiError, apiFetch } from "./api/client";
 import type { SessionUser, UserConfigDocument } from "./api/types";
+import { safeInternalPath } from "@/lib/navigation";
 import { Calendar } from "./routes/calendar";
 import { Character } from "./routes/character";
 import { ContactDetail } from "./routes/contact-detail";
@@ -58,7 +59,10 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       const url = new URL(request.url);
-      const next = `${url.pathname}${url.search}`;
+      // The path the user was heading for, if it is a path of this
+      // origin: a protocol-relative path is not one, and the login
+      // page must not be sent to another site.
+      const next = safeInternalPath(`${url.pathname}${url.search}`, "/");
       throw redirect(`/login?next=${encodeURIComponent(next)}`);
     }
     throw error;

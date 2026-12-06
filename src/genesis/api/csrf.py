@@ -36,15 +36,6 @@ from .auth import AUTH_METHOD_COOKIE, current_subject
 
 MUTATING_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-CSRF_EXCLUDED_PREFIXES: tuple[str, ...] = ("/api/v1/auth",)
-"""The routes the check does not apply to.
-
-The OAuth2 token routes are the CLI's: the CLI is not a browser and
-sends no ``Origin``, and it does not ride on the cookie either. The
-session routes are the SPA's login and sign-out: they establish and
-drop the credential rather than use an ambient one.
-"""
-
 
 def _origin_host(origin: str) -> str:
     """Return the host (with the port) of an ``Origin`` header."""
@@ -101,4 +92,4 @@ def csrf_dependencies() -> list[params.Depends]:
     return [Depends(csrf_protect)]
 
 
-__all__ = ["CSRF_EXCLUDED_PREFIXES", "MUTATING_METHODS", "csrf_dependencies", "csrf_protect"]
+__all__ = ["MUTATING_METHODS", "csrf_dependencies", "csrf_protect"]

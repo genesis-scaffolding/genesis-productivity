@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate } from "@/lib/calendar";
 import { formatDateTime } from "@/lib/format";
+import { safeInternalPath } from "@/lib/navigation";
 import { useToast } from "@/providers/toast-provider";
 
 /**
@@ -72,7 +73,7 @@ export function ContactDetail() {
   const contact = query.data ?? null;
 
   const returnTo = searchParams.get("returnTo");
-  const backTo = returnTo && returnTo.startsWith("/") ? returnTo : "/contacts";
+  const backTo = safeInternalPath(returnTo, "/contacts");
   const editing = searchParams.get("mode") === "edit";
 
   function setMode(mode: string | null) {

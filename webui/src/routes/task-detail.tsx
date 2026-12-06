@@ -1,9 +1,11 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useTask } from "@/api/queries";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { TaskDetailPanel } from "@/components/tasks/TaskDetailPanel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeInternalPath } from "@/lib/navigation";
 
 /**
  * The task detail.
@@ -20,7 +22,7 @@ export function TaskDetail() {
   const taskQuery = useTask(uid);
 
   const returnTo = searchParams.get("returnTo");
-  const backTo = returnTo && returnTo.startsWith("/") ? returnTo : "/tasks";
+  const backTo = safeInternalPath(returnTo, "/tasks");
 
   if (taskQuery.isPending) {
     return (
@@ -34,7 +36,7 @@ export function TaskDetail() {
   if (taskQuery.isError || !taskQuery.data) {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-ink-muted">Productivity &gt; Tasks</p>
+        <Breadcrumbs items={[{ label: "Productivity" }, { label: "Tasks", to: "/tasks" }, { label: "Not found" }]} />
         <h2 className="text-lg font-semibold text-ink">Task not found</h2>
         <Button variant="outline" size="sm" asChild>
           <Link to={backTo}>Back to the tasks</Link>
@@ -45,7 +47,13 @@ export function TaskDetail() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink-muted">Productivity &gt; Tasks</p>
+      <Breadcrumbs
+        items={[
+          { label: "Productivity" },
+          { label: "Tasks", to: "/tasks" },
+          { label: taskQuery.data.title },
+        ]}
+      />
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
           <Link to={backTo}>Back</Link>

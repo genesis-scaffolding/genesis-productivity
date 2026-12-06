@@ -70,6 +70,12 @@ def create_app() -> FastAPI:
         """
         return {"status": "online"}
 
+    # The auth router carries no CSRF dependency, and that is the
+    # exclusion the check needs: the CLI's token routes are not a
+    # browser's requests (the CLI sends no ``Origin`` and does not
+    # ride on the cookie either), and the session routes establish and
+    # drop the credential rather than use an ambient one
+    # (ADR-037 section 3a).
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(productivity_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
     app.include_router(profile_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
@@ -77,10 +83,6 @@ def create_app() -> FastAPI:
     app.include_router(contacts_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
     app.include_router(user_config_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
     app.include_router(backup_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
-
-    # The auth router is not in the list above: the CLI's token routes
-    # are not a browser's requests, and the session routes establish
-    # the credential rather than use an ambient one (ADR-037 section 3a).
 
     # The SPA mount goes last: it is a catch-all, so a router registered
     # after it would be shadowed (ADR-037 section 3).

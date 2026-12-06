@@ -3,7 +3,9 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -27,8 +29,14 @@ export interface EditorProps {
   value: string;
   /** Change the draft. */
   onChange: (value: string) => void;
-  /** Commit the draft. */
-  onCommit: () => void;
+  /**
+   * Commit the draft.
+   *
+   * The editor may pass the new value: an editor that commits
+   * without a blur (a select) knows the value it chose, and the
+   * table's draft may not be updated yet.
+   */
+  onCommit: (value?: string) => void;
   /** Abandon the draft. */
   onCancel: () => void;
 }
@@ -167,6 +175,21 @@ export function DataTable<T>({
   const pageIds = displayRows.map((row) => getRowId(row));
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
+  // The sortable columns, for the mobile sort control. The table's
+  // header carries the sort buttons from md up; below md the sort
+  // moves into a sub-header of its own.
+  const sortableColumns = columns.filter((column) => column.sortKey);
+  const primarySort = sort[0];
+  const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
+  const sortDirection = primarySort?.direction ?? "asc";
+
+  function toggleSortDirection() {
+    if (!sortField) return;
+    onSortChange([
+      { field: sortField, direction: sortDirection === "asc" ? "desc" : "asc" },
+    ]);
+  }
+
   function toggleRow(rowId: string, checked: boolean) {
     if (!onSelectionChange) return;
     const next = new Set(selected);
@@ -191,14 +214,15 @@ export function DataTable<T>({
     setDraft(column.edit.value(row));
   }
 
-  function commitEdit(row: T, column: Column<T>) {
+  function commitEdit(row: T, column: Column<T>, override?: string) {
     setEditing(null);
     if (!column.edit) return;
     const original = column.edit.value(row);
-    if (draft === original) return;
+    const value = override ?? draft;
+    if (value === original) return;
     let parsed: unknown;
     try {
-      parsed = column.edit.parse(draft);
+      parsed = column.edit.parse(value);
     } catch (error) {
       onEditError?.(error instanceof Error ? error.message : String(error));
       return;
@@ -292,7 +316,7 @@ export function DataTable<T>({
                               column.edit.editor({
                                 value: draft,
                                 onChange: setDraft,
-                                onCommit: () => commitEdit(row, column),
+                                onCommit: (value) => commitEdit(row, column, value),
                                 onCancel: () => setEditing(null),
                               })
                             ) : (
@@ -336,6 +360,45 @@ export function DataTable<T>({
 
       {/* The cards: below md. */}
       <div className="space-y-2 md:hidden">
+        {/* The sort control: a sticky sub-header above the cards.
+            Below md the header row of the table is not rendered, so
+            the sort would be unreachable without it. */}
+        {sortableColumns.length > 0 ? (
+          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
+              <Select
+                value={sortField}
+                onValueChange={(value) => onSortChange([{ field: value, direction: sortDirection }])}
+              >
+                <SelectTrigger className="h-8 flex-1" size="sm" aria-label="Sort the rows by">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortableColumns.map((column) => (
+                    <SelectItem key={column.id} value={column.sortKey ?? column.id}>
+                      {column.header}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={sortDirection === "asc" ? "Sort descending" : "Sort ascending"}
+                onClick={toggleSortDirection}
+              >
+                {sortDirection === "asc" ? (
+                  <ArrowUp aria-hidden="true" className="size-4" />
+                ) : (
+                  <ArrowDown aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {displayRows.map((row) => {
           const rowId = getRowId(row);
           const isSelected = selected.has(rowId);

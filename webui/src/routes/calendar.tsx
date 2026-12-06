@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { useEventList, useTaskList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
@@ -38,7 +38,6 @@ const WEEK_TASK_SORT: SortSpec[] = [{ field: "scheduled_start", direction: "asc"
  */
 export function Calendar() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const [expanded, setExpanded] = useState(true);
   const [taskPage, setTaskPage] = useState(1);
   const [taskSort, setTaskSort] = useState<SortSpec[]>(WEEK_TASK_SORT);
@@ -143,7 +142,7 @@ export function Calendar() {
                 onSortChange={setTaskSort}
                 defaultSort={WEEK_TASK_SORT}
                 hiddenFilters={["status", "project", "q", "from", "to"]}
-                onOpen={(task) => navigate(`/tasks/${encodeURIComponent(task.uid)}`)}
+                openHref={(task) => `/tasks/${encodeURIComponent(task.uid)}`}
                 emptyState="No tasks are scheduled in this week."
               />
             )}

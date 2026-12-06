@@ -160,7 +160,8 @@ wizard.
 | 8 | The settings, the profile, the life story, the character and the wizard | `42513e2` |
 | 9 | The parity gaps, the frozen Streamlit surface and the documentation | the phase 9 commit (the tip of this branch) |
 | 9.1 | The code review, round 1: the open redirect, the conventions, the mobile sort, the bulk bar | `0d404ad` |
-| 9.2 | The review's follow-ups: the cell editor's focus and the `readonly` field | the tip of this branch |
+| 9.2 | The review's follow-ups: the cell editor's focus and the `readonly` field | `09b7a64` |
+| 9.3 | The mobile card: the title is the card's heading and a link, the status and the deadline are always shown (section 7.7) | `347430e` |
 
 The SPA has nineteen routes: `/` (the dashboard), `/tasks`,
 `/tasks/:uid`, `/projects`, `/projects/:uid`, `/journal`,

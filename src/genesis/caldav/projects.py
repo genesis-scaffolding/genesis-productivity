@@ -161,8 +161,12 @@ def update_project(facade: CalDAVFacade, uid: str, data: ProjectUpdate) -> Proje
 
     update_data = data.model_dump(exclude_unset=True)
     for key, value in update_data.items():
-        if value is not None:
-            setattr(project, key, value)
+        # A field that was sent as None is cleared: the project
+        # falls back to the empty state of that field (ADR-038,
+        # convention P). The status has no empty state.
+        if value is None and key == "status":
+            continue
+        setattr(project, key, value)
     project.modified = now_utc()
 
     _populate(obj.component, project)

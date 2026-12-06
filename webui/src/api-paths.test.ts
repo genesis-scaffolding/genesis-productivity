@@ -11,14 +11,14 @@ import { describe, expect, it } from "vitest";
  * collision would mean that a browser page request is answered by an API
  * route, or the other way round.
  *
- * The prefix list follows the API: phase 1 moves the API under
- * `/api/v1` and updates this list in the same change.
+ * The prefix list follows the API: every route of the API lives under
+ * the version prefix `/api/v1` (ADR-037).
  */
 
 const SRC_ROOT = dirname(fileURLToPath(import.meta.url));
 const ROUTER = join(SRC_ROOT, "router.tsx");
 
-const API_PREFIXES = ["/api/v1", "/productivity", "/profile", "/game", "/auth"];
+const API_PREFIXES = ["/api/v1"];
 
 function spaRoutes(): Array<string> {
   const source = readFileSync(ROUTER, "utf8");

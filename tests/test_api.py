@@ -21,7 +21,7 @@ from .mock_caldav import MockCalDAVFacade
 
 def _login(client: TestClient) -> str:
     resp = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={
             "username": "default",
             "password": "test-pw",
@@ -43,7 +43,7 @@ def _auth(token: str) -> dict[str, str]:
 
 def test_login_success(api_server: TestClient) -> None:
     resp = api_server.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "test-pw", "grant_type": "password"},
     )
     assert resp.status_code == 200
@@ -57,45 +57,45 @@ def test_login_success(api_server: TestClient) -> None:
 def test_login_unknown_user_rejected(api_server: TestClient) -> None:
     """A username not in the users table returns 401."""
     resp = api_server.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "ghost", "password": "test-pw", "grant_type": "password"},
     )
     assert resp.status_code == 401
 
 
 def test_auth_me_returns_subject(api_server: TestClient) -> None:
-    """GET /auth/me echoes the username embedded in the bearer token."""
+    """GET /api/v1/auth/me echoes the username embedded in the bearer token."""
     token = _login(api_server)
-    resp = api_server.get("/auth/me", headers=_auth(token))
+    resp = api_server.get("/api/v1/auth/me", headers=_auth(token))
     assert resp.status_code == 200
     assert resp.json() == {"username": "default"}
 
 
 def test_auth_me_requires_bearer(api_server: TestClient) -> None:
-    resp = api_server.get("/auth/me")
+    resp = api_server.get("/api/v1/auth/me")
     assert resp.status_code == 401
 
 
 def test_login_wrong_password_rejected(api_server: TestClient) -> None:
     resp = api_server.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "wrong", "grant_type": "password"},
     )
     assert resp.status_code == 401
 
 
 def test_productivity_requires_bearer_token(api_server: TestClient) -> None:
-    resp = api_server.get("/productivity/projects")
+    resp = api_server.get("/api/v1/productivity/projects")
     assert resp.status_code == 401
 
 
 def test_refresh_exchanges_valid_token(api_server: TestClient) -> None:
     login = api_server.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "test-pw", "grant_type": "password"},
     )
     refresh = login.json()["refresh_token"]
-    resp = api_server.post("/auth/refresh", json={"refresh_token": refresh})
+    resp = api_server.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
     assert resp.status_code == 200
     body = resp.json()
     assert body["access_token"].count(".") == 2
@@ -103,11 +103,11 @@ def test_refresh_exchanges_valid_token(api_server: TestClient) -> None:
 
 def test_refresh_with_access_token_is_rejected(api_server: TestClient) -> None:
     login = api_server.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "test-pw", "grant_type": "password"},
     )
     access = login.json()["access_token"]
-    resp = api_server.post("/auth/refresh", json={"refresh_token": access})
+    resp = api_server.post("/api/v1/auth/refresh", json={"refresh_token": access})
     assert resp.status_code == 401
 
 
@@ -121,7 +121,7 @@ def test_project_crud_round_trip(api_server_real: TestClient) -> None:
     token = _login(api_server_real)
 
     created = api_server_real.post(
-        "/productivity/projects",
+        "/api/v1/productivity/projects",
         json={"name": "Test Project", "description": "Hello"},
         headers=_auth(token),
     )
@@ -134,32 +134,32 @@ def test_project_crud_round_trip(api_server_real: TestClient) -> None:
     assert project["created"] is not None
 
     fetched = api_server_real.get(
-        f"/productivity/projects/{project['uid']}",
+        f"/api/v1/productivity/projects/{project['uid']}",
         headers=_auth(token),
     )
     assert fetched.status_code == 200
     assert fetched.json()["uid"] == project["uid"]
 
     patched = api_server_real.patch(
-        f"/productivity/projects/{project['uid']}",
+        f"/api/v1/productivity/projects/{project['uid']}",
         json={"status": "in-progress"},
         headers=_auth(token),
     )
     assert patched.status_code == 200
     assert patched.json()["status"] == "in-progress"
 
-    listing = api_server_real.get("/productivity/projects", headers=_auth(token))
+    listing = api_server_real.get("/api/v1/productivity/projects", headers=_auth(token))
     uids = [p["uid"] for p in listing.json()["items"]]
     assert project["uid"] in uids
 
     deleted = api_server_real.delete(
-        f"/productivity/projects/{project['uid']}",
+        f"/api/v1/productivity/projects/{project['uid']}",
         headers=_auth(token),
     )
     assert deleted.status_code == 204
 
     missing = api_server_real.get(
-        f"/productivity/projects/{project['uid']}",
+        f"/api/v1/productivity/projects/{project['uid']}",
         headers=_auth(token),
     )
     assert missing.status_code == 404
@@ -175,13 +175,13 @@ def test_task_create_link_unlink_round_trip(api_server_real: TestClient) -> None
     token = _login(api_server_real)
 
     project = api_server_real.post(
-        "/productivity/projects",
+        "/api/v1/productivity/projects",
         json={"name": "Container"},
         headers=_auth(token),
     ).json()
 
     task = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "linked", "project_id": project["uid"]},
         headers=_auth(token),
     ).json()
@@ -191,7 +191,7 @@ def test_task_create_link_unlink_round_trip(api_server_real: TestClient) -> None
     assert task["status"] == "needs-action"
 
     listing = api_server_real.get(
-        "/productivity/tasks?project_id=" + project["uid"],
+        "/api/v1/productivity/tasks?project_id=" + project["uid"],
         headers=_auth(token),
     ).json()
     assert listing["total"] == 1
@@ -199,8 +199,8 @@ def test_task_create_link_unlink_round_trip(api_server_real: TestClient) -> None
     assert listing["items"][0]["project_id"] == project["uid"]
 
     unlinked = api_server_real.patch(
-        f"/productivity/tasks/{task['uid']}",
-        json={"project_id": None, "clear_project_id": True},
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"project_id": None},
         headers=_auth(token),
     ).json()
     assert unlinked["project_id"] is None
@@ -210,13 +210,13 @@ def test_task_create_link_unlink_round_trip(api_server_real: TestClient) -> None
 def test_task_update_status_to_completed(api_server_real: TestClient) -> None:
     token = _login(api_server_real)
     task = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "to do"},
         headers=_auth(token),
     ).json()
 
     completed = api_server_real.patch(
-        f"/productivity/tasks/{task['uid']}",
+        f"/api/v1/productivity/tasks/{task['uid']}",
         json={"status": "completed"},
         headers=_auth(token),
     ).json()
@@ -225,35 +225,40 @@ def test_task_update_status_to_completed(api_server_real: TestClient) -> None:
 
 @pytest.mark.integration
 def test_task_update_clear_assigned_date(api_server_real: TestClient) -> None:
-    """A null assigned_date is a no-op; clear_assigned_date removes the date."""
+    """A null assigned_date clears the date (ADR-038, convention P)."""
     token = _login(api_server_real)
     task = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "dated", "assigned_date": "2026-09-07"},
         headers=_auth(token),
     ).json()
     assert task["assigned_date"] == "2026-09-07"
 
-    # An explicit null leaves the date untouched.
-    unchanged = api_server_real.patch(
-        f"/productivity/tasks/{task['uid']}",
-        json={"assigned_date": None},
-        headers=_auth(token),
-    )
-    assert unchanged.status_code == 200, unchanged.text
-    assert unchanged.json()["assigned_date"] == "2026-09-07"
-
-    # The clear flag removes it.
+    # An explicit null clears the date.
     cleared = api_server_real.patch(
-        f"/productivity/tasks/{task['uid']}",
-        json={"clear_assigned_date": True},
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"assigned_date": None},
         headers=_auth(token),
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["assigned_date"] is None
 
+    # A body that omits the field leaves it alone.
+    other = api_server_real.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "other", "assigned_date": "2026-09-08"},
+        headers=_auth(token),
+    ).json()
+    untouched = api_server_real.patch(
+        f"/api/v1/productivity/tasks/{other['uid']}",
+        json={"title": "renamed"},
+        headers=_auth(token),
+    )
+    assert untouched.status_code == 200, untouched.text
+    assert untouched.json()["assigned_date"] == "2026-09-08"
+
     fetched = api_server_real.get(
-        f"/productivity/tasks/{task['uid']}",
+        f"/api/v1/productivity/tasks/{task['uid']}",
         headers=_auth(token),
     ).json()
     assert fetched["assigned_date"] is None
@@ -266,7 +271,7 @@ def test_task_datetime_serializes_as_z_with_3_decimals(api_server_real: TestClie
     # only stores seconds). The wire format always emits
     # ``.mmmZ`` even when the underlying value is whole-second.
     task = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={
             "title": "with deadline",
             "hard_deadline": "2026-09-07T14:30:05Z",
@@ -274,7 +279,7 @@ def test_task_datetime_serializes_as_z_with_3_decimals(api_server_real: TestClie
         headers=_auth(token),
     ).json()
     fetched = api_server_real.get(
-        f"/productivity/tasks/{task['uid']}",
+        f"/api/v1/productivity/tasks/{task['uid']}",
         headers=_auth(token),
     ).json()
     assert fetched["hard_deadline"] == "2026-09-07T14:30:05.000Z"
@@ -283,7 +288,7 @@ def test_task_datetime_serializes_as_z_with_3_decimals(api_server_real: TestClie
 def test_task_404_on_missing_uid(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/tasks/does-not-exist",
+        "/api/v1/productivity/tasks/does-not-exist",
         headers=_auth(token),
     )
     assert resp.status_code == 404
@@ -292,7 +297,7 @@ def test_task_404_on_missing_uid(api_server: TestClient) -> None:
 def test_project_cancel_cascades_to_open_tasks(
     api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
 ) -> None:
-    """PATCH /productivity/projects/{uid} with status=canceled cascades
+    """PATCH /api/v1/productivity/projects/{uid} with status=canceled cascades
     to every open task on the project; tasks on other projects (or no
     project) are untouched."""
     client, _mock = api_server_with_mock
@@ -300,33 +305,33 @@ def test_project_cancel_cascades_to_open_tasks(
     headers = _auth(token)
 
     project = client.post(
-        "/productivity/projects",
+        "/api/v1/productivity/projects",
         json={"name": "Doomed"},
         headers=headers,
     ).json()
     t1 = client.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "linked", "project_id": project["uid"]},
         headers=headers,
     ).json()
     t3 = client.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "unlinked"},
         headers=headers,
     ).json()
 
     resp = client.patch(
-        f"/productivity/projects/{project['uid']}",
+        f"/api/v1/productivity/projects/{project['uid']}",
         json={"status": "canceled"},
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "canceled"
 
-    after_t1 = client.get(f"/productivity/tasks/{t1['uid']}", headers=headers).json()
+    after_t1 = client.get(f"/api/v1/productivity/tasks/{t1['uid']}", headers=headers).json()
     assert after_t1["status"] == "canceled"
 
-    listing = client.get("/productivity/tasks", headers=headers).json()
+    listing = client.get("/api/v1/productivity/tasks", headers=headers).json()
     t3_after = next(item for item in listing["items"] if item["uid"] == t3["uid"])
     assert t3_after["status"] == "needs-action"
 
@@ -394,11 +399,11 @@ def test_list_tasks_converts_date_query_params_to_datetime(
         headers = _auth(token)
 
         assigned = client.get(
-            "/productivity/tasks?assigned_date_start=2026-09-01&assigned_date_end=2026-09-30",
+            "/api/v1/productivity/tasks?assigned_date_start=2026-09-01&assigned_date_end=2026-09-30",
             headers=headers,
         )
         deadline = client.get(
-            "/productivity/tasks?hard_deadline_start=2026-09-01T00:00:00.000Z&hard_deadline_end=2026-09-30T00:00:00.000Z",
+            "/api/v1/productivity/tasks?hard_deadline_start=2026-09-01T00:00:00.000Z&hard_deadline_end=2026-09-30T00:00:00.000Z",
             headers=headers,
         )
 
@@ -437,7 +442,7 @@ def test_list_tasks_does_not_push_assigned_date_into_the_server_range(
     with TestClient(_app) as client:
         token = _login(client)
         resp = client.get(
-            "/productivity/tasks?assigned_date_start=2026-11-01&assigned_date_end=2026-11-07",
+            "/api/v1/productivity/tasks?assigned_date_start=2026-11-01&assigned_date_end=2026-11-07",
             headers=_auth(token),
         )
 
@@ -468,7 +473,7 @@ def test_list_tasks_builds_the_server_range_from_the_deadline_window(
     with TestClient(_app) as client:
         token = _login(client)
         resp = client.get(
-            "/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
+            "/api/v1/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
             headers=_auth(token),
         )
 
@@ -501,7 +506,7 @@ def test_list_tasks_combines_deadline_and_scheduled_windows_as_a_union(
     with TestClient(_app) as client:
         token = _login(client)
         resp = client.get(
-            "/productivity/tasks"
+            "/api/v1/productivity/tasks"
             "?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z"
             "&scheduled_start_start=2026-12-01T00:00:00.000Z&scheduled_start_end=2026-12-05T00:00:00.000Z",
             headers=_auth(token),
@@ -555,7 +560,7 @@ def test_list_tasks_combines_assigned_and_deadline_windows_with_and_semantics(
     )
 
     resp = client.get(
-        "/productivity/tasks"
+        "/api/v1/productivity/tasks"
         "?assigned_date_start=2026-11-01&assigned_date_end=2026-11-07"
         "&hard_deadline_start=2026-11-09T00:00:00.000Z&hard_deadline_end=2026-11-11T00:00:00.000Z",
         headers=headers,
@@ -579,7 +584,7 @@ def test_list_tasks_rejects_malformed_date_query_param(
     token = _login(api_server)
 
     resp = api_server.get(
-        "/productivity/tasks?assigned_date_start=not-a-date",
+        "/api/v1/productivity/tasks?assigned_date_start=not-a-date",
         headers=_auth(token),
     )
     assert resp.status_code == 422
@@ -588,7 +593,7 @@ def test_list_tasks_rejects_malformed_date_query_param(
     # expects the wire format ``YYYY-MM-DDTHH:MM:SS.mmmZ``; garbage
     # is a 422.
     resp = api_server.get(
-        "/productivity/tasks?hard_deadline_start=garbage",
+        "/api/v1/productivity/tasks?hard_deadline_start=garbage",
         headers=_auth(token),
     )
     assert resp.status_code == 422
@@ -623,7 +628,7 @@ def test_list_tasks_with_datetime_deadline_filter_does_not_500(
     )
 
     resp = client.get(
-        "/productivity/tasks?hard_deadline_start=2026-09-01T00:00:00.000Z&hard_deadline_end=2026-09-30T23:59:59.999Z",
+        "/api/v1/productivity/tasks?hard_deadline_start=2026-09-01T00:00:00.000Z&hard_deadline_end=2026-09-30T23:59:59.999Z",
         headers=headers,
     )
 
@@ -669,7 +674,7 @@ def test_list_tasks_passes_completed_at_params_to_facade(
 
     with TestClient(_app) as client:
         token = client.post(
-            "/auth/login",
+            "/api/v1/auth/login",
             data={
                 "username": "default",
                 "password": "test-pw",
@@ -678,7 +683,7 @@ def test_list_tasks_passes_completed_at_params_to_facade(
         ).json()["access_token"]
 
         resp = client.get(
-            "/productivity/tasks?completed_at_start=2026-03-01T00:00:00.000Z&completed_at_end=2026-04-01T00:00:00.000Z",
+            "/api/v1/productivity/tasks?completed_at_start=2026-03-01T00:00:00.000Z&completed_at_end=2026-04-01T00:00:00.000Z",
             headers={"Authorization": f"Bearer {token}"},
         )
 
@@ -742,7 +747,7 @@ def test_list_tasks_filters_by_completed_at_range(
     )
 
     resp = client.get(
-        "/productivity/tasks?completed_at_start=2026-03-01T00:00:00.000Z&completed_at_end=2026-04-01T00:00:00.000Z",
+        "/api/v1/productivity/tasks?completed_at_start=2026-03-01T00:00:00.000Z&completed_at_end=2026-04-01T00:00:00.000Z",
         headers=headers,
     )
 
@@ -761,7 +766,7 @@ def test_list_tasks_rejects_malformed_completed_at_param(
     """
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/tasks?completed_at_start=not-a-date",
+        "/api/v1/productivity/tasks?completed_at_start=not-a-date",
         headers=_auth(token),
     )
     assert resp.status_code == 422
@@ -781,7 +786,7 @@ def test_list_tasks_filters_by_completed_at_round_trip(
 
     def _create_and_complete(title: str) -> str:
         task = api_server_real.post(
-            "/productivity/tasks",
+            "/api/v1/productivity/tasks",
             json={"title": title},
             headers=headers,
         ).json()
@@ -790,7 +795,7 @@ def test_list_tasks_filters_by_completed_at_round_trip(
         # possible from the wire. Use the wire "now" value the
         # server writes and query around it.
         api_server_real.patch(
-            f"/productivity/tasks/{task['uid']}",
+            f"/api/v1/productivity/tasks/{task['uid']}",
             json={"status": "completed"},
             headers=headers,
         )
@@ -801,7 +806,7 @@ def test_list_tasks_filters_by_completed_at_round_trip(
     # surrounds it. We can't pick a deterministic date without a
     # wire-side override, so use a very wide window.
     resp = api_server_real.get(
-        "/productivity/tasks"
+        "/api/v1/productivity/tasks"
         "?status=completed"
         "&completed_at_start=2020-01-01T00:00:00.000Z"
         "&completed_at_end=2099-01-01T00:00:00.000Z",
@@ -814,7 +819,7 @@ def test_list_tasks_filters_by_completed_at_round_trip(
 
     # And a window that excludes "now" returns no rows for this task.
     resp_empty = api_server_real.get(
-        "/productivity/tasks?completed_at_start=1970-01-01T00:00:00.000Z&completed_at_end=1970-01-02T00:00:00.000Z",
+        "/api/v1/productivity/tasks?completed_at_start=1970-01-01T00:00:00.000Z&completed_at_end=1970-01-02T00:00:00.000Z",
         headers=headers,
     )
     assert resp_empty.status_code == 200
@@ -839,7 +844,7 @@ def test_list_tasks_assigned_date_window_returns_task_created_today(
     today = datetime.now(UTC).date()
 
     created = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "assigned today", "assigned_date": today.isoformat()},
         headers=headers,
     )
@@ -847,7 +852,7 @@ def test_list_tasks_assigned_date_window_returns_task_created_today(
     uid = created.json()["uid"]
 
     resp = api_server_real.get(
-        f"/productivity/tasks?status=needs-action&assigned_date_start={today}&assigned_date_end={today}",
+        f"/api/v1/productivity/tasks?status=needs-action&assigned_date_start={today}&assigned_date_end={today}",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -874,7 +879,7 @@ def test_list_tasks_assigned_date_window_ignores_creation_time(
     yesterday = today - timedelta(days=1)
 
     created = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "assigned yesterday", "assigned_date": yesterday.isoformat()},
         headers=headers,
     )
@@ -884,7 +889,7 @@ def test_list_tasks_assigned_date_window_ignores_creation_time(
     # The yesterday window holds the task: its assignment date is in
     # the window, its creation date is not.
     resp = api_server_real.get(
-        f"/productivity/tasks?assigned_date_start={yesterday}&assigned_date_end={yesterday}",
+        f"/api/v1/productivity/tasks?assigned_date_start={yesterday}&assigned_date_end={yesterday}",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -892,7 +897,7 @@ def test_list_tasks_assigned_date_window_ignores_creation_time(
 
     # A window that spans both days holds it too.
     resp = api_server_real.get(
-        f"/productivity/tasks?assigned_date_start={yesterday}&assigned_date_end={today}",
+        f"/api/v1/productivity/tasks?assigned_date_start={yesterday}&assigned_date_end={today}",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -902,7 +907,7 @@ def test_list_tasks_assigned_date_window_ignores_creation_time(
     # even though the task was created recently.
     older = yesterday - timedelta(days=1)
     resp = api_server_real.get(
-        f"/productivity/tasks?assigned_date_start={older}&assigned_date_end={older}",
+        f"/api/v1/productivity/tasks?assigned_date_start={older}&assigned_date_end={older}",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -924,7 +929,7 @@ def test_list_tasks_deadline_window_includes_a_deadline_on_the_last_day(
     headers = _auth(token)
 
     created = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "due on the last day", "hard_deadline": "2026-11-07T18:00:00Z"},
         headers=headers,
     )
@@ -932,7 +937,7 @@ def test_list_tasks_deadline_window_includes_a_deadline_on_the_last_day(
     uid = created.json()["uid"]
 
     resp = api_server_real.get(
-        "/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
+        "/api/v1/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -955,7 +960,7 @@ def test_list_tasks_deadline_window_includes_a_deadline_at_the_window_start(
     headers = _auth(token)
 
     created = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "due at the window start", "hard_deadline": "2026-11-01T00:00:00Z"},
         headers=headers,
     )
@@ -963,7 +968,7 @@ def test_list_tasks_deadline_window_includes_a_deadline_at_the_window_start(
     uid = created.json()["uid"]
 
     resp = api_server_real.get(
-        "/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
+        "/api/v1/productivity/tasks?hard_deadline_start=2026-11-01T00:00:00.000Z&hard_deadline_end=2026-11-07T00:00:00.000Z",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -981,7 +986,7 @@ def test_journal_crud_round_trip(api_server_real: TestClient) -> None:
     token = _login(api_server_real)
 
     created = api_server_real.post(
-        "/productivity/journals",
+        "/api/v1/productivity/journals",
         json={
             "type": "misc",
             "date": "2026-09-07",
@@ -997,28 +1002,28 @@ def test_journal_crud_round_trip(api_server_real: TestClient) -> None:
     assert entry["title"] == "smoke"
 
     fetched = api_server_real.get(
-        f"/productivity/journals/{entry['uid']}",
+        f"/api/v1/productivity/journals/{entry['uid']}",
         headers=_auth(token),
     ).json()
     assert fetched["content"] == "body"
     assert fetched["type"] == "misc"
 
     patched = api_server_real.patch(
-        f"/productivity/journals/{entry['uid']}",
+        f"/api/v1/productivity/journals/{entry['uid']}",
         json={"title": "renamed"},
         headers=_auth(token),
     ).json()
     assert patched["title"] == "renamed"
 
     listing = api_server_real.get(
-        "/productivity/journals",
+        "/api/v1/productivity/journals",
         headers=_auth(token),
     ).json()
     uids = [j["uid"] for j in listing["items"]]
     assert entry["uid"] in uids
 
     deleted = api_server_real.delete(
-        f"/productivity/journals/{entry['uid']}",
+        f"/api/v1/productivity/journals/{entry['uid']}",
         headers=_auth(token),
     )
     assert deleted.status_code == 204
@@ -1029,13 +1034,13 @@ def test_journal_with_project_id_creates_footer(api_server_real: TestClient) -> 
     """Round-trip project_id via the > Project: {name} footer."""
     token = _login(api_server_real)
     project = api_server_real.post(
-        "/productivity/projects",
+        "/api/v1/productivity/projects",
         json={"name": "footer-test"},
         headers=_auth(token),
     ).json()
 
     entry = api_server_real.post(
-        "/productivity/journals",
+        "/api/v1/productivity/journals",
         json={
             "type": "project",
             "date": "2026-09-07",
@@ -1052,7 +1057,7 @@ def test_journal_with_project_id_creates_footer(api_server_real: TestClient) -> 
 
     # And it's recoverable on read.
     fetched = api_server_real.get(
-        f"/productivity/journals/{entry['uid']}",
+        f"/api/v1/productivity/journals/{entry['uid']}",
         headers=_auth(token),
     ).json()
     assert fetched["project_id"] == project["uid"]
@@ -1062,13 +1067,13 @@ def test_journal_with_project_id_creates_footer(api_server_real: TestClient) -> 
 def test_journal_clear_project_id_strips_footer(api_server_real: TestClient) -> None:
     token = _login(api_server_real)
     project = api_server_real.post(
-        "/productivity/projects",
+        "/api/v1/productivity/projects",
         json={"name": "strip-test"},
         headers=_auth(token),
     ).json()
 
     entry = api_server_real.post(
-        "/productivity/journals",
+        "/api/v1/productivity/journals",
         json={
             "type": "project",
             "date": "2026-09-07",
@@ -1079,8 +1084,8 @@ def test_journal_clear_project_id_strips_footer(api_server_real: TestClient) -> 
     ).json()
 
     cleared = api_server_real.patch(
-        f"/productivity/journals/{entry['uid']}",
-        json={"clear_project_id": True},
+        f"/api/v1/productivity/journals/{entry['uid']}",
+        json={"project_id": None},
         headers=_auth(token),
     ).json()
     assert cleared["project_id"] is None
@@ -1091,13 +1096,13 @@ def test_journal_task_id_survives_markdown_round_trip(api_server_real: TestClien
     """The task link is stored as ``task-id`` in the entry frontmatter."""
     token = _login(api_server_real)
     task = api_server_real.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "linked-task"},
         headers=_auth(token),
     ).json()
 
     entry = api_server_real.post(
-        "/productivity/journals",
+        "/api/v1/productivity/journals",
         json={
             "type": "task",
             "date": "2026-09-07",
@@ -1117,13 +1122,13 @@ def test_journal_task_id_survives_markdown_round_trip(api_server_real: TestClien
 
     # And it comes back on read and on the task-filtered list.
     fetched = api_server_real.get(
-        f"/productivity/journals/{entry['uid']}",
+        f"/api/v1/productivity/journals/{entry['uid']}",
         headers=_auth(token),
     ).json()
     assert fetched["task_id"] == task["uid"]
 
     listing = api_server_real.get(
-        f"/productivity/journals?task_id={task['uid']}",
+        f"/api/v1/productivity/journals?task_id={task['uid']}",
         headers=_auth(token),
     ).json()
     assert listing["total"] == 1
@@ -1139,11 +1144,11 @@ def test_task_batch_update_applies_every_item(api_server: TestClient) -> None:
     """One request updates every item and reports no error."""
     token = _login(api_server)
     headers = _auth(token)
-    first = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
-    second = api_server.post("/productivity/tasks", json={"title": "two"}, headers=headers).json()
+    first = api_server.post("/api/v1/productivity/tasks", json={"title": "one"}, headers=headers).json()
+    second = api_server.post("/api/v1/productivity/tasks", json={"title": "two"}, headers=headers).json()
 
     resp = api_server.patch(
-        "/productivity/tasks/batch",
+        "/api/v1/productivity/tasks/batch",
         json={
             "items": [
                 {"uid": first["uid"], "status": "in-progress"},
@@ -1165,10 +1170,10 @@ def test_task_batch_update_stops_at_the_first_failure(api_server: TestClient) ->
     """The failing item is reported; the items before it stay applied."""
     token = _login(api_server)
     headers = _auth(token)
-    first = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
+    first = api_server.post("/api/v1/productivity/tasks", json={"title": "one"}, headers=headers).json()
 
     resp = api_server.patch(
-        "/productivity/tasks/batch",
+        "/api/v1/productivity/tasks/batch",
         json={
             "items": [
                 {"uid": first["uid"], "status": "in-progress"},
@@ -1185,7 +1190,7 @@ def test_task_batch_update_stops_at_the_first_failure(api_server: TestClient) ->
     assert body["errors"] == [{"uid": "does-not-exist", "detail": "Task not found"}]
 
     # The applied item stays applied, the later one was never touched.
-    fetched = api_server.get(f"/productivity/tasks/{first['uid']}", headers=headers).json()
+    fetched = api_server.get(f"/api/v1/productivity/tasks/{first['uid']}", headers=headers).json()
     assert fetched["status"] == "in-progress"
     assert fetched["title"] == "one"
 
@@ -1195,7 +1200,7 @@ def test_task_batch_update_refuses_a_series_owned_field(api_server: TestClient) 
     token = _login(api_server)
     headers = _auth(token)
     created = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={
             "title": "Pay rent",
             "assigned_date": "2026-11-21",
@@ -1207,14 +1212,14 @@ def test_task_batch_update_refuses_a_series_owned_field(api_server: TestClient) 
     occurrence_uid = created.json()["uid"]
 
     single = api_server.patch(
-        f"/productivity/tasks/{occurrence_uid}",
+        f"/api/v1/productivity/tasks/{occurrence_uid}",
         json={"assigned_date": "2026-12-21"},
         headers=headers,
     )
     assert single.status_code == 409, single.text
 
     batch = api_server.patch(
-        "/productivity/tasks/batch",
+        "/api/v1/productivity/tasks/batch",
         json={"items": [{"uid": occurrence_uid, "assigned_date": "2026-12-21"}]},
         headers=headers,
     )
@@ -1231,7 +1236,7 @@ def test_task_batch_update_with_no_items(api_server: TestClient) -> None:
     token = _login(api_server)
 
     resp = api_server.patch(
-        "/productivity/tasks/batch",
+        "/api/v1/productivity/tasks/batch",
         json={"items": []},
         headers=_auth(token),
     )
@@ -1244,10 +1249,10 @@ def test_task_batch_update_does_not_change_the_single_item_path(api_server: Test
     """PATCH /tasks/{uid} keeps its own contract."""
     token = _login(api_server)
     headers = _auth(token)
-    task = api_server.post("/productivity/tasks", json={"title": "one"}, headers=headers).json()
+    task = api_server.post("/api/v1/productivity/tasks", json={"title": "one"}, headers=headers).json()
 
     resp = api_server.patch(
-        f"/productivity/tasks/{task['uid']}",
+        f"/api/v1/productivity/tasks/{task['uid']}",
         json={"status": "in-progress"},
         headers=headers,
     )
@@ -1255,7 +1260,7 @@ def test_task_batch_update_does_not_change_the_single_item_path(api_server: Test
     assert resp.json()["status"] == "in-progress"
 
     missing = api_server.patch(
-        "/productivity/tasks/does-not-exist",
+        "/api/v1/productivity/tasks/does-not-exist",
         json={"status": "in-progress"},
         headers=headers,
     )
@@ -1270,7 +1275,7 @@ def test_task_batch_update_round_trips_through_radicale(api_server_real: TestCli
     uids = []
     for index in range(3):
         created = api_server_real.post(
-            "/productivity/tasks",
+            "/api/v1/productivity/tasks",
             json={"title": f"batch {index}"},
             headers=headers,
         )
@@ -1278,7 +1283,7 @@ def test_task_batch_update_round_trips_through_radicale(api_server_real: TestCli
         uids.append(created.json()["uid"])
 
     resp = api_server_real.patch(
-        "/productivity/tasks/batch",
+        "/api/v1/productivity/tasks/batch",
         json={"items": [{"uid": uid, "status": "in-progress"} for uid in uids]},
         headers=headers,
     )
@@ -1288,7 +1293,7 @@ def test_task_batch_update_round_trips_through_radicale(api_server_real: TestCli
     assert [item["uid"] for item in body["items"]] == uids
 
     for uid in uids:
-        fetched = api_server_real.get(f"/productivity/tasks/{uid}", headers=headers).json()
+        fetched = api_server_real.get(f"/api/v1/productivity/tasks/{uid}", headers=headers).json()
         assert fetched["status"] == "in-progress"
 
 
@@ -1318,9 +1323,9 @@ def _track_shutdown(monkeypatch: pytest.MonkeyPatch, modules: list) -> list[str]
 @pytest.mark.parametrize(
     ("path", "method"),
     [
-        ("/productivity/tasks", "GET"),
-        ("/productivity/contacts", "GET"),
-        ("/game/character", "GET"),
+        ("/api/v1/productivity/tasks", "GET"),
+        ("/api/v1/productivity/contacts", "GET"),
+        ("/api/v1/game/character", "GET"),
     ],
 )
 def test_a_request_does_not_shut_the_facade_down(
@@ -1364,7 +1369,7 @@ def test_a_profile_request_does_not_shut_the_facade_down(
     calls = _track_shutdown(monkeypatch, [profile_router])
 
     token = _login(api_server)
-    resp = api_server.get("/profile", headers=_auth(token))
+    resp = api_server.get("/api/v1/profile", headers=_auth(token))
 
     assert resp.status_code == 200, resp.text
     assert calls == []

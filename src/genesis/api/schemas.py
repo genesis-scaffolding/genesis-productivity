@@ -27,7 +27,7 @@ import datetime
 from datetime import UTC
 from datetime import datetime as _datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
@@ -35,6 +35,30 @@ from ..category.enums import TimeLogCategory
 from ..entities import ProjectStatus, TaskStatus
 from ..journal.facade import EntryType
 from ..profile import ProfileTarget
+from .patch import PatchBody
+
+# ---------------------------------------------------------------------------
+# Shared descriptions (ADR-038)
+# ---------------------------------------------------------------------------
+
+# The one text every collection endpoint states, so the rules cannot
+# drift from one endpoint to the next.
+COLLECTION_DESCRIPTION = (
+    "The response is the collection envelope: `items`, `total` (the number of rows that match the filters, "
+    "before the page is cut), `offset` and `limit`. "
+    "Pagination: `limit` (default 50, max 500) and `offset`. "
+    "Sorting: the repeatable `sort` parameter, one `field[:asc|desc]` entry per sort level. "
+    "Free text: `q`. "
+    "The legacy `search_query` and `sort_by` + `order` names still work as deprecated aliases."
+)
+
+# The one text every patch endpoint states.
+PATCH_DESCRIPTION = (
+    "A patch body: a key that is absent is not patched, a key that is present with the value `null` clears "
+    "the field, and a key that is present with a value sets it. An unknown key is a 422. The response is the "
+    "whole resource after the patch."
+)
+
 
 # ---------------------------------------------------------------------------
 # Datetime serialization
@@ -113,12 +137,21 @@ class ProjectCreateIn(BaseModel):
     deadline: datetime.date | None = None
 
 
-class ProjectUpdateIn(BaseModel):
+class ProjectUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/productivity/projects/{uid}``.
+
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The
+    name and the status cannot be empty.
+    """
+
     name: str | None = None
     description: str | None = None
     status: Status | None = None
     start_date: datetime.date | None = None
     deadline: datetime.date | None = None
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset({"description", "start_date", "deadline"})
 
 
 class ProjectOut(BaseModel):
@@ -164,7 +197,7 @@ class RecurrenceAnchorWire(StrEnum):
 
 
 class RecurrenceIn(BaseModel):
-    """Recurrence payload of ``POST /productivity/tasks``.
+    """Recurrence payload of ``POST /api/v1/productivity/tasks``.
 
     ``materialized_future_count`` is optional: when omitted the server
     resolves the per-user global default
@@ -268,18 +301,25 @@ class RecurrenceSeriesSummaryOut(BaseModel):
 
 
 class RecurrenceSeriesListOut(BaseModel):
-    """The list of every recurrence series."""
+    """The list of every recurrence series.
+
+    The collection envelope of ADR-038: the items, the total number
+    of series, the offset of the page and the size of the page.
+    """
 
     items: list[RecurrenceSeriesSummaryOut]
     total: int
+    offset: int
+    limit: int
 
 
-class RecurrenceSeriesUpdateIn(BaseModel):
-    """Body of ``PATCH /productivity/recurrences/{series_uid}``.
+class RecurrenceSeriesUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/productivity/recurrences/{series_uid}``.
 
-    Every field is optional. A field that is not sent keeps the
-    series' current value; a nullable field that is explicitly sent
-    as ``null`` clears it.
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The
+    rule of the series, its start date and its horizon cannot be
+    empty, and its title cannot be empty either.
     """
 
     frequency: RecurrenceFrequencyWire | None = None
@@ -287,13 +327,16 @@ class RecurrenceSeriesUpdateIn(BaseModel):
     anchor: RecurrenceAnchorWire | None = None
     start_date: datetime.date | None = None
     end_date: datetime.date | None = None
-    clear_end_date: bool = False
     title: str | None = None
     description: str | None = None
     project_id: str | None = None
     priority: int | None = None
     duration_minutes: int | None = None
     materialized_future_count: int | None = Field(default=None, ge=1, le=100)
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset(
+        {"end_date", "description", "project_id", "priority", "duration_minutes"}
+    )
 
 
 class RecurrenceSeriesUpdateOut(BaseModel):
@@ -331,19 +374,35 @@ class TaskCreateIn(BaseModel):
     recurrence: RecurrenceIn | None = None
 
 
-class TaskUpdateIn(BaseModel):
+class TaskUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/productivity/tasks/{uid}``.
+
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The
+    title and the status cannot be empty.
+    """
+
     title: str | None = None
     description: str | None = None
     status: Status | None = None
     assigned_date: datetime.date | None = None
-    clear_assigned_date: bool = False
     hard_deadline: UtcDateTime | None = None
     scheduled_start: UtcDateTime | None = None
-    clear_scheduled_start: bool = False
     duration_minutes: int | None = None
     priority: int | None = None
     project_id: str | None = None
-    clear_project_id: bool = False
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "description",
+            "assigned_date",
+            "hard_deadline",
+            "scheduled_start",
+            "duration_minutes",
+            "priority",
+            "project_id",
+        }
+    )
 
 
 class TaskOut(BaseModel):
@@ -382,8 +441,11 @@ class TaskBatchItemIn(TaskUpdateIn):
     uid: str
 
 
-class TaskBatchUpdateIn(BaseModel):
-    """A batch of task updates, applied in order."""
+class TaskBatchUpdateIn(PatchBody):
+    """A batch of task updates, applied in order.
+
+    Every item is a task patch and follows the same rules.
+    """
 
     items: list[TaskBatchItemIn]
 
@@ -421,13 +483,20 @@ class JournalEntryCreateIn(BaseModel):
     task_id: str | None = None
 
 
-class JournalEntryUpdateIn(BaseModel):
+class JournalEntryUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/productivity/journals/{uid}``.
+
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The
+    content cannot be empty.
+    """
+
     title: str | None = None
     content: str | None = None
     project_id: str | None = None
-    clear_project_id: bool = False
     task_id: str | None = None
-    clear_task_id: bool = False
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset({"title", "project_id", "task_id"})
 
 
 class JournalEntryOut(BaseModel):
@@ -493,7 +562,7 @@ class TimeLogListOut(BaseModel):
 
 
 class FocusSessionStartIn(BaseModel):
-    """Body for POST /productivity/time_log.
+    """Body for POST /api/v1/productivity/time_log.
 
     Starts a new focus session. ``mode`` is ``countdown`` (bounded,
     requires ``duration_minutes``) or ``countup`` (unbounded).
@@ -508,7 +577,7 @@ class FocusSessionStartIn(BaseModel):
 
 
 class FocusSessionLodgeIn(BaseModel):
-    """Body for POST /productivity/time_log/completed.
+    """Body for POST /api/v1/productivity/time_log/completed.
 
     Lodges a completed focus session (retrospective logging). The
     session is recorded as already finished: ``due`` and
@@ -524,7 +593,7 @@ class FocusSessionLodgeIn(BaseModel):
 
 
 class FocusSessionStopIn(BaseModel):
-    """Body for POST /productivity/time_log/{uid}/stop.
+    """Body for POST /api/v1/productivity/time_log/{uid}/stop.
 
     All fields optional. Missing ``completed_at`` defaults to now.
     """
@@ -770,7 +839,7 @@ class XpEventListOut(BaseModel):
 
 
 class XpEventCreateIn(BaseModel):
-    """Body for POST /game/character/xp-events.
+    """Body for POST /api/v1/game/character/xp-events.
 
     Exactly one of ``task_id``, ``session_id``, ``reason`` is
     required. ``stat_id`` and ``delta`` are optional; when omitted
@@ -817,7 +886,7 @@ class CharacterStateOut(BaseModel):
 
 
 class ContactCreateIn(BaseModel):
-    """Body for POST /productivity/contacts.
+    """Body for POST /api/v1/productivity/contacts.
 
     ``name`` is the only required field. Multi-value fields
     default to empty lists so a minimal contact can be created
@@ -842,40 +911,49 @@ class ContactCreateIn(BaseModel):
     birthday: datetime.date | None = None
 
 
-class ContactUpdateIn(BaseModel):
-    """Body for PATCH /productivity/contacts/{uid}.
+class ContactUpdateIn(PatchBody):
+    """Body of PATCH /api/v1/productivity/contacts/{uid}.
 
-    All fields optional. Multi-value fields are replaced
-    wholesale when supplied (no partial-patch semantics in
-    v1). Scalar nullable fields use the same
-    ``clear_<field>`` pattern as ``TaskUpdateIn`` so callers
-    can distinguish "leave alone" from "set to None".
+    All fields optional. An absent field is not patched, an explicit
+    ``null`` clears the field and a value sets it. Multi-value
+    fields are replaced wholesale when supplied; a ``null`` clears
+    them to an empty list. The name cannot be empty.
     """
 
     name: str | None = None
     given_name: str | None = None
-    clear_given_name: bool = False
     family_name: str | None = None
-    clear_family_name: bool = False
     additional_names: list[str] | None = None
     name_prefix: str | None = None
-    clear_name_prefix: bool = False
     name_suffix: str | None = None
-    clear_name_suffix: bool = False
     nickname: str | None = None
-    clear_nickname: bool = False
     organization: str | None = None
-    clear_organization: bool = False
     title: str | None = None
-    clear_title: bool = False
     emails: list[str] | None = None
     phones: list[str] | None = None
     urls: list[str] | None = None
     addresses: list[str] | None = None
     note: str | None = None
-    clear_note: bool = False
     birthday: datetime.date | None = None
-    clear_birthday: bool = False
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "given_name",
+            "family_name",
+            "additional_names",
+            "name_prefix",
+            "name_suffix",
+            "nickname",
+            "organization",
+            "title",
+            "emails",
+            "phones",
+            "urls",
+            "addresses",
+            "note",
+            "birthday",
+        }
+    )
 
 
 class ContactOut(BaseModel):

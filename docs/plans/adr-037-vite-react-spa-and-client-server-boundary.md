@@ -95,4 +95,4 @@ then deleted.
 
 ## Status
 
-Phase 0 is implemented. Phase 1 has not started.
+Phases 0 and 1 are implemented. Phase 2 has not started.

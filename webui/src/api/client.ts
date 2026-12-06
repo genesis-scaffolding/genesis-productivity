@@ -5,13 +5,16 @@
  * dev (the vite dev server proxies to FastAPI) and in production (FastAPI
  * serves the built SPA). No CORS configuration is needed.
  *
- * The base URL is `VITE_API_BASE_URL`, and the default is empty (same
- * origin). Phase 1 moves the API under `/api/v1` (ADR-037 section 3a);
- * that phase changes the one default below to `"/api/v1"` and nothing
- * else. Until then the API still serves its routes unprefixed.
+ * The base URL is `VITE_API_BASE_URL`, and the default is `/api/v1`:
+ * every route of the API lives under that version prefix (ADR-037).
+ * The route literals in the SPA's code stay unprefixed, so a call
+ * site reads `apiFetch("/productivity/tasks")`.
+ *
+ * The liveness probe is the one path outside the prefix, so it is
+ * fetched with `apiFetchUnversioned`.
  */
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   readonly status: number;
@@ -46,12 +49,22 @@ function messageFor(status: number, detail: unknown): string {
 
 /** Call the API and return the parsed JSON body. */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  return apiFetchUnversioned<T>(`${API_BASE_URL}${path}`, init);
+}
+
+/**
+ * Call a path that is outside the API's version prefix.
+ *
+ * The liveness probe `/health` is the one path the API serves at the
+ * root, so it is fetched without the base URL.
+ */
+export async function apiFetchUnversioned<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(path, {
     ...init,
     headers,
     credentials: "same-origin",

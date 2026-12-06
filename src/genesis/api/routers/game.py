@@ -5,12 +5,12 @@ from the JWT subject; entity -> wire translation; error mapping.
 
 Endpoints:
 
-- GET  /game/character              current stat progress + recent events
-- GET  /game/character/xp-events    list XP events (paged, filterable)
-- POST /game/character/xp-events    record an XP event
-- GET  /game/stats                  list the user's stat config
-- PATCH /game/stats/{id}            update a stat's display name
-- GET  /game/curve                  return the XP curve table
+- GET  /api/v1/game/character            current stat progress + recent events
+- GET  /api/v1/game/character/xp-events  list XP events (paged, filterable)
+- POST /api/v1/game/character/xp-events  record an XP event
+- GET  /api/v1/game/stats                list the user's stat config
+- PATCH /api/v1/game/stats/{id}          update a stat's display name
+- GET  /api/v1/game/curve                return the XP curve table
 """
 
 from __future__ import annotations

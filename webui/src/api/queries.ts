@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "./client";
+import { apiFetchUnversioned } from "./client";
 
 export interface HealthResponse {
   status: string;
@@ -16,7 +16,7 @@ export interface HealthResponse {
 export function useHealth() {
   return useQuery({
     queryKey: ["health"],
-    queryFn: () => apiFetch<HealthResponse>("/health"),
+    queryFn: () => apiFetchUnversioned<HealthResponse>("/health"),
     refetchInterval: 30_000,
     staleTime: 10_000,
   });

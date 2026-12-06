@@ -4,7 +4,7 @@ Mirrors the productivity router shape: per-request
 :class:`Facade` build, bearer-token auth via
 :func:`current_subject`, and entity-to-wire translation in a
 single ``_contact_to_wire`` helper. Mounted under
-``/productivity/contacts`` so the existing router prefix keeps
+``/api/v1/productivity/contacts`` so the existing router prefix keeps
 every domain endpoint under one OpenAPI tag.
 """
 
@@ -12,19 +12,31 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from ...entities import ContactCreate, ContactUpdate
 from ..auth import current_subject
+from ..query import (
+    CONTACT_SORT_FIELDS,
+    CollectionParams,
+    collection_params,
+    paginate,
+    resolve_collection,
+    sort_items,
+)
 from ..schemas import (
     ContactCreateIn,
     ContactListOut,
     ContactOut,
     ContactUpdateIn,
 )
-from .productivity import _facade, _paginate
+from .productivity import _facade
 
 router = APIRouter(prefix="/productivity/contacts", tags=["productivity"])
+
+# The multi-value fields of a contact. A null clears them to an empty
+# list: the entity holds a list, never a null.
+_LIST_FIELDS = ("additional_names", "emails", "phones", "urls", "addresses")
 
 
 def _contact_to_wire(contact) -> ContactOut:
@@ -54,23 +66,21 @@ def _contact_to_wire(contact) -> ContactOut:
 @router.get("", response_model=ContactListOut)
 def list_contacts(
     subject: Annotated[str, Depends(current_subject)],
-    search_query: Annotated[str | None, Query(alias="q")] = None,
-    sort_by: Annotated[list[str] | None, Query()] = None,
-    order: Annotated[str, Query()] = "asc",
-    offset: Annotated[int | None, Query()] = None,
-    limit: Annotated[int, Query()] = 50,
+    params: Annotated[CollectionParams, Depends(collection_params)],
 ) -> ContactListOut:
-    """List contacts. Search is a case-insensitive substring
-    match across name, organization, nickname, and emails.
+    """List contacts.
+
+    The free-text filter is a case-insensitive substring match
+    across name, organization, nickname, and emails.
+
+    {COLLECTION_DESCRIPTION}
     """
+    query = resolve_collection(params, allowed_sort_fields=CONTACT_SORT_FIELDS)
     facade = _facade(subject)
-    all_contacts = facade.carddav.list_contacts(
-        search=search_query,
-        sort_by=sort_by,
-        sort_order=order,
-    )
+    all_contacts = facade.carddav.list_contacts(search=query.q)
     items = [_contact_to_wire(c) for c in all_contacts]
-    page, total, offset, limit = _paginate(items, offset, limit)
+    items = sort_items(items, query.sort)
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
     return ContactListOut(items=page, total=total, offset=offset, limit=limit)
 
 
@@ -120,11 +130,16 @@ def update_contact(
     body: ContactUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
+    """Patch one contact.
+
+    {PATCH_DESCRIPTION}
+    """
     facade = _facade(subject)
     existing = facade.carddav.get_contact(uid)
     if existing is None:
         raise HTTPException(status_code=404, detail="Contact not found")
 
+    values = body.patch()
     kwargs: dict[str, Any] = {}
     for field_name in (
         "name",
@@ -143,22 +158,13 @@ def update_contact(
         "note",
         "birthday",
     ):
-        value = getattr(body, field_name)
-        if value is not None:
-            kwargs[field_name] = value
-    for clear_field in (
-        "clear_given_name",
-        "clear_family_name",
-        "clear_name_prefix",
-        "clear_name_suffix",
-        "clear_nickname",
-        "clear_organization",
-        "clear_title",
-        "clear_note",
-        "clear_birthday",
-    ):
-        if getattr(body, clear_field):
-            kwargs[clear_field] = True
+        if field_name not in values:
+            continue
+        value = values[field_name]
+        if value is None and field_name in _LIST_FIELDS:
+            # A cleared multi-value field is an empty list.
+            value = []
+        kwargs[field_name] = value
 
     if not kwargs:
         return _contact_to_wire(existing)

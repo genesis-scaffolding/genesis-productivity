@@ -121,15 +121,17 @@ recurrence:
   the global default affects new series only; existing series keep
   their own count and can be resized from the series form or the API.
 
-The API mirrors the same operations:
-`POST /productivity/tasks` with a `recurrence` object (with an
+The API mirrors the same operations. Every route lives under the
+version prefix `/api/v1`:
+`POST /api/v1/productivity/tasks` with a `recurrence` object (with an
 optional `end_date`),
-`GET /productivity/tasks?series_uid=...`,
-`GET /productivity/recurrences`,
-`GET /productivity/recurrences/{series_uid}`,
-`PATCH /productivity/recurrences/{series_uid}` (the series edit),
-`POST /productivity/recurrences/{series_uid}/cancel`, and
-`DELETE /productivity/tasks/{uid}?cancel_series=true`.
+`GET /api/v1/productivity/tasks?series_uid=...`,
+`GET /api/v1/productivity/recurrences`,
+`GET /api/v1/productivity/recurrences/{series_uid}`,
+`PATCH /api/v1/productivity/recurrences/{series_uid}` (the series edit),
+`POST /api/v1/productivity/recurrences/{series_uid}/cancel`, and
+`DELETE /api/v1/productivity/tasks/{uid}?cancel_series=true`.
+The liveness probe `GET /health` is the one unversioned path.
 
 ## Focus session notifications
 

@@ -2,7 +2,11 @@
 
 Wires up CORS, the auth router, and the productivity router under a
 single ``app`` instance, and serves the built SPA from the same origin
-(ADR-037). ``genesis.api.cli`` runs this with ``uvicorn``.
+(ADR-037). Every route the API owns lives under ``/api/v1``, except
+the liveness probe ``/health``, which stays at the root so the
+deployment's container health check keeps working.
+
+``genesis.api.cli`` runs this with ``uvicorn``.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import router as auth_router
+from .paths import API_PREFIX
 from .routers.contacts import router as contacts_router
 from .routers.game import router as game_router
 from .routers.productivity import router as productivity_router
@@ -26,9 +31,13 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Genesis Productivity API",
         description=(
-            "REST API for the genesis productivity system. Authentication: OAuth2 password grant with bearer tokens."
+            "REST API for the genesis productivity system. Authentication: OAuth2 password grant with bearer tokens. "
+            "Every route lives under /api/v1; the liveness probe /health is the one unversioned path."
         ),
         version="0.1.0",
+        openapi_url=f"{API_PREFIX}/openapi.json",
+        docs_url=f"{API_PREFIX}/docs",
+        redoc_url=f"{API_PREFIX}/redoc",
     )
 
     # Loopback-only CORS in v1 — the Streamlit frontend talks to
@@ -52,11 +61,11 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "online"}
 
-    app.include_router(auth_router)
-    app.include_router(productivity_router)
-    app.include_router(profile_router)
-    app.include_router(game_router)
-    app.include_router(contacts_router)
+    app.include_router(auth_router, prefix=API_PREFIX)
+    app.include_router(productivity_router, prefix=API_PREFIX)
+    app.include_router(profile_router, prefix=API_PREFIX)
+    app.include_router(game_router, prefix=API_PREFIX)
+    app.include_router(contacts_router, prefix=API_PREFIX)
 
     # The SPA mount goes last: it is a catch-all, so a router registered
     # after it would be shadowed (ADR-037 section 3).

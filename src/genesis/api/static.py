@@ -45,8 +45,10 @@ CONTENT_SECURITY_POLICY = (
 )
 
 # The path prefixes the API owns. A request under one of them is an API
-# request, so it answers JSON, never the SPA shell.
-API_PREFIXES: tuple[str, ...] = ("/productivity", "/profile", "/game", "/auth")
+# request, so it answers JSON, never the SPA shell. The API's routes
+# live under the version prefix (ADR-037); ``/health`` is a real route
+# and needs no entry here.
+API_PREFIXES: tuple[str, ...] = ("/api/v1",)
 
 # The environment override for the built bundle's location.
 DIST_ENV_VAR = "GENESIS_WEBUI_DIST"

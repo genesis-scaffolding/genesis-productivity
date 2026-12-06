@@ -120,8 +120,11 @@ class MockCalDAVFacade:
             return None
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
-            if value is not None:
-                setattr(project, key, value)
+            # A field that was sent as None is cleared (ADR-038,
+            # convention P). The status has no empty state.
+            if value is None and key == "status":
+                continue
+            setattr(project, key, value)
         project.modified = self._now()
 
         if update_data.get("status") in (ProjectStatus.CANCELED, ProjectStatus.COMPLETED):
@@ -245,7 +248,7 @@ class MockCalDAVFacade:
             raise ValueError(
                 f"task {uid} is an occurrence of recurrence series {series_uid}; "
                 f"its {', '.join(changed)} {verb} owned by the series. "
-                f"Edit the series with PATCH /productivity/recurrences/{series_uid} instead.",
+                f"Edit the series with PATCH /api/v1/productivity/recurrences/{series_uid} instead.",
             )
 
         update_data = data.model_dump(exclude_unset=True)

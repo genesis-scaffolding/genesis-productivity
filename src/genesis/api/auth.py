@@ -1,4 +1,4 @@
-"""Authentication endpoints: ``/auth/login``, ``/auth/refresh``, ``/auth/me``."""
+"""Authentication endpoints: ``/api/v1/auth/login``, ``/api/v1/auth/refresh``, ``/api/v1/auth/me``."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 # tokenUrl is only used for OpenAPI documentation; the bearer scheme
 # is what the dependency below enforces on protected routes.
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=True)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=True)
 
 
 def current_subject(token: Annotated[str, Depends(oauth2_scheme)]) -> str:

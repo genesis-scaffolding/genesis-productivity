@@ -2,7 +2,7 @@
 
 Pure aggregation over completed time log entries and task completion
 timestamps. Used by the Streamlit Statistics page and the FastAPI
-``/productivity/statistics`` endpoint. No imports from the UI or the
+``/api/v1/productivity/statistics`` endpoint. No imports from the UI or the
 API package — those modules are callers, not dependencies.
 
 Period scope

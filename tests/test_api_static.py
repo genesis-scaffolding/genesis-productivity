@@ -64,7 +64,7 @@ def test_an_asset_is_served_as_it_is(client: TestClient) -> None:
 
 
 def test_an_unknown_api_path_answers_json(client: TestClient) -> None:
-    response = client.get("/productivity/nope")
+    response = client.get("/api/v1/productivity/nope")
 
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
@@ -87,7 +87,7 @@ def test_the_health_route_is_not_shadowed(client: TestClient) -> None:
 
 
 def test_every_response_carries_the_policy(client: TestClient) -> None:
-    for path in ("/", "/health", "/tasks/t-abc123", "/productivity/nope"):
+    for path in ("/", "/health", "/tasks/t-abc123", "/api/v1/productivity/nope"):
         response = client.get(path)
         assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
 

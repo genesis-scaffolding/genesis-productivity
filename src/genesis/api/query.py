@@ -93,6 +93,20 @@ CONTACT_SORT_FIELDS: frozenset[str] = frozenset(
         "modified",
     }
 )
+EVENT_SORT_FIELDS: frozenset[str] = frozenset(
+    {
+        "uid",
+        "summary",
+        "start",
+        "end",
+        "location",
+        "description",
+        "status",
+        "task_id",
+        "created",
+        "modified",
+    }
+)
 TIME_LOG_SORT_FIELDS: frozenset[str] = frozenset(
     {
         "uid",

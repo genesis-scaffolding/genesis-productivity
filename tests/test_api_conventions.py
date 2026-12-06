@@ -51,6 +51,7 @@ COLLECTION_PATHS: tuple[str, ...] = (
     "/api/v1/productivity/contacts",
     "/api/v1/productivity/recurrences",
     "/api/v1/productivity/time_log",
+    "/api/v1/productivity/events",
 )
 
 # The patch endpoints the convention covers, with the body model of

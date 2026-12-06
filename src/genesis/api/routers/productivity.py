@@ -55,6 +55,7 @@ from ..auth import current_subject
 from ..facades import _facade as _shared_facade
 from ..facades import _facade_cache_clear as _clear_facade_cache
 from ..query import (
+    EVENT_SORT_FIELDS,
     JOURNAL_SORT_FIELDS,
     PROJECT_SORT_FIELDS,
     SERIES_SORT_FIELDS,
@@ -79,6 +80,9 @@ from ..schemas import (
     CategoryInferIn,
     CategoryInferOut,
     DailyPointOut,
+    EventListOut,
+    EventOut,
+    EventStatusWire,
     FocusSessionLodgeIn,
     FocusSessionStartIn,
     FocusSessionStopIn,
@@ -1720,3 +1724,102 @@ def get_statistics(
             for s in rollup.recent
         ],
     )
+
+
+# ---------------------------------------------------------------------------
+# The calendar events
+# ---------------------------------------------------------------------------
+
+
+def _event_to_wire(event) -> EventOut:
+    """Translate an :class:`Event` entity to the wire model."""
+    return EventOut(
+        uid=event.uid,
+        summary=event.summary,
+        start=event.start,
+        end=event.end,
+        location=event.location,
+        description=event.description,
+        status=EventStatusWire(event.status.value),
+        task_id=event.task_id,
+        created=event.created,
+        modified=event.modified,
+    )
+
+
+def _default_event_sort() -> tuple[SortLevel, ...]:
+    """The default sort of the event list: the start, then the uid."""
+    return (SortLevel(field="start"), SortLevel(field="uid"))
+
+
+def _event_overlaps(event, start: datetime | None, end: datetime | None) -> bool:
+    """True when the event's span overlaps the half-open window.
+
+    The window is ``[start, end)``: an event that ends exactly at the
+    window's start is outside it, and so is an event that starts
+    exactly at the window's end. The CalDAV time-range (RFC 4791 9.9)
+    is inclusive on both ends, so the window is applied again here and
+    is the source of truth for the answer.
+    """
+    if start is not None and event.end <= start:
+        return False
+    if end is not None and event.start >= end:
+        return False
+    return True
+
+
+@router.get("/events", response_model=EventListOut)
+def list_events(
+    subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    start: Annotated[
+        datetime | None,
+        Query(description="The start of the window. The window is half-open: [start, end)."),
+    ] = None,
+    end: Annotated[
+        datetime | None,
+        Query(description="The end of the window. The window is half-open: [start, end)."),
+    ] = None,
+    status: Annotated[
+        list[EventStatusWire] | None,
+        Query(description="The event statuses. Repeatable. Every status when absent."),
+    ] = None,
+) -> EventListOut:
+    """List the calendar events of a window.
+
+    The window is the ``start`` and ``end`` pair; both are optional
+    and an absent window means every event. The window is half-open,
+    so an event that starts exactly at ``end`` is outside it.
+
+    The two bounds are the window of the collection itself, not a
+    filter on one field of an event, so they are named ``start`` and
+    ``end`` and not ``start_start`` and ``start_end``.
+
+    The free-text filter matches the summary and the description. The
+    default sort is the start, then the uid.
+
+    {COLLECTION_DESCRIPTION}
+    """
+    query = resolve_collection(params, allowed_sort_fields=EVENT_SORT_FIELDS)
+    facade = _facade(subject)
+    events = facade.caldav.list_events(start=start, end=end)
+
+    if start is not None or end is not None:
+        events = [e for e in events if _event_overlaps(e, start, end)]
+
+    if status:
+        wanted = {value.value for value in status}
+        events = [e for e in events if e.status.value in wanted]
+
+    if query.q:
+        needle = query.q.lower()
+        events = [
+            e
+            for e in events
+            if needle in e.summary.lower() or (e.description is not None and needle in e.description.lower())
+        ]
+
+    items = [_event_to_wire(e) for e in events]
+    items = sort_items(items, query.sort if query.sort else _default_event_sort())
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
+    return EventListOut(items=page, total=total, offset=offset, limit=limit)

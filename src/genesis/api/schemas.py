@@ -1067,6 +1067,51 @@ class CharacterStateOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# The calendar events
+# ---------------------------------------------------------------------------
+
+
+class EventStatusWire(StrEnum):
+    """Wire-side mirror of ``EventStatus``.
+
+    The values match the iCal form, so storage and wire stay aligned.
+    """
+
+    TENTATIVE = "tentative"
+    CONFIRMED = "confirmed"
+    CANCELED = "canceled"
+
+
+class EventOut(BaseModel):
+    """One calendar event.
+
+    The event's ``start`` and ``end`` are the UTC instants. A shadow
+    event (the calendar entry of a task with a ``scheduled_start``)
+    carries the ``task_id`` of its task; a standalone event does not.
+    """
+
+    uid: str
+    summary: str
+    start: UtcDateTime
+    end: UtcDateTime
+    location: str | None
+    description: str | None
+    status: EventStatusWire
+    task_id: str | None
+    created: UtcDateTime | None
+    modified: UtcDateTime | None
+
+
+class EventListOut(BaseModel):
+    """The collection envelope of the event list."""
+
+    items: list[EventOut]
+    total: int
+    offset: int
+    limit: int
+
+
+# ---------------------------------------------------------------------------
 # Contact (ADR-030)
 # ---------------------------------------------------------------------------
 

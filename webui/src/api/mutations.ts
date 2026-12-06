@@ -5,6 +5,9 @@ import { queryKeys } from "./keys";
 import type {
   CategoryInferBody,
   CategoryInferOut,
+  ContactCreateBody,
+  ContactOut,
+  ContactUpdateBody,
   FocusSessionLodgeBody,
   FocusSessionStartBody,
   FocusSessionStopBody,
@@ -403,6 +406,55 @@ export function useUpdateTimeLogEntry() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.detail(variables.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
+    },
+  });
+}
+
+/**
+ * Create one contact.
+ *
+ * The list is invalidated, not patched: the new contact may land on
+ * any page of the sorted list.
+ */
+export function useCreateContact() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: ContactCreateBody) => apiSend<ContactOut>("/productivity/contacts", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+    },
+  });
+}
+
+/**
+ * Patch one contact.
+ *
+ * The body follows the patch convention: an absent key is not
+ * patched, an explicit `null` clears the field and a value sets it.
+ * The detail of the contact and the list are both invalidated.
+ */
+export function useUpdateContact() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: ContactUpdateBody }) =>
+      apiSend<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: (_contact, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.detail(variables.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+    },
+  });
+}
+
+/** Delete one contact. */
+export function useDeleteContact() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) => apiSend<void>(`/productivity/contacts/${encodeURIComponent(uid)}`, "DELETE"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
     },
   });
 }

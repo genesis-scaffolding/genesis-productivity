@@ -7,6 +7,8 @@ import { queryKeys } from "./keys";
 import type {
   ActiveSessions,
   CollectionPage,
+  ContactOut,
+  EventOut,
   HealthResponse,
   JournalEntryOut,
   JournalPeriodOut,
@@ -339,5 +341,90 @@ export function useStatistics(period: StatisticsPeriod) {
     queryKey: queryKeys.statistics.period(period),
     queryFn: () => apiFetch<StatisticsOut>(`/productivity/statistics?period=${period}`),
     staleTime: 30_000,
+  });
+}
+
+/** The query of the event list: the window of the calendar. */
+export interface EventListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The start of the window (an ISO timestamp). */
+  start?: string;
+  /** The end of the window (an ISO timestamp). */
+  end?: string;
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The calendar events of a window.
+ *
+ * The window is half-open: `[start, end)`. It is the calendar's own
+ * window, not a filter on one field, so the two bounds travel as
+ * `start` and `end`.
+ */
+export function useEventList(query: EventListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      start: query.start,
+      end: query.end,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.events.week(query.start ?? ""),
+    queryFn: () => apiFetch<CollectionPage<EventOut>>(`/productivity/events?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** The query of the contact list: the text filter and the page. */
+export interface ContactListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The contacts.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q). The
+ * free-text filter matches the name, the organization, the nickname
+ * and the emails.
+ */
+export function useContactList(query: ContactListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+  });
+
+  return useQuery({
+    queryKey: queryKeys.contacts.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<ContactOut>>(`/productivity/contacts?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One contact, by its uid. */
+export function useContact(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.contacts.detail(uid ?? ""),
+    queryFn: () => apiFetch<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
   });
 }

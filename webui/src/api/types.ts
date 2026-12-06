@@ -506,3 +506,97 @@ export interface StatisticsOut {
   by_category: ByCategory[];
   recent: RecentSession[];
 }
+
+/**
+ * The calendar event statuses.
+ *
+ * They mirror `EventStatus` in `src/genesis/entities/event.py`.
+ */
+export type EventStatus = "tentative" | "confirmed" | "canceled";
+
+/**
+ * One calendar event.
+ *
+ * `GET /api/v1/productivity/events`. The `start` and the `end` are the
+ * UTC instants; the browser renders them in its own timezone. A shadow
+ * event (the calendar entry of a task with a `scheduled_start`) carries
+ * the `task_id` of its task.
+ */
+export interface EventOut {
+  uid: string;
+  summary: string;
+  start: string;
+  end: string;
+  location: string | null;
+  description: string | null;
+  status: EventStatus;
+  task_id: string | null;
+  created: string | null;
+  modified: string | null;
+}
+
+/** One contact. `GET /api/v1/productivity/contacts/{uid}`. */
+export interface ContactOut {
+  uid: string;
+  name: string;
+  given_name: string | null;
+  family_name: string | null;
+  additional_names: string[];
+  name_prefix: string | null;
+  name_suffix: string | null;
+  nickname: string | null;
+  organization: string | null;
+  title: string | null;
+  emails: string[];
+  phones: string[];
+  urls: string[];
+  addresses: string[];
+  note: string | null;
+  birthday: string | null;
+  created: string | null;
+  modified: string | null;
+}
+
+/** The body of `POST /api/v1/productivity/contacts`. */
+export interface ContactCreateBody {
+  name: string;
+  given_name?: string | null;
+  family_name?: string | null;
+  additional_names?: string[];
+  name_prefix?: string | null;
+  name_suffix?: string | null;
+  nickname?: string | null;
+  organization?: string | null;
+  title?: string | null;
+  emails?: string[];
+  phones?: string[];
+  urls?: string[];
+  addresses?: string[];
+  note?: string | null;
+  birthday?: string | null;
+}
+
+/**
+ * A contact patch.
+ *
+ * The keys follow the patch convention (ADR-038): an absent key is not
+ * patched, an explicit `null` clears the field and a value sets it.
+ * The name cannot be cleared: it is the one field that cannot be empty.
+ */
+export interface ContactUpdateBody {
+  name?: string | null;
+  given_name?: string | null;
+  family_name?: string | null;
+  additional_names?: string[] | null;
+  name_prefix?: string | null;
+  name_suffix?: string | null;
+  nickname?: string | null;
+  organization?: string | null;
+  title?: string | null;
+  emails?: string[] | null;
+  phones?: string[] | null;
+  urls?: string[] | null;
+  addresses?: string[] | null;
+  note?: string | null;
+  birthday?: string | null;
+}

@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  CalendarDays,
+  ContactRound,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
@@ -36,8 +38,10 @@ export const NAV_GROUPS: Array<NavGroup> = [
       { label: "Focus", to: "/focus", icon: Timer, order: 20 },
       { label: "Projects", to: "/projects", icon: FolderKanban, order: 30 },
       { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40 },
+      { label: "Calendar", to: "/calendar", icon: CalendarDays, order: 50 },
       { label: "Journal", to: "/journal", icon: NotebookPen, order: 60 },
-      { label: "Statistics", to: "/statistics", icon: BarChart3, order: 70 },
+      { label: "Contacts", to: "/contacts", icon: ContactRound, order: 70 },
+      { label: "Statistics", to: "/statistics", icon: BarChart3, order: 80 },
     ],
   },
 ];

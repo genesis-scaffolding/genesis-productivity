@@ -46,4 +46,13 @@ export const queryKeys = {
     all: ["statistics"] as const,
     period: (period: string) => ["statistics", period] as const,
   },
+  events: {
+    all: ["events"] as const,
+    week: (start: string) => ["events", "week", start] as const,
+  },
+  contacts: {
+    all: ["contacts"] as const,
+    list: (query: unknown) => ["contacts", "list", query] as const,
+    detail: (uid: string) => ["contacts", "detail", uid] as const,
+  },
 } as const;

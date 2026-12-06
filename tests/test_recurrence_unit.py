@@ -341,7 +341,7 @@ class TestSeriesOwnedFields:
             facade.update_task(created.task.uid, TaskUpdate(assigned_date=date(2026, 3, 5)))
         message = str(excinfo.value)
         assert created.series.uid in message
-        assert "/productivity/recurrences/" in message
+        assert "/api/v1/productivity/recurrences/" in message
 
     def test_an_unchanged_write_is_accepted(self) -> None:
         """A client that sends the full object unchanged is not rejected."""

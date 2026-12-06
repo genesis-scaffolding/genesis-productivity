@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+
+import type { ActiveSession } from "@/api/types";
+
+import {
+  clockTone,
+  countdownProgress,
+  elapsedSeconds,
+  formatClock,
+  minutesToNextMilestone,
+  remainingSeconds,
+  sessionLabel,
+  sessionSeconds,
+} from "./focus";
+
+/**
+ * The focus clock's arithmetic.
+ *
+ * A fixed clock: the times are exact, so the numbers the clock shows
+ * are pinned.
+ */
+
+const NOW = Date.parse("2026-09-05T10:00:00.000Z");
+
+function session(overrides: Partial<ActiveSession> = {}): ActiveSession {
+  return {
+    uid: "l-1",
+    label: "Reading",
+    start: "2026-09-05T09:00:00.000Z",
+    due: null,
+    mode: "countup",
+    status: "in-progress",
+    category: "play",
+    task_id: null,
+    task_title: null,
+    description: null,
+    last_milestone_minutes: 0,
+    ...overrides,
+  };
+}
+
+describe("the focus clock's arithmetic", () => {
+  it("counts the elapsed time of a countup session", () => {
+    expect(elapsedSeconds(session(), NOW)).toBe(3600);
+    expect(sessionSeconds(session(), NOW)).toBe(3600);
+  });
+
+  it("counts the remaining time of a countdown session", () => {
+    const countdown = session({
+      mode: "countdown",
+      start: "2026-09-05T09:30:00.000Z",
+      due: "2026-09-05T10:30:00.000Z",
+    });
+
+    expect(remainingSeconds(countdown, NOW)).toBe(1800);
+    expect(sessionSeconds(countdown, NOW)).toBe(1800);
+  });
+
+  it("reads zero when the countdown is over", () => {
+    const countdown = session({
+      mode: "countdown",
+      start: "2026-09-05T09:00:00.000Z",
+      due: "2026-09-05T09:30:00.000Z",
+    });
+
+    expect(remainingSeconds(countdown, NOW)).toBe(0);
+    expect(sessionSeconds(countdown, NOW)).toBe(0);
+    expect(formatClock(sessionSeconds(countdown, NOW))).toBe("00:00");
+  });
+
+  it("never counts below zero", () => {
+    const startedLater = session({ start: "2026-09-05T11:00:00.000Z" });
+
+    expect(elapsedSeconds(startedLater, NOW)).toBe(0);
+  });
+
+  it("turns amber under five minutes and red at zero", () => {
+    const countdown = session({
+      mode: "countdown",
+      start: "2026-09-05T09:00:00.000Z",
+      due: "2026-09-05T11:00:00.000Z",
+    });
+
+    expect(clockTone(countdown, NOW)).toBe("normal");
+    // Four minutes left.
+    expect(clockTone(countdown, NOW + 56 * 60 * 1000)).toBe("warn");
+    // The countdown is over.
+    expect(clockTone(countdown, NOW + 61 * 60 * 1000)).toBe("over");
+  });
+
+  it("keeps a countup session in the normal tone", () => {
+    expect(clockTone(session(), NOW)).toBe("normal");
+  });
+
+  it("formats the clock as minutes and seconds, or hours", () => {
+    expect(formatClock(0)).toBe("00:00");
+    expect(formatClock(9)).toBe("00:09");
+    expect(formatClock(65)).toBe("01:05");
+    expect(formatClock(3600)).toBe("1:00:00");
+    expect(formatClock(3725)).toBe("1:02:05");
+  });
+
+  it("reports the share of a countdown that has passed", () => {
+    const countdown = session({
+      mode: "countdown",
+      start: "2026-09-05T09:00:00.000Z",
+      due: "2026-09-05T11:00:00.000Z",
+    });
+
+    expect(countdownProgress(countdown, NOW)).toBe(0.5);
+    expect(countdownProgress(session(), NOW)).toBe(0);
+  });
+
+  it("counts the minutes to the next milestone", () => {
+    // An hour in: the 30 and the 60 minute milestones have passed.
+    expect(minutesToNextMilestone(session(), NOW)).toBe(30);
+    // Three quarters of an hour in: the 60 minute milestone is next.
+    expect(minutesToNextMilestone(session({ start: "2026-09-05T09:15:00.000Z" }), NOW)).toBe(15);
+  });
+
+  it("shows the task's title with the label when there is one", () => {
+    expect(sessionLabel(session())).toBe("Reading");
+    expect(sessionLabel(session({ task_title: "Read a book" }))).toBe("Reading · Read a book");
+  });
+});

@@ -16,14 +16,57 @@ make help          # see available commands
 make test          # run tests
 ```
 
-## UI
+## The web UI
 
-The web interface is a multi-page Streamlit app. Start it with:
+The web interface is a Vite + React SPA that lives in `webui/` and is
+served by the FastAPI server from the same origin as the API
+(ADR-037). It is the surface: the browser talks to the HTTP API and
+to nothing else, so there is one implementation of the domain rules
+and the two frontends cannot drift.
+
+```
+make webui-install   # npm ci, once
+make dev             # FastAPI with reload on :8765 and vite on :5173
+make prod            # build the SPA into webui/dist and serve it from FastAPI
+```
+
+In production the FastAPI server answers the page requests itself:
+the built bundle is served from `webui/dist` and every route of the
+SPA (`/`, `/tasks`, `/projects`, `/journal`, `/focus`, `/calendar`,
+`/contacts`, `/settings`, `/profile`, `/setup`, ...) is served from
+the API's own port, the same port the API answers on. The API's own
+routes live under `/api/v1` and the liveness probe stays at
+`/health`, so the two never collide.
+
+The SPA never imports Python. Everything it shows comes from the HTTP
+API. In development the vite dev server proxies the API's own paths
+to FastAPI, so the browser sees one origin in both modes and the
+session cookie rides along.
+
+The frontend conventions (where code and state belong, the vendored
+shadcn layer, the mobile-first layout and the checklist) are in
+`docs/webui-frontend-conventions.md`, `docs/webui-shadcn.md`,
+`docs/webui-mobile-first.md` and `docs/webui-migration.md`.
+
+The pages are: Dashboard, Projects, Tasks, Calendar, Journal,
+Contacts, Statistics, Settings, Profile, Life Story, Character and
+Setup.
+
+### The legacy Streamlit surface (frozen, deprecated)
+
+The `src/genesis/ui/` pages are the legacy surface. They still run,
+they are still served by the deployment that knows about them, and
+they are **frozen**: nothing is to be added to them. Any change to
+the Streamlit code is a mechanical compatibility fix that the port
+requires, never an improvement. Retiring the surface is a later,
+separate decision, once the SPA has been live for a while.
 
 ```
 make ui            # http://127.0.0.1:3000
 genesis ui --port 9000   # different port
 ```
+
+### Accounts
 
 The UI shows a login screen on first visit. Sign in with an existing
 account or use the Create Account tab to add a new one. Each user
@@ -38,7 +81,6 @@ genesis user change-password alice
 genesis user delete alice
 ```
 
-Pages: Dashboard, Projects, Tasks, Calendar, Journal, Contacts, Statistics.
 Data scope is per user (see ADR-010, ADR-019).
 
 A new account is walked through a setup wizard on its first sign-in:
@@ -121,15 +163,17 @@ recurrence:
   the global default affects new series only; existing series keep
   their own count and can be resized from the series form or the API.
 
-The API mirrors the same operations:
-`POST /productivity/tasks` with a `recurrence` object (with an
+The API mirrors the same operations. Every route lives under the
+version prefix `/api/v1`:
+`POST /api/v1/productivity/tasks` with a `recurrence` object (with an
 optional `end_date`),
-`GET /productivity/tasks?series_uid=...`,
-`GET /productivity/recurrences`,
-`GET /productivity/recurrences/{series_uid}`,
-`PATCH /productivity/recurrences/{series_uid}` (the series edit),
-`POST /productivity/recurrences/{series_uid}/cancel`, and
-`DELETE /productivity/tasks/{uid}?cancel_series=true`.
+`GET /api/v1/productivity/tasks?series_uid=...`,
+`GET /api/v1/productivity/recurrences`,
+`GET /api/v1/productivity/recurrences/{series_uid}`,
+`PATCH /api/v1/productivity/recurrences/{series_uid}` (the series edit),
+`POST /api/v1/productivity/recurrences/{series_uid}/cancel`, and
+`DELETE /api/v1/productivity/tasks/{uid}?cancel_series=true`.
+The liveness probe `GET /health` is the one unversioned path.
 
 ## Focus session notifications
 
@@ -174,7 +218,8 @@ topic on the Settings page to pin it. See ADR-027 and ADR-035.
 - **carddav**: Contacts via CardDAV
 - **journal**: Markdown journal entries
 - **cli**: Command-line interface (Typer)
-- **ui**: Web interface (Streamlit)
+- **ui**: The legacy Streamlit surface (frozen and deprecated)
+- **webui**: The Vite + React SPA (the surface)
 
 ## Docs
 

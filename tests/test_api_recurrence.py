@@ -15,7 +15,7 @@ from genesis.entities import TaskStatus
 
 def _login(client: TestClient) -> str:
     resp = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": "default", "password": "test-pw", "grant_type": "password"},
     )
     assert resp.status_code == 200, resp.text
@@ -41,7 +41,7 @@ def _create_recurrent(
     if end_date is not None:
         recurrence["end_date"] = end_date
     resp = client.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": title, "assigned_date": assigned_date, "recurrence": recurrence},
         headers=_auth(token),
     )
@@ -56,7 +56,7 @@ def _create_recurrent(
 
 def test_create_normal_task_is_unchanged(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.post("/productivity/tasks", json={"title": "Plain"}, headers=_auth(token))
+    resp = api_server.post("/api/v1/productivity/tasks", json={"title": "Plain"}, headers=_auth(token))
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert body["title"] == "Plain"
@@ -87,7 +87,7 @@ def test_create_recurrent_task_with_explicit_count(api_server: TestClient) -> No
     assert body["recurrence"]["materialized_future_count"] == 4
 
     series_uid = body["recurrence"]["series_uid"]
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 5
 
@@ -100,7 +100,7 @@ def test_create_recurrent_task_with_an_end_date(api_server: TestClient) -> None:
     assert recurrence["end_date"] == "2026-12-21"
 
     series_uid = recurrence["series_uid"]
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     # The current occurrence and one future: the third one would fall
     # after the end date.
     assert listed.json()["total"] == 2
@@ -109,7 +109,7 @@ def test_create_recurrent_task_with_an_end_date(api_server: TestClient) -> None:
 def test_create_recurrent_task_rejects_a_missing_anchor(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "No anchor", "recurrence": {"frequency": "monthly", "anchor": "assigned_date"}},
         headers=_auth(token),
     )
@@ -120,7 +120,7 @@ def test_create_recurrent_task_rejects_a_missing_anchor(api_server: TestClient) 
 def test_create_recurrent_task_rejects_a_count_below_one(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={
             "title": "Bad count",
             "assigned_date": "2026-11-21",
@@ -134,7 +134,7 @@ def test_create_recurrent_task_rejects_a_count_below_one(api_server: TestClient)
 def test_create_recurrent_task_rejects_a_count_above_the_cap(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={
             "title": "Too many",
             "assigned_date": "2026-11-21",
@@ -148,7 +148,7 @@ def test_create_recurrent_task_rejects_a_count_above_the_cap(api_server: TestCli
 def test_create_recurrent_task_rejects_an_end_date_before_the_start(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={
             "title": "Backwards",
             "assigned_date": "2026-11-21",
@@ -173,7 +173,7 @@ def test_list_series_reports_every_series(api_server: TestClient) -> None:
     body = _create_recurrent(api_server, token, count=4)
     series_uid = body["recurrence"]["series_uid"]
 
-    resp = api_server.get("/productivity/recurrences", headers=_auth(token))
+    resp = api_server.get("/api/v1/productivity/recurrences", headers=_auth(token))
     assert resp.status_code == 200, resp.text
     payload = resp.json()
     assert payload["total"] == 1
@@ -195,9 +195,9 @@ def test_list_series_reports_every_series(api_server: TestClient) -> None:
 
 def test_list_series_is_empty_without_a_series(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.get("/productivity/recurrences", headers=_auth(token))
+    resp = api_server.get("/api/v1/productivity/recurrences", headers=_auth(token))
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"items": [], "total": 0}
+    assert resp.json() == {"items": [], "total": 0, "offset": 0, "limit": 50}
 
 
 def test_read_series_reports_the_state(api_server: TestClient) -> None:
@@ -205,7 +205,7 @@ def test_read_series_reports_the_state(api_server: TestClient) -> None:
     body = _create_recurrent(api_server, token, count=4)
     series_uid = body["recurrence"]["series_uid"]
 
-    resp = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    resp = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert resp.status_code == 200, resp.text
     series = resp.json()
     assert series["uid"] == series_uid
@@ -221,7 +221,7 @@ def test_read_series_reports_the_state(api_server: TestClient) -> None:
 
 def test_read_missing_series_is_404(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.get("/productivity/recurrences/r-missing", headers=_auth(token))
+    resp = api_server.get("/api/v1/productivity/recurrences/r-missing", headers=_auth(token))
     assert resp.status_code == 404, resp.text
 
 
@@ -239,12 +239,12 @@ def test_list_by_series_uid_returns_current_futures_and_history(api_server: Test
     assert other_series_uid != series_uid
 
     api_server.patch(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         json={"status": "completed"},
         headers=_auth(token),
     )
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     assert listed.status_code == 200, listed.text
     items = listed.json()["items"]
     # The completed current occurrence, its two futures, and the tail
@@ -255,7 +255,7 @@ def test_list_by_series_uid_returns_current_futures_and_history(api_server: Test
     assert all(item["recurrence"]["series_uid"] == series_uid for item in items)
 
     # Without the filter both series are listed.
-    unfiltered = api_server.get("/productivity/tasks", headers=_auth(token))
+    unfiltered = api_server.get("/api/v1/productivity/tasks", headers=_auth(token))
     assert unfiltered.status_code == 200, unfiltered.text
     assert unfiltered.json()["total"] == 6
     assert {item["recurrence"]["series_uid"] for item in unfiltered.json()["items"]} == {
@@ -278,7 +278,7 @@ def test_list_enrichment_fetches_each_series_once(api_server_with_mock) -> None:
         return original(uid)
 
     mock.get_series = counting_get_series  # type: ignore[method-assign]
-    resp = client.get("/productivity/tasks", headers=_auth(token))
+    resp = client.get("/api/v1/productivity/tasks", headers=_auth(token))
     assert resp.status_code == 200, resp.text
     assert resp.json()["total"] == 5
     assert calls["n"] == 1
@@ -289,7 +289,7 @@ def test_the_role_of_an_occurrence_is_reported(api_server: TestClient) -> None:
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     roles = sorted(item["recurrence"]["role"] for item in listed.json()["items"])
     assert roles == ["current", "future", "future"]
 
@@ -303,7 +303,7 @@ def test_patch_without_a_scope_keeps_current_behaviour(api_server: TestClient) -
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=2)
     resp = api_server.patch(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         json={"title": "Only this one"},
         headers=_auth(token),
     )
@@ -311,7 +311,7 @@ def test_patch_without_a_scope_keeps_current_behaviour(api_server: TestClient) -
     assert resp.json()["title"] == "Only this one"
 
     listed = api_server.get(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         params={"series_uid": body["recurrence"]["series_uid"]},
         headers=_auth(token),
     )
@@ -324,7 +324,7 @@ def test_patch_rejects_a_series_owned_field(api_server: TestClient) -> None:
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=2)
     resp = api_server.patch(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         json={"assigned_date": "2026-12-01"},
         headers=_auth(token),
     )
@@ -332,14 +332,14 @@ def test_patch_rejects_a_series_owned_field(api_server: TestClient) -> None:
     detail = resp.json()["detail"]
     assert body["recurrence"]["series_uid"] in detail
     assert "assigned_date" in detail
-    assert "/productivity/recurrences/" in detail
+    assert "/api/v1/productivity/recurrences/" in detail
 
 
 def test_patch_rejects_a_project_change_on_an_occurrence(api_server: TestClient) -> None:
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=2)
     resp = api_server.patch(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         json={"project_id": "p-other"},
         headers=_auth(token),
     )
@@ -350,12 +350,12 @@ def test_patch_rejects_a_project_change_on_an_occurrence(api_server: TestClient)
 def test_patch_of_an_ordinary_task_keeps_its_dates(api_server: TestClient) -> None:
     token = _login(api_server)
     created = api_server.post(
-        "/productivity/tasks",
+        "/api/v1/productivity/tasks",
         json={"title": "Plain", "assigned_date": "2026-11-21"},
         headers=_auth(token),
     )
     resp = api_server.patch(
-        f"/productivity/tasks/{created.json()['uid']}",
+        f"/api/v1/productivity/tasks/{created.json()['uid']}",
         json={"assigned_date": "2026-12-01"},
         headers=_auth(token),
     )
@@ -365,7 +365,7 @@ def test_patch_of_an_ordinary_task_keeps_its_dates(api_server: TestClient) -> No
 
 def test_the_scope_fields_are_gone_from_the_contract(api_server: TestClient) -> None:
     """There is no edit scope on the wire any more."""
-    schema = api_server.get("/openapi.json").json()
+    schema = api_server.get("/api/v1/openapi.json").json()
     task_out = schema["components"]["schemas"]["TaskOut"]["properties"]
     assert "scope" not in task_out
     assert "affected_uids" not in task_out
@@ -376,7 +376,7 @@ def test_the_scope_fields_are_gone_from_the_contract(api_server: TestClient) -> 
 
 def test_patch_missing_task_is_404(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.patch("/productivity/tasks/t-missing", json={"title": "x"}, headers=_auth(token))
+    resp = api_server.patch("/api/v1/productivity/tasks/t-missing", json={"title": "x"}, headers=_auth(token))
     assert resp.status_code == 404, resp.text
 
 
@@ -391,7 +391,7 @@ def test_patch_series_applies_the_rule(api_server: TestClient) -> None:
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"interval": 2},
         headers=_auth(token),
     )
@@ -400,7 +400,7 @@ def test_patch_series_applies_the_rule(api_server: TestClient) -> None:
     assert payload["series_uid"] == series_uid
     assert len(payload["updated_task_uids"]) == 5
 
-    series = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    series = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert series.json()["interval"] == 2
 
 
@@ -410,14 +410,14 @@ def test_patch_series_applies_the_template(api_server: TestClient) -> None:
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"title": "Pay the rent", "priority": 8},
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
     assert len(resp.json()["updated_task_uids"]) == 3
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     assert {item["title"] for item in listed.json()["items"]} == {"Pay the rent"}
 
 
@@ -427,14 +427,14 @@ def test_patch_series_applies_the_dates(api_server: TestClient) -> None:
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"start_date": "2026-12-21", "end_date": "2027-05-21"},
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["end_date"] == "2027-05-21"
 
-    series = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    series = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert series.json()["start_date"] == "2026-12-21"
 
 
@@ -444,7 +444,7 @@ def test_patch_series_applies_the_horizon(api_server: TestClient) -> None:
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"materialized_future_count": 4},
         headers=_auth(token),
     )
@@ -461,7 +461,7 @@ def test_patch_series_shrinking_the_horizon_cancels_the_farthest_rows(api_server
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"materialized_future_count": 1},
         headers=_auth(token),
     )
@@ -481,23 +481,25 @@ def test_a_title_only_patch_leaves_a_finished_series_finished(api_server: TestCl
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     for item in listed.json()["items"]:
-        api_server.delete(f"/productivity/tasks/{item['uid']}", headers=_auth(token))
+        api_server.delete(f"/api/v1/productivity/tasks/{item['uid']}", headers=_auth(token))
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"title": "Pay the rent"},
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["active"] is False
 
-    series = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    series = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert series.json()["stop_reason"] == "finished"
     assert series.json()["active"] is False
     assert (
-        api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token)).json()["total"]
+        api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token)).json()[
+            "total"
+        ]
         == 0
     )
 
@@ -508,12 +510,12 @@ def test_a_schedule_patch_reactivates_a_finished_series(api_server: TestClient) 
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     for item in listed.json()["items"]:
-        api_server.delete(f"/productivity/tasks/{item['uid']}", headers=_auth(token))
+        api_server.delete(f"/api/v1/productivity/tasks/{item['uid']}", headers=_auth(token))
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"end_date": "2027-05-21"},
         headers=_auth(token),
     )
@@ -521,10 +523,12 @@ def test_a_schedule_patch_reactivates_a_finished_series(api_server: TestClient) 
     assert resp.json()["active"] is True
     assert resp.json()["end_date"] == "2027-05-21"
 
-    series = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    series = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert series.json()["stop_reason"] is None
     assert (
-        api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token)).json()["total"]
+        api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token)).json()[
+            "total"
+        ]
         > 0
     )
 
@@ -534,11 +538,11 @@ def test_patch_series_on_a_cancelled_series_is_409(api_server: TestClient) -> No
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
 
-    cancelled = api_server.post(f"/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
+    cancelled = api_server.post(f"/api/v1/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
     assert cancelled.status_code == 200, cancelled.text
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"interval": 2},
         headers=_auth(token),
     )
@@ -551,7 +555,7 @@ def test_patch_series_with_an_end_date_before_the_start_is_422(api_server: TestC
     series_uid = body["recurrence"]["series_uid"]
 
     resp = api_server.patch(
-        f"/productivity/recurrences/{series_uid}",
+        f"/api/v1/productivity/recurrences/{series_uid}",
         json={"end_date": "2020-01-01"},
         headers=_auth(token),
     )
@@ -561,7 +565,7 @@ def test_patch_series_with_an_end_date_before_the_start_is_422(api_server: TestC
 def test_patch_missing_series_is_404(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.patch(
-        "/productivity/recurrences/r-missing",
+        "/api/v1/productivity/recurrences/r-missing",
         json={"interval": 2},
         headers=_auth(token),
     )
@@ -578,7 +582,7 @@ def test_cancel_series_reports_every_cancelled_uid(api_server: TestClient) -> No
     body = _create_recurrent(api_server, token, count=4)
 
     resp = api_server.post(
-        f"/productivity/recurrences/{body['recurrence']['series_uid']}/cancel",
+        f"/api/v1/productivity/recurrences/{body['recurrence']['series_uid']}/cancel",
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
@@ -591,9 +595,9 @@ def test_cancel_series_reports_every_cancelled_uid(api_server: TestClient) -> No
 def test_cancel_series_keeps_the_current_occurrence(api_server: TestClient) -> None:
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=2)
-    api_server.post(f"/productivity/recurrences/{body['recurrence']['series_uid']}/cancel", headers=_auth(token))
+    api_server.post(f"/api/v1/productivity/recurrences/{body['recurrence']['series_uid']}/cancel", headers=_auth(token))
 
-    read = api_server.get(f"/productivity/tasks/{body['uid']}", headers=_auth(token))
+    read = api_server.get(f"/api/v1/productivity/tasks/{body['uid']}", headers=_auth(token))
     assert read.status_code == 200, read.text
     assert read.json()["status"] == "needs-action"
 
@@ -603,8 +607,8 @@ def test_cancel_series_is_idempotent(api_server: TestClient) -> None:
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
 
-    first = api_server.post(f"/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
-    second = api_server.post(f"/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
+    first = api_server.post(f"/api/v1/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
+    second = api_server.post(f"/api/v1/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
     assert first.status_code == 200, first.text
     assert second.status_code == 200, second.text
     assert len(first.json()["canceled_uids"]) == 2
@@ -613,7 +617,7 @@ def test_cancel_series_is_idempotent(api_server: TestClient) -> None:
 
 def test_cancel_missing_series_is_404(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.post("/productivity/recurrences/r-missing/cancel", headers=_auth(token))
+    resp = api_server.post("/api/v1/productivity/recurrences/r-missing/cancel", headers=_auth(token))
     assert resp.status_code == 404, resp.text
 
 
@@ -621,9 +625,9 @@ def test_the_series_status_is_reported(api_server: TestClient) -> None:
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=2)
     series_uid = body["recurrence"]["series_uid"]
-    api_server.post(f"/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
+    api_server.post(f"/api/v1/productivity/recurrences/{series_uid}/cancel", headers=_auth(token))
 
-    listed = api_server.get("/productivity/recurrences", headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/recurrences", headers=_auth(token))
     series = listed.json()["items"][0]
     assert series["status"] == "Cancelled"
     assert series["active"] is False
@@ -640,17 +644,17 @@ def test_delete_an_occurrence_keeps_the_series_running(api_server: TestClient) -
     body = _create_recurrent(api_server, token, count=4)
     series_uid = body["recurrence"]["series_uid"]
 
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     future = next(item for item in listed.json()["items"] if item["recurrence"]["role"] == "future")
 
-    resp = api_server.delete(f"/productivity/tasks/{future['uid']}", headers=_auth(token))
+    resp = api_server.delete(f"/api/v1/productivity/tasks/{future['uid']}", headers=_auth(token))
     assert resp.status_code == 204, resp.text
 
     # The deleted occurrence does not come back.
-    listed = api_server.get("/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/tasks", params={"series_uid": series_uid}, headers=_auth(token))
     assert future["uid"] not in {item["uid"] for item in listed.json()["items"]}
 
-    series = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    series = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert series.json()["active"] is True
 
 
@@ -659,13 +663,13 @@ def test_delete_with_cancel_series_cancels_the_series(api_server: TestClient) ->
     body = _create_recurrent(api_server, token, count=4)
 
     resp = api_server.delete(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         params={"cancel_series": "true"},
         headers=_auth(token),
     )
     assert resp.status_code == 204, resp.text
 
-    listed = api_server.get("/productivity/recurrences", headers=_auth(token))
+    listed = api_server.get("/api/v1/productivity/recurrences", headers=_auth(token))
     series = listed.json()["items"][0]
     assert series["status"] == "Cancelled"
     assert series["active"] is False
@@ -673,7 +677,7 @@ def test_delete_with_cancel_series_cancels_the_series(api_server: TestClient) ->
 
 def test_delete_missing_task_is_404(api_server: TestClient) -> None:
     token = _login(api_server)
-    resp = api_server.delete("/productivity/tasks/t-missing", headers=_auth(token))
+    resp = api_server.delete("/api/v1/productivity/tasks/t-missing", headers=_auth(token))
     assert resp.status_code == 404, resp.text
 
 
@@ -684,8 +688,12 @@ def test_delete_missing_task_is_404(api_server: TestClient) -> None:
 
 def test_get_endpoints_have_no_request_body(api_server: TestClient) -> None:
     """The existing GET endpoints keep their body-free contract."""
-    schema = api_server.get("/openapi.json").json()
-    for path in ("/productivity/tasks", "/productivity/tasks/{uid}", "/productivity/recurrences/{series_uid}"):
+    schema = api_server.get("/api/v1/openapi.json").json()
+    for path in (
+        "/api/v1/productivity/tasks",
+        "/api/v1/productivity/tasks/{uid}",
+        "/api/v1/productivity/recurrences/{series_uid}",
+    ):
         operation = next(iter(schema["paths"][path].values()))
         assert "requestBody" not in operation, path
 
@@ -694,7 +702,7 @@ def test_task_status_values_are_unchanged(api_server: TestClient) -> None:
     token = _login(api_server)
     body = _create_recurrent(api_server, token, count=1)
     resp = api_server.patch(
-        f"/productivity/tasks/{body['uid']}",
+        f"/api/v1/productivity/tasks/{body['uid']}",
         json={"status": "completed"},
         headers=_auth(token),
     )
@@ -709,7 +717,7 @@ def test_read_series_includes_the_template(api_server: TestClient) -> None:
     body = _create_recurrent(api_server, token, count=4)
     series_uid = body["recurrence"]["series_uid"]
 
-    resp = api_server.get(f"/productivity/recurrences/{series_uid}", headers=_auth(token))
+    resp = api_server.get(f"/api/v1/productivity/recurrences/{series_uid}", headers=_auth(token))
     assert resp.status_code == 200, resp.text
     template = resp.json()["template"]
     assert template["title"] == "Pay rent"

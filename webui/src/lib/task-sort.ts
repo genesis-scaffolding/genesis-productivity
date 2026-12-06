@@ -1,0 +1,115 @@
+/**
+ * The task sort spec and the column map.
+ *
+ * The default sort is the shared task-table sort: the deadline
+ * ascending, the priority descending and the creation date ascending.
+ * The same three levels live in `genesis/core/sorting.py`, which the
+ * API's task list uses as its default; the SPA sends them as three
+ * `sort` entries, so the two surfaces cannot drift.
+ *
+ * The sort lives in the URL: a sorted task list is shareable, and the
+ * back button restores it.
+ */
+
+import { parseSort, type SortSpec } from "./query-params";
+
+/**
+ * The default sort of the task tables.
+ *
+ * The levels, in order:
+ *
+ * 1. `hard_deadline` ascending, a missing deadline sorts last;
+ * 2. `priority` descending, a missing priority sorts as 5;
+ * 3. `created` ascending, a missing creation date sorts last.
+ */
+export const TASK_TABLE_DEFAULT_SORT: SortSpec[] = [
+  { field: "hard_deadline", direction: "asc" },
+  { field: "priority", direction: "desc" },
+  { field: "created", direction: "asc" },
+];
+
+/** The fields the task table may be sorted by. */
+export const TASK_SORT_FIELDS = [
+  "title",
+  "status",
+  "priority",
+  "project_id",
+  "assigned_date",
+  "hard_deadline",
+  "scheduled_start",
+  "created",
+] as const;
+
+/** The columns of the task table. */
+export const TASK_COLUMN_IDS = [
+  "title",
+  "status",
+  "priority",
+  "project",
+  "deadline",
+  "assigned",
+  "scheduled",
+  "recurrence",
+] as const;
+
+/** The id of one task-table column. */
+export type TaskColumnId = (typeof TASK_COLUMN_IDS)[number];
+
+/** The columns the table shows when the user has not chosen any. */
+export const DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
+  "title",
+  "status",
+  "priority",
+  "project",
+  "deadline",
+];
+
+/** The column of a sort field, when the field is a column. */
+export const SORT_FIELD_TO_COLUMN: Record<string, TaskColumnId> = {
+  title: "title",
+  status: "status",
+  priority: "priority",
+  project_id: "project",
+  assigned_date: "assigned",
+  hard_deadline: "deadline",
+  scheduled_start: "scheduled",
+};
+
+/** The sort of a query string. An empty query string means no sort. */
+export function taskSortFromSearchParams(params: URLSearchParams): SortSpec[] {
+  return parseSort(params.getAll("sort"));
+}
+
+/** The query string of a sort. */
+export function taskSortToSearchParams(sort: SortSpec[]): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const level of sort) {
+    params.append("sort", `${level.field}:${level.direction}`);
+  }
+  return params;
+}
+
+/** True when two sorts mean the same thing. */
+export function taskSortEqual(left: SortSpec[], right: SortSpec[]): boolean {
+  return taskSortToSearchParams(left).toString() === taskSortToSearchParams(right).toString();
+}
+
+/**
+ * The sort of a header click.
+ *
+ * A click on a column that is not the primary sort makes it the
+ * primary sort, ascending. A click on the primary sort flips its
+ * direction.
+ */
+export function nextSortFor(current: SortSpec[], field: string): SortSpec[] {
+  const primary = current[0];
+  if (primary && primary.field === field) {
+    return [{ field, direction: primary.direction === "asc" ? "desc" : "asc" }];
+  }
+  return [{ field, direction: "asc" }];
+}
+
+/** The direction of a field in a sort, if the field is in the sort. */
+export function sortDirectionOf(sort: SortSpec[], field: string): "asc" | "desc" | null {
+  return sort.find((level) => level.field === field)?.direction ?? null;
+}

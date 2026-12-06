@@ -1,0 +1,263 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant coarse (@media (pointer: coarse));
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-panel-muted: var(--panel-muted);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* The template palette. The source values. */
+  --canvas: oklch(98.5% 0.003 250);
+  --panel: oklch(100% 0 0);
+  --panel-muted: oklch(96.5% 0.004 250);
+  --line: oklch(90% 0.006 250);
+  --ink: oklch(24% 0.02 260);
+  --ink-muted: oklch(52% 0.02 260);
+  --brand: oklch(52% 0.19 275);
+  --brand-ink: oklch(99% 0 0);
+  --danger: oklch(56% 0.2 25);
+  --success: oklch(60% 0.14 150);
+  --radius: 0.625rem;
+
+  /* The shadcn tokens, derived from the template palette. See ADR-008. */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--panel);
+  --card-foreground: var(--ink);
+  --popover: var(--panel);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-ink);
+  --secondary: var(--panel-muted);
+  --secondary-foreground: var(--ink);
+  --muted: var(--panel-muted);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--panel-muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand);
+
+  /* Registry tokens the CLI writes. Unused until a component asks for them. */
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  /* The template palette in dark mode. The shadcn tokens follow it. */
+  --canvas: oklch(19% 0.015 260);
+  --panel: oklch(23% 0.018 260);
+  --panel-muted: oklch(27% 0.018 260);
+  --line: oklch(33% 0.02 260);
+  --ink: oklch(95% 0.005 250);
+  --ink-muted: oklch(70% 0.02 260);
+  --brand: oklch(66% 0.17 275);
+  --brand-ink: oklch(16% 0.02 260);
+  --danger: oklch(68% 0.17 25);
+  --success: oklch(72% 0.15 150);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    font-family: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    @apply bg-background text-foreground;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  /* A touch target is at least 44 by 44 CSS pixels. */
+  @media (pointer: coarse) {
+    button,
+    [role="button"],
+    [role="radio"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"] {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The markdown body
+   ---------------------------------------------------------------------------
+   The renderer (react-markdown) emits plain elements, so the styles live
+   here, on the elements it emits. There is no typography plugin: the
+   rules are the ones the app needs.
+   --------------------------------------------------------------------------- */
+
+@layer components {
+  .markdown-body {
+    @apply text-sm leading-relaxed text-ink;
+  }
+
+  .markdown-body > * + * {
+    @apply mt-3;
+  }
+
+  .markdown-body h1 {
+    @apply mt-5 text-base font-semibold text-ink;
+  }
+
+  .markdown-body h2 {
+    @apply mt-5 text-base font-semibold text-ink;
+  }
+
+  .markdown-body h3 {
+    @apply mt-4 text-sm font-semibold text-ink;
+  }
+
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 {
+    @apply mt-4 text-sm font-semibold text-ink;
+  }
+
+  .markdown-body p {
+    @apply text-sm text-ink;
+  }
+
+  .markdown-body a {
+    @apply text-brand underline underline-offset-2;
+  }
+
+  .markdown-body ul {
+    @apply list-disc space-y-1 ps-5;
+  }
+
+  .markdown-body ol {
+    @apply list-decimal space-y-1 ps-5;
+  }
+
+  .markdown-body li > ul,
+  .markdown-body li > ol {
+    @apply mt-1;
+  }
+
+  .markdown-body blockquote {
+    @apply border-s-2 border-line ps-3 text-ink-muted;
+  }
+
+  .markdown-body code {
+    @apply rounded bg-panel-muted px-1 py-0.5 font-mono text-xs text-ink;
+  }
+
+  .markdown-body pre {
+    @apply overflow-x-auto rounded-[var(--radius)] bg-panel-muted p-3;
+  }
+
+  .markdown-body pre code {
+    @apply bg-transparent p-0 text-xs;
+  }
+
+  .markdown-body hr {
+    @apply border-line;
+  }
+
+  .markdown-body table {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .markdown-body th,
+  .markdown-body td {
+    @apply border border-line px-2 py-1 text-left;
+  }
+
+  .markdown-body th {
+    @apply bg-panel-muted font-semibold;
+  }
+
+  .markdown-body img {
+    @apply max-w-full rounded-[var(--radius)];
+  }
+
+  .markdown-body input[type="checkbox"] {
+    @apply mr-1 align-middle;
+  }
+}

@@ -1,13 +1,13 @@
 """Profile endpoints: per-user profile and life-story markdown store.
 
-ADR-025. Six endpoints under ``/profile``:
+ADR-025. Six endpoints under ``/api/v1/profile``:
 
-- ``GET    /profile``                  list both targets
-- ``GET    /profile/{target}``         read
-- ``PUT    /profile/{target}``         overwrite
-- ``PATCH  /profile/{target}``         surgical edit
-- ``GET    /profile/{target}/history`` list snapshots
-- ``POST   /profile/{target}/restore`` restore from snapshot
+- ``GET    /api/v1/profile``                  list both targets
+- ``GET    /api/v1/profile/{target}``         read
+- ``PUT    /api/v1/profile/{target}``         overwrite
+- ``PATCH  /api/v1/profile/{target}``         surgical edit
+- ``GET    /api/v1/profile/{target}/history`` list snapshots
+- ``POST   /api/v1/profile/{target}/restore`` restore from snapshot
 
 The handler builds a :class:`ProfileFacade` from the JWT subject
 on every request so one token can only touch one user's data.

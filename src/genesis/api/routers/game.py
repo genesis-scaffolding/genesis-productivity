@@ -5,12 +5,13 @@ from the JWT subject; entity -> wire translation; error mapping.
 
 Endpoints:
 
-- GET  /game/character              current stat progress + recent events
-- GET  /game/character/xp-events    list XP events (paged, filterable)
-- POST /game/character/xp-events    record an XP event
-- GET  /game/stats                  list the user's stat config
-- PATCH /game/stats/{id}            update a stat's display name
-- GET  /game/curve                  return the XP curve table
+- GET  /api/v1/game/status                whether the layer is on
+- GET  /api/v1/game/character            current stat progress + recent events
+- GET  /api/v1/game/character/xp-events  list XP events (paged, filterable)
+- POST /api/v1/game/character/xp-events  record an XP event
+- GET  /api/v1/game/stats                list the user's stat config
+- PATCH /api/v1/game/stats/{id}          update a stat's display name
+- GET  /api/v1/game/curve                return the XP curve table
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from ...game.facade import GameClassificationError, GameDisabled
 from ..auth import current_subject
 from ..schemas import (
     CharacterStateOut,
+    GameStatusOut,
     StatListOut,
     StatOut,
     StatProgressOut,
@@ -63,6 +65,24 @@ def _paginate(items, offset, limit):
 
 
 # ---------------------------------------------------------------------------
+# The layer's status
+# ---------------------------------------------------------------------------
+
+
+@router.get("/status", response_model=GameStatusOut)
+def get_game_status(
+    subject: Annotated[str, Depends(current_subject)],
+) -> GameStatusOut:
+    """Return whether the game layer is on.
+
+    The layer is a deliberate user choice (``configs.game.enabled``).
+    The SPA asks before it shows the Character entry in the nav, so
+    the entry disappears when the layer is turned off.
+    """
+    return GameStatusOut(enabled=_facade(subject).configs.game.enabled)
+
+
+# ---------------------------------------------------------------------------
 # Character state
 # ---------------------------------------------------------------------------
 
@@ -71,6 +91,11 @@ def _paginate(items, offset, limit):
 def get_character(
     subject: Annotated[str, Depends(current_subject)],
 ) -> CharacterStateOut:
+    """The character's state: the stat progress and the recent XP events.
+
+    The life-gamification layer is a deliberate user choice
+    (`configs.game.enabled`); the layer is off, the state is empty.
+    """
     facade = _facade(subject)
     state = facade.game.get_character()
     return CharacterStateOut(
@@ -147,6 +172,7 @@ def create_xp_event(
     body: XpEventCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> XpEventOut:
+    """Record an XP event by hand."""
     facade = _facade(subject)
     try:
         event = facade.record_xp_event(
@@ -178,6 +204,7 @@ def create_xp_event(
 def list_stats(
     subject: Annotated[str, Depends(current_subject)],
 ) -> StatListOut:
+    """The stats of the character sheet."""
     facade = _facade(subject)
     return StatListOut(
         items=[StatOut(id=s.id, name=s.name) for s in facade.game.list_stats()],
@@ -190,7 +217,12 @@ def update_stat(
     body: StatUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> StatOut:
-    """Update a stat's display name.
+    """Patch one stat's display name.
+
+    The patch convention (ADR-038) applies: a key that is absent is
+    not patched, an explicit null clears the field, a value sets it,
+    and an unknown key is a 422. The name cannot be cleared: a stat
+    without a name has nothing to show.
 
     The ``stat_id`` is immutable (renaming an id is a breaking
     change to stored events). Only the display ``name`` changes,
@@ -198,6 +230,11 @@ def update_stat(
     ( ADR-026 ships YAML-only editing; this endpoint writes the
     new value back to ``configs.yaml``).
     """
+    # The shared applier enforces the rules of the convention: an
+    # absent key is not patched and a null for a field that cannot
+    # be empty is a 422.
+    body.patch()
+
     facade = _facade(subject)
     stats = facade.game.list_stats()
     for s in stats:
@@ -223,6 +260,11 @@ def update_stat(
 def get_curve(
     subject: Annotated[str, Depends(current_subject)],
 ) -> XpCurveOut:
+    """The XP curve: the cumulative XP of every level.
+
+    The client reads it to draw the level bands of the character
+    sheet, so the numbers it shows are the server's.
+    """
     facade = _facade(subject)
     return XpCurveOut(
         items=[XpCurvePointOut(level=level, cumulative_xp=cumulative) for level, cumulative in facade.game.get_curve()],

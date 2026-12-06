@@ -20,41 +20,71 @@ endpoints: ``GET /recurrences``, ``GET /recurrences/{uid}``,
 
 from __future__ import annotations
 
-import atexit
 import re
-import threading
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 
-from ...configs import resolve_config_path
+from ...category.facade import CategoryFacade
+from ...core.deadlines import snap_deadline_date
 from ...core.facade import Facade
+from ...core.sorting import TASK_TABLE_DEFAULT_SORT
 from ...entities import (
     ProjectCreate,
     ProjectUpdate,
     RecurrenceAnchor,
     RecurrenceFrequency,
+    RecurrenceRule,
     SeriesSummary,
     SeriesUpdate,
     TaskCreate,
     TaskStatus,
     TaskUpdate,
+    TimeLogEntryUpdate,
     TimeLogStatus,
+    occurrence_date,
     occurrence_role,
     series_status,
 )
 from ...journal.facade import Entry, EntryType
 from ...stats import Period as StatsPeriod
-from ...stats import compute_rollup
+from ...stats import compute_rollup, count_completed_tasks
 from ..auth import current_subject
+from ..facades import _facade as _shared_facade
+from ..facades import _facade_cache_clear as _clear_facade_cache
+from ..query import (
+    EVENT_SORT_FIELDS,
+    JOURNAL_SORT_FIELDS,
+    PROJECT_SORT_FIELDS,
+    SERIES_SORT_FIELDS,
+    TASK_SORT_FIELDS,
+    TIME_LOG_SORT_FIELDS,
+    CollectionParams,
+    SortDirection,
+    SortLevel,
+    collection_params,
+    paginate,
+    resolve_collection,
+    sort_items,
+)
 from ..schemas import (
+    COLLECTION_DESCRIPTION,
+    PATCH_DESCRIPTION,
     PROJECT_STATUS_TO_WIRE,
     TASK_STATUS_TO_WIRE,
+    ActiveSessionOut,
+    ActiveSessionsOut,
     ByCategoryOut,
     ByTaskOut,
     CancelSeriesOut,
+    CategoryInferIn,
+    CategoryInferOut,
     DailyPointOut,
+    EventListOut,
+    EventOut,
+    EventStatusWire,
     FocusSessionLodgeIn,
     FocusSessionStartIn,
     FocusSessionStopIn,
@@ -62,14 +92,18 @@ from ..schemas import (
     JournalEntryOut,
     JournalEntryUpdateIn,
     JournalListOut,
+    JournalPeriodOut,
     KpisOut,
     ProjectCreateIn,
     ProjectListOut,
     ProjectOut,
+    ProjectSummaryOut,
     ProjectUpdateIn,
     RecentSessionOut,
     RecurrenceAnchorWire,
     RecurrenceFrequencyWire,
+    RecurrencePreviewIn,
+    RecurrencePreviewOut,
     RecurrenceSeriesListOut,
     RecurrenceSeriesOut,
     RecurrenceSeriesSummaryOut,
@@ -80,6 +114,8 @@ from ..schemas import (
     StatisticsOut,
     StatisticsPeriod,
     Status,
+    TaskBatchDeleteIn,
+    TaskBatchDeleteOut,
     TaskBatchErrorOut,
     TaskBatchUpdateIn,
     TaskBatchUpdateOut,
@@ -90,10 +126,14 @@ from ..schemas import (
     TaskUpdateIn,
     TimeLogCategory,
     TimeLogEntryOut,
+    TimeLogEntryUpdateIn,
     TimeLogListOut,
     TimeLogMode,
     wire_to_project_status,
     wire_to_task_status,
+)
+from ..schemas import (
+    TimeLogStatus as TimeLogStatusWire,
 )
 
 router = APIRouter(prefix="/productivity", tags=["productivity"])
@@ -104,85 +144,15 @@ _PROJECT_FOOTER_RE = re.compile(r"^> Project: (.+)$", re.MULTILINE)
 # Per-subject facade cache
 # ---------------------------------------------------------------------------
 #
-# Building a Facade is expensive: the first CalDAV call re-runs the
-# principal PROPFIND discovery (~700 ms) plus calendar listing on a fresh
-# caldav client / TCP connection. Doing that on *every* request is the
-# dominant cost of the API — the actual data REPORT is a fraction of it.
-# The facade is stateless with respect to request data (it only holds the
-# config, the lazy caldav/carddav clients, and the server handle), so one
-# instance per subject is safe to share across requests and workers
-# threads. The Radicale liveness probe is kept per call (a sub-millisecond
-# localhost socket connect) so a dead Radicale self-heals on the next
-# request: Facade.__init__ re-runs ServerManager.start() when the port is
-# down.
-#
-# The cached facade is SHARED: a request must not shut it down. Shutting
-# it down would stop the Radicale server and the focus scheduler that the
-# next request depends on (ADR-036). The facade is closed when it leaves
-# the cache, and the cache is closed when the process exits.
+# The cache itself lives in ``genesis.api.facades``, so that every
+# router shares one cache: the configuration router drops the cached
+# facade of a subject after it writes the configuration file, so the
+# new values take effect on the next request (ADR-035's staleness).
+# The helpers stay module attributes because the routers and the
+# tests reach for them by name.
 
-_facade_cache: dict[str, Facade] = {}
-_facade_cache_lock = threading.Lock()
-
-
-def _facade(subject: str) -> Facade:
-    """Return the cached :class:`Facade` for ``subject``.
-
-    The subject is the username embedded in the JWT. Each user's
-    Facade points at their own config + data directory, so a
-    valid token for ``alice`` reads ``alice``'s data, never
-    anyone else's.
-
-    The facade is built once per subject (first request pays the
-    CalDAV discovery cost; later requests reuse the live client).
-    """
-    facade = _facade_cache.get(subject)
-    if facade is None:
-        with _facade_cache_lock:
-            facade = _facade_cache.get(subject)
-            if facade is None:
-                facade = Facade(resolve_config_path(subject))
-                _facade_cache[subject] = facade
-    # Cheap localhost socket probe; re-triggers Radicale startup if the
-    # server died since the facade was cached.
-    facade.ensure_server_running()
-    return facade
-
-
-def _facade_cache_clear() -> None:
-    """Drop all cached facades (tests, config reload).
-
-    A facade that leaves the cache is closed: it stops the DAV server
-    it started and the focus scheduler it registered.
-    """
-    with _facade_cache_lock:
-        facades = list(_facade_cache.values())
-        _facade_cache.clear()
-    for facade in facades:
-        _close_facade(facade)
-
-
-def _close_facade(facade: Facade) -> None:
-    """Close one facade: stop its scheduler and the DAV server it started."""
-    try:
-        facade.stop_focus_scheduler()
-    except Exception:
-        pass
-    try:
-        facade.shutdown()
-    except Exception:
-        pass
-
-
-@atexit.register
-def _shutdown_cached_facades() -> None:
-    """Close every cached facade when the process exits.
-
-    The API process owns the Radicale server it started and the focus
-    scheduler it registered; both must be released on exit, not after
-    every request.
-    """
-    _facade_cache_clear()
+_facade = _shared_facade
+_facade_cache_clear = _clear_facade_cache
 
 
 def _server_range(
@@ -226,28 +196,6 @@ def _server_range(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _paginate[T](
-    items: list[T],
-    offset: int | None,
-    limit: int | None,
-) -> tuple[list[T], int, int, int]:
-    """Slice ``items`` for the response and return ``(slice, total, offset, limit)``.
-
-    A missing ``offset`` starts at 0. A missing ``limit`` returns
-    everything from ``offset`` to the end. When the wire response
-    reports ``limit`` (the size of the page returned to the client),
-    it is the actual page length even when the caller passed no
-    ``limit``.
-    """
-    effective_offset = offset if offset is not None else 0
-    total = len(items)
-    if limit is not None:
-        page = items[effective_offset : effective_offset + limit]
-        return page, total, effective_offset, limit
-    page = items[effective_offset:]
-    return page, total, effective_offset, total - effective_offset
 
 
 def _project_to_wire(project) -> ProjectOut:
@@ -396,26 +344,29 @@ def _journal_to_wire(entry: Entry, project_names: dict[str, str]) -> JournalEntr
 # ---------------------------------------------------------------------------
 
 
-@router.get("/projects", response_model=ProjectListOut)
+@router.get(
+    "/projects",
+    response_model=ProjectListOut,
+    description=f"List the projects.\n\n{COLLECTION_DESCRIPTION}",
+)
 def list_projects(
     subject: Annotated[str, Depends(current_subject)],
-    search_query: Annotated[str | None, Query()] = None,
-    project_status: Annotated[Status | None, Query(alias="status")] = None,
-    sort_by: Annotated[list[str] | None, Query()] = None,
-    order: Annotated[str, Query()] = "asc",
-    offset: Annotated[int | None, Query()] = None,
-    limit: Annotated[int | None, Query()] = None,
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    project_status: Annotated[list[Status] | None, Query(alias="status")] = None,
 ) -> ProjectListOut:
+    """List the projects. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=PROJECT_SORT_FIELDS)
     facade = _facade(subject)
-    entity_status = wire_to_project_status(project_status) if project_status is not None else None
+    statuses = [wire_to_project_status(s) for s in project_status] if project_status else None
     all_projects = facade.caldav.list_projects(
-        status=entity_status,
-        search=search_query,
-        sort_by=sort_by,
-        sort_order=order,
+        status=statuses[0] if statuses and len(statuses) == 1 else None,
+        search=query.q,
     )
+    if statuses and len(statuses) > 1:
+        all_projects = [p for p in all_projects if p.status in statuses]
     items = [_project_to_wire(p) for p in all_projects]
-    page, total, offset, limit = _paginate(items, offset, limit)
+    items = sort_items(items, query.sort)
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
     return ProjectListOut(
         items=page,
         total=total,
@@ -429,6 +380,7 @@ def create_project(
     body: ProjectCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
+    """Create a project."""
     facade = _facade(subject)
     project = facade.caldav.create_project(
         ProjectCreate(
@@ -452,6 +404,7 @@ def read_project(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
+    """Read one project."""
     facade = _facade(subject)
     project = facade.caldav.get_project(uid)
     if project is None:
@@ -459,24 +412,67 @@ def read_project(
     return _project_to_wire(project)
 
 
-@router.patch("/projects/{uid}", response_model=ProjectOut)
+@router.get("/projects/{uid}/summary", response_model=ProjectSummaryOut)
+def read_project_summary(
+    uid: str,
+    subject: Annotated[str, Depends(current_subject)],
+) -> ProjectSummaryOut:
+    """The project's task counts and its progress.
+
+    A derived resource: the counts come from the project's own tasks
+    and the progress is the share of them that are completed. A
+    project without tasks has a progress of 0.0.
+    """
+    facade = _facade(subject)
+    project = facade.caldav.get_project(uid)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    tasks = facade.caldav.list_tasks(project_id=uid)
+    completed = sum(1 for task in tasks if task.status == TaskStatus.COMPLETED)
+    canceled = sum(1 for task in tasks if task.status == TaskStatus.CANCELED)
+    total = len(tasks)
+    progress = completed / total if total else 0.0
+
+    return ProjectSummaryOut(
+        uid=project.uid,
+        name=project.name,
+        description=project.description,
+        status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
+        start_date=project.start_date,
+        deadline=project.deadline,
+        total_tasks=total,
+        open_tasks=total - completed - canceled,
+        completed_tasks=completed,
+        canceled_tasks=canceled,
+        progress=progress,
+    )
+
+
+@router.patch(
+    "/projects/{uid}",
+    response_model=ProjectOut,
+    description=f"Patch one project.\n\n{PATCH_DESCRIPTION}",
+)
 def update_project(
     uid: str,
     body: ProjectUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
+    """Patch one project. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
+    values = body.patch()
     update_kwargs: dict[str, Any] = {}
-    if body.name is not None:
-        update_kwargs["name"] = body.name
-    if body.description is not None:
-        update_kwargs["description"] = body.description
-    if body.start_date is not None:
-        update_kwargs["start_date"] = body.start_date
-    if body.deadline is not None:
-        update_kwargs["deadline"] = body.deadline
-    if body.status is not None:
-        update_kwargs["status"] = wire_to_project_status(body.status)
+    if "name" in values:
+        update_kwargs["name"] = values["name"]
+    if "description" in values:
+        update_kwargs["description"] = values["description"]
+    if "start_date" in values:
+        update_kwargs["start_date"] = values["start_date"]
+    if "deadline" in values:
+        update_kwargs["deadline"] = values["deadline"]
+    if "status" in values:
+        update_kwargs["status"] = wire_to_project_status(values["status"])
 
     if update_kwargs:
         project = facade.caldav.update_project(uid, ProjectUpdate(**update_kwargs))
@@ -492,6 +488,7 @@ def delete_project(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
+    """Delete one project. Its tasks are not deleted with it."""
     facade = _facade(subject)
     if not facade.caldav.delete_project(uid):
         raise HTTPException(status_code=404, detail="Project not found")
@@ -502,21 +499,20 @@ def delete_project(
 # ---------------------------------------------------------------------------
 
 
-def _task_sort_field(sort_by: list[str] | None) -> list[str] | None:
-    """Map wire sort fields to entity attribute names.
-
-    Currently both sides use the same names (``title``, ``status``,
-    ``assigned_date``, ``hard_deadline``, ``scheduled_start``,
-    ``priority``, ``created``). Returns the list unchanged.
-    """
-    return sort_by
-
-
-@router.get("/tasks", response_model=TaskListOut)
+@router.get(
+    "/tasks",
+    response_model=TaskListOut,
+    description=(
+        "List the tasks.\n\n"
+        "The default sort is the shared task table sort: `hard_deadline` ascending, "
+        "`priority` descending, `created` ascending.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_tasks(
     subject: Annotated[str, Depends(current_subject)],
-    task_status: Annotated[Status | None, Query(alias="status")] = None,
-    search_query: Annotated[str | None, Query()] = None,
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    task_status: Annotated[list[Status] | None, Query(alias="status")] = None,
     project_id: Annotated[str | None, Query()] = None,
     # ``assigned_date`` is a calendar-day field on the entity, so the
     # matching query param is also a date. Pydantic rejects datetime
@@ -530,34 +526,33 @@ def list_tasks(
     completed_at_start: Annotated[datetime | None, Query()] = None,
     completed_at_end: Annotated[datetime | None, Query()] = None,
     series_uid: Annotated[str | None, Query()] = None,
-    sort_by: Annotated[list[str] | None, Query()] = None,
-    order: Annotated[str, Query()] = "asc",
-    offset: Annotated[int | None, Query()] = None,
-    limit: Annotated[int | None, Query()] = None,
 ) -> TaskListOut:
+    """List the tasks. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=TASK_SORT_FIELDS)
     facade = _facade(subject)
+    statuses = [wire_to_task_status(s) for s in task_status] if task_status else None
     server_start, server_end = _server_range(
         hard_deadline_start, hard_deadline_end, scheduled_start_start, scheduled_start_end
     )
     all_tasks = facade.caldav.list_tasks(
         project_id=project_id,
-        status=wire_to_task_status(task_status) if task_status is not None else None,
+        status=statuses[0] if statuses and len(statuses) == 1 else None,
         start=server_start,
         end=server_end,
         completed_at_start=completed_at_start,
         completed_at_end=completed_at_end,
         series_uid=series_uid,
-        sort_by=_task_sort_field(sort_by),
-        sort_order=order,
     )
+    if statuses and len(statuses) > 1:
+        all_tasks = [t for t in all_tasks if t.status in statuses]
 
     # The CalDAV SUMMARY filter only matches the iCal SUMMARY
-    # field. For a useful full-text search_query we extend the
+    # field. For a useful free-text filter we extend the
     # match to also cover the description. Done client-side here
     # so the iCal-side SUMMARY filter doesn't pre-truncate the
     # candidate set.
-    if search_query:
-        needle = search_query.lower()
+    if query.q:
+        needle = query.q.lower()
         all_tasks = [
             t
             for t in all_tasks
@@ -613,7 +608,8 @@ def list_tasks(
 
     series_by_uid = _series_by_uid(facade, all_tasks)
     items = [_task_to_wire(t, series_by_uid.get(t.recurrence_series_uid or "")) for t in all_tasks]
-    page, total, offset, limit = _paginate(items, offset, limit)
+    items = sort_items(items, query.sort if query.sort else _default_task_sort())
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
 
     return TaskListOut(
         items=page,
@@ -623,16 +619,43 @@ def list_tasks(
     )
 
 
+def _resolve_deadline(
+    deadline: datetime | None,
+    deadline_date: date | None,
+) -> datetime | None:
+    """Resolve the two spellings of the deadline into one value.
+
+    ``hard_deadline`` is the stored datetime and ``hard_deadline_date``
+    is the calendar day. They are one field, never two: sending both
+    is a 422, and the calendar day is snapped to the end of the day
+    by the shared helper (``genesis.core.deadlines``).
+    """
+    if deadline is not None and deadline_date is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="send either hard_deadline or hard_deadline_date, not both",
+        )
+    if deadline_date is not None:
+        return snap_deadline_date(deadline_date)
+    return deadline
+
+
 @router.post("/tasks", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(
     body: TaskCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
+    """Create a task, optionally as an occurrence of a recurrence series.
+
+    A task with a `recurrence` object becomes the current occurrence
+    of a new series, and the series materializes its future
+    occurrences (ADR-033).
+    """
     facade = _facade(subject)
     data = TaskCreate(
         title=body.title,
         description=body.description,
-        hard_deadline=body.hard_deadline,
+        hard_deadline=_resolve_deadline(body.hard_deadline, body.hard_deadline_date),
         assigned_date=body.assigned_date,
         scheduled_start=body.scheduled_start,
         scheduled_duration=body.duration_minutes,
@@ -685,6 +708,7 @@ def read_task(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
+    """Read one task, with its recurrence block when it has one."""
     facade = _facade(subject)
     task = facade.caldav.get_task(uid)
     if task is None:
@@ -696,53 +720,74 @@ def read_task(
 def _task_update_kwargs(body: TaskUpdateIn) -> dict[str, Any]:
     """Build the entity-level update kwargs from a wire task update.
 
-    A field that was not sent keeps the task's current value. An
-    explicit ``null`` is ignored too: only the ``clear_*`` flags
-    remove a value.
+    A field that was not sent keeps the task's current value. A
+    field that was sent as ``null`` is cleared: the entity layer
+    treats "set this field to None" as a clear (ADR-038, convention
+    P).
     """
+    values = body.patch()
     kwargs: dict[str, Any] = {}
-    if body.title is not None:
-        kwargs["title"] = body.title
-    if body.description is not None:
-        kwargs["description"] = body.description
-    if body.assigned_date is not None:
-        kwargs["assigned_date"] = body.assigned_date
-    if body.clear_assigned_date:
-        kwargs["clear_assigned_date"] = True
-    if body.hard_deadline is not None:
-        kwargs["hard_deadline"] = body.hard_deadline
-    if body.scheduled_start is not None:
-        kwargs["scheduled_start"] = body.scheduled_start
-    if body.clear_scheduled_start:
-        kwargs["clear_scheduled_start"] = True
-    if body.duration_minutes is not None:
-        kwargs["scheduled_duration"] = body.duration_minutes
-    if body.priority is not None:
-        kwargs["priority"] = body.priority
-    if body.project_id is not None:
-        kwargs["project_id"] = body.project_id
-    if body.clear_project_id:
-        kwargs["clear_project_id"] = True
-    if body.status is not None:
-        kwargs["status"] = wire_to_task_status(body.status)
+    if "title" in values:
+        kwargs["title"] = values["title"]
+    if "description" in values:
+        kwargs["description"] = values["description"]
+    if "assigned_date" in values:
+        kwargs["assigned_date"] = values["assigned_date"]
+    if "hard_deadline" in values and "hard_deadline_date" in values:
+        raise HTTPException(
+            status_code=422,
+            detail="send either hard_deadline or hard_deadline_date, not both",
+        )
+    if "hard_deadline_date" in values:
+        kwargs["hard_deadline"] = snap_deadline_date(values["hard_deadline_date"])
+    elif "hard_deadline" in values:
+        kwargs["hard_deadline"] = values["hard_deadline"]
+    if "scheduled_start" in values:
+        kwargs["scheduled_start"] = values["scheduled_start"]
+    if "duration_minutes" in values:
+        kwargs["scheduled_duration"] = values["duration_minutes"]
+    if "priority" in values:
+        kwargs["priority"] = values["priority"]
+    if "project_id" in values:
+        kwargs["project_id"] = values["project_id"]
+    if "status" in values:
+        kwargs["status"] = wire_to_task_status(values["status"])
     return kwargs
 
 
-@router.patch("/tasks/batch", response_model=TaskBatchUpdateOut)
+def _default_task_sort() -> tuple[SortLevel, ...]:
+    """The shared task table sort, as the API's sort levels.
+
+    The Streamlit table and the API's task list use one definition
+    (ADR-038).
+    """
+    return tuple(
+        SortLevel(field=level.field, direction=SortDirection.DESC if level.descending else SortDirection.ASC)
+        for level in TASK_TABLE_DEFAULT_SORT
+    )
+
+
+@router.patch(
+    "/tasks/batch",
+    response_model=TaskBatchUpdateOut,
+    description=(
+        "Apply a batch of task updates in one request.\n\n"
+        "The items are applied in order. The first failing item stops the batch and is "
+        "reported in `errors`; the items applied before it stay applied. The batch is not "
+        "atomic.\n\n"
+        "A write that changes a series-owned field of an occurrence is refused with the "
+        "same message the single-item path returns in its 409.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def batch_update_tasks(
     body: TaskBatchUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskBatchUpdateOut:
     """Apply a batch of task updates in one request.
 
-    The items are applied in order. The first failing item stops the
-    batch and is reported in ``errors``; the items applied before it
-    stay applied. The batch is not atomic, exactly like the per-item
-    loop the CLI used before this endpoint existed.
-
-    A write that changes a series-owned field of an occurrence is
-    refused with the same message the single-item path returns in its
-    409.
+    The patch convention (ADR-038) applies to every item of the
+    batch, with no exception.
     """
     facade = _facade(subject)
     items: list[TaskOut] = []
@@ -769,12 +814,63 @@ def batch_update_tasks(
     return TaskBatchUpdateOut(items=items, errors=errors)
 
 
-@router.patch("/tasks/{uid}", response_model=TaskOut)
+@router.delete(
+    "/tasks/batch",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        200: {
+            "model": TaskBatchDeleteOut,
+            "description": "Some items were refused; the refusals are listed in `errors`.",
+        },
+        204: {"description": "Every task of the batch was deleted."},
+    },
+)
+def batch_delete_tasks(
+    body: TaskBatchDeleteIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> Response:
+    """Delete several tasks in one request.
+
+    The route is declared **before** ``DELETE /tasks/{uid}``: FastAPI
+    matches the routes in declaration order, so a literal path
+    declared after the ``{uid}`` route would be read as the uid of a
+    task named "batch" (ADR-038, the route-ordering rule).
+
+    The deletion is not atomic: every uid is attempted and a uid that
+    cannot be deleted is reported per item. A batch where every task
+    was deleted answers 204; a batch with a refused item answers 200
+    with the deleted uids and the refusals.
+    """
+    facade = _facade(subject)
+    deleted: list[str] = []
+    errors: list[TaskBatchErrorOut] = []
+    for uid in body.uids:
+        try:
+            removed = facade.caldav.delete_task(uid)
+        except ValueError as exc:
+            errors.append(TaskBatchErrorOut(uid=uid, detail=str(exc)))
+            continue
+        if not removed:
+            errors.append(TaskBatchErrorOut(uid=uid, detail="Task not found"))
+            continue
+        deleted.append(uid)
+    if not errors:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    payload = TaskBatchDeleteOut(items=deleted, errors=errors)
+    return JSONResponse(status_code=200, content=payload.model_dump(mode="json"))
+
+
+@router.patch(
+    "/tasks/{uid}",
+    response_model=TaskOut,
+    description=f"Patch one task.\n\n{PATCH_DESCRIPTION}",
+)
 def update_task(
     uid: str,
     body: TaskUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
+    """Patch one task. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     kwargs = _task_update_kwargs(body)
 
@@ -823,51 +919,82 @@ def _series_update_from_wire(body: RecurrenceSeriesUpdateIn) -> SeriesUpdate:
     """Translate the wire series-update payload into the domain model.
 
     A field that was not sent keeps the series' current value; a
-    nullable field that was explicitly sent as ``null`` clears it.
+    field that was sent as ``null`` clears it.
     """
-    dump = body.model_dump(exclude_unset=True)
+    values = body.patch()
     kwargs: dict[str, Any] = {}
-    if dump.get("frequency") is not None:
-        kwargs["frequency"] = RecurrenceFrequency(dump["frequency"].value)
-    if dump.get("interval") is not None:
-        kwargs["interval"] = dump["interval"]
-    if dump.get("anchor") is not None:
-        kwargs["anchor"] = RecurrenceAnchor(dump["anchor"].value)
-    if dump.get("start_date") is not None:
-        kwargs["start_date"] = dump["start_date"]
-    if "end_date" in dump:
-        kwargs["end_date"] = dump["end_date"]
-    if dump.get("clear_end_date"):
-        kwargs["clear_end_date"] = True
-    if "title" in dump:
-        kwargs["title"] = dump["title"]
-    if "description" in dump:
-        kwargs["description"] = dump["description"]
-    if "project_id" in dump:
-        kwargs["project_id"] = dump["project_id"]
-    if "priority" in dump:
-        kwargs["priority"] = dump["priority"]
-    if "duration_minutes" in dump:
-        kwargs["scheduled_duration"] = dump["duration_minutes"]
-    if dump.get("materialized_future_count") is not None:
-        kwargs["materialized_future_count"] = dump["materialized_future_count"]
+    if "frequency" in values:
+        kwargs["frequency"] = RecurrenceFrequency(values["frequency"].value)
+    if "interval" in values:
+        kwargs["interval"] = values["interval"]
+    if "anchor" in values:
+        kwargs["anchor"] = RecurrenceAnchor(values["anchor"].value)
+    if "start_date" in values:
+        kwargs["start_date"] = values["start_date"]
+    if "end_date" in values:
+        kwargs["end_date"] = values["end_date"]
+    if "title" in values:
+        kwargs["title"] = values["title"]
+    if "description" in values:
+        kwargs["description"] = values["description"]
+    if "project_id" in values:
+        kwargs["project_id"] = values["project_id"]
+    if "priority" in values:
+        kwargs["priority"] = values["priority"]
+    if "duration_minutes" in values:
+        kwargs["scheduled_duration"] = values["duration_minutes"]
+    if "materialized_future_count" in values:
+        kwargs["materialized_future_count"] = values["materialized_future_count"]
     return SeriesUpdate(**kwargs)
 
 
-@router.get("/recurrences", response_model=RecurrenceSeriesListOut)
+@router.get(
+    "/recurrences",
+    response_model=RecurrenceSeriesListOut,
+    description=(
+        "List every recurrence series.\n\n"
+        "The discovery path: an agent that knows nothing about the series finds them "
+        "here, with their rule, their dates, their horizon, their status, and their next "
+        "occurrence.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_recurrence_series(
     subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
 ) -> RecurrenceSeriesListOut:
-    """List every recurrence series.
-
-    The discovery path: an agent that knows nothing about the series
-    finds them here, with their rule, their dates, their horizon,
-    their status, and their next occurrence.
-    """
+    """List every recurrence series. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=SERIES_SORT_FIELDS)
     facade = _facade(subject)
     summaries = facade.caldav.list_series_summaries()
     items = [_series_summary_to_wire(summary) for summary in summaries]
-    return RecurrenceSeriesListOut(items=items, total=len(items))
+    if query.q:
+        needle = query.q.lower()
+        items = [i for i in items if needle in (i.title or "").lower()]
+    items = sort_items(items, query.sort)
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
+    return RecurrenceSeriesListOut(items=page, total=total, offset=offset, limit=limit)
+
+
+@router.post("/recurrences/preview", response_model=RecurrencePreviewOut)
+def preview_recurrence(
+    body: RecurrencePreviewIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> RecurrencePreviewOut:
+    """Preview the occurrence dates of a recurrence rule.
+
+    The rule is applied to the anchor date, so the client can show the
+    user what the recurrence will do before it creates anything. The
+    rule itself is the same one the series is created with, so the
+    preview and the series cannot drift.
+    """
+    rule = RecurrenceRule(
+        frequency=RecurrenceFrequency(body.frequency.value),
+        interval=body.interval,
+        anchor=RecurrenceAnchor(body.anchor.value),
+    )
+    dates = [occurrence_date(body.anchor_date, rule, count) for count in range(1, body.count + 1)]
+    return RecurrencePreviewOut(next_occurrence_date=dates[0], occurrence_dates=dates)
 
 
 @router.get("/recurrences/{series_uid}", response_model=RecurrenceSeriesOut)
@@ -919,7 +1046,19 @@ def read_recurrence_series(
     )
 
 
-@router.patch("/recurrences/{series_uid}", response_model=RecurrenceSeriesUpdateOut)
+@router.patch(
+    "/recurrences/{series_uid}",
+    response_model=RecurrenceSeriesUpdateOut,
+    description=(
+        "Apply a series edit.\n\n"
+        "The series edit is the only way to change the schedule of a recurrent task: it "
+        "re-derives the open occurrences of the series and never touches the completed "
+        "history.\n\n"
+        "A cancelled series is final (409). An invalid anchor or an end date before the "
+        "start date is a 422.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def update_recurrence_series(
     series_uid: str,
     body: RecurrenceSeriesUpdateIn,
@@ -927,13 +1066,8 @@ def update_recurrence_series(
 ) -> RecurrenceSeriesUpdateOut:
     """Apply a series edit.
 
-    The series edit is the only way to change the schedule of a
-    recurrent task: it re-derives the open occurrences of the series
-    and never touches the completed history. Every field of the body
-    is optional; an unset field keeps the current value.
-
-    A cancelled series is final (409). An invalid anchor or an end
-    date before the start date is a 422.
+    The patch convention (ADR-038) applies: every field of the body
+    is optional and an unset field keeps the current value.
     """
     facade = _facade(subject)
     series = facade.caldav.get_series(series_uid)
@@ -1005,30 +1139,43 @@ def delete_task(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/journals", response_model=JournalListOut)
+@router.get(
+    "/journals",
+    response_model=JournalListOut,
+    description=(
+        "List the journal entries.\n\n"
+        "The `type` filter is repeatable: `?type=daily&type=weekly` answers with the "
+        "entries of either type.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_journals(
     subject: Annotated[str, Depends(current_subject)],
-    entry_type: Annotated[str | None, Query(alias="type")] = None,
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    entry_types: Annotated[list[str] | None, Query(alias="type")] = None,
     project_id: Annotated[str | None, Query()] = None,
     task_id: Annotated[str | None, Query()] = None,
-    search_query: Annotated[str | None, Query()] = None,
     reference_date_start: Annotated[str | None, Query(alias="date_start")] = None,
     reference_date_end: Annotated[str | None, Query(alias="date_end")] = None,
-    sort_by: Annotated[list[str] | None, Query()] = None,
-    order: Annotated[str, Query()] = "desc",
-    offset: Annotated[int | None, Query()] = None,
-    limit: Annotated[int, Query()] = 50,
 ) -> JournalListOut:
+    """List the journal entries. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=JOURNAL_SORT_FIELDS, default_order="desc")
     facade = _facade(subject)
     project_names = _project_name_lookup(facade)
     all_entries = facade.journal.list_entries()
 
-    if entry_type:
-        try:
-            wanted = EntryType(entry_type)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=f"unknown entry_type: {entry_type}") from e
-        all_entries = [e for e in all_entries if e.type == wanted]
+    if entry_types:
+        # The type filter is a multi-select: the parameter is
+        # repeatable and the answer is the union of the types
+        # (ADR-038, convention Q: "equality, many values"). One
+        # value still means one type.
+        wanted: set[EntryType] = set()
+        for raw in entry_types:
+            try:
+                wanted.add(EntryType(raw))
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=f"unknown entry_type: {raw}") from e
+        all_entries = [e for e in all_entries if e.type in wanted]
 
     if reference_date_start:
         start = datetime.fromisoformat(reference_date_start).date()
@@ -1039,8 +1186,8 @@ def list_journals(
         end = datetime.fromisoformat(reference_date_end).date()
         all_entries = [e for e in all_entries if (e.reference_date if e.reference_date is not None else e.date) <= end]
 
-    if search_query:
-        needle = search_query.lower()
+    if query.q:
+        needle = query.q.lower()
         all_entries = [e for e in all_entries if (e.title and needle in e.title.lower()) or needle in e.content.lower()]
 
     if project_id:
@@ -1059,7 +1206,8 @@ def list_journals(
         # entry frontmatter, not in the body, so no name lookup is
         # needed here.
         all_wire = [i for i in all_wire if i.task_id == task_id]
-    page, total, offset, limit = _paginate(all_wire, offset, limit)
+    all_wire = sort_items(all_wire, query.sort)
+    page, total, offset, limit = paginate(all_wire, query.offset, query.limit)
     return JournalListOut(
         items=page,
         total=total,
@@ -1073,6 +1221,12 @@ def create_journal(
     body: JournalEntryCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
+    """Create a journal entry.
+
+    The date is the entry's creation date and is not editable
+    afterwards. A `task_id` or a `project_id` links the entry to that
+    task or project.
+    """
     facade = _facade(subject)
     project_names = _project_name_lookup(facade)
     content = body.content
@@ -1110,11 +1264,49 @@ def create_journal(
     return _journal_to_wire(saved, project_names)
 
 
+@router.get("/journals/period", response_model=JournalPeriodOut)
+def read_journal_period(
+    subject: Annotated[str, Depends(current_subject)],
+    entry_type: Annotated[EntryType, Query(alias="type")] = EntryType.DAILY,
+    on_date: Annotated[date | None, Query(alias="date")] = None,
+) -> JournalPeriodOut:
+    """The entry that owns a period.
+
+    The period anchor is normalized by the journal facade: the day
+    itself for a daily or a briefing entry, the Monday of the week
+    for a weekly one, the first of the month for a monthly one and
+    January 1 for a yearly one.
+
+    The entry is ``None`` when the period has no entry yet, so the
+    caller can create one.
+
+    This route is declared **before** ``GET /journals/{uid}``:
+    FastAPI matches the routes in declaration order, so a
+    ``/journals/period`` declared after it would be read as the entry
+    whose uid is the literal string "period" (ADR-038, the
+    route-ordering rule).
+    """
+    facade = _facade(subject)
+    # The day is resolved per request: a default evaluated when the
+    # module was imported would freeze the "today" of the server's
+    # start-up.
+    the_day = on_date if on_date is not None else date.today()
+    entry = facade.journal.find_for_period(entry_type, the_day)
+    project_names = _project_name_lookup(facade)
+    return JournalPeriodOut(
+        type=entry_type,
+        date=the_day,
+        reference_date=entry.reference_date if entry is not None else None,
+        entry=_journal_to_wire(entry, project_names) if entry is not None else None,
+    )
+
+
 @router.get("/journals/{uid}", response_model=JournalEntryOut)
 def read_journal(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
+    """Read one journal entry."""
     facade = _facade(subject)
     entry = facade.journal.get_entry(uid)
     if entry is None:
@@ -1122,52 +1314,52 @@ def read_journal(
     return _journal_to_wire(entry, _project_name_lookup(facade))
 
 
-@router.patch("/journals/{uid}", response_model=JournalEntryOut)
+@router.patch(
+    "/journals/{uid}",
+    response_model=JournalEntryOut,
+    description=f"Patch one journal entry.\n\n{PATCH_DESCRIPTION}",
+)
 def update_journal(
     uid: str,
     body: JournalEntryUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
+    """Patch one journal entry. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     existing = facade.journal.get_entry(uid)
     if existing is None:
         raise HTTPException(status_code=404, detail="Journal entry not found")
 
     project_names = _project_name_lookup(facade)
+    values = body.patch()
 
-    title = body.title if body.title is not None else existing.title
-    content = body.content if body.content is not None else existing.content
+    title = values["title"] if "title" in values else existing.title
+    content = values["content"] if "content" in values else existing.content
     # ``date`` and ``reference_date`` are creation-time only. The
     # update wire model intentionally does not accept them; using
     # ``existing`` keeps the period anchor stable across edits.
     type_ = existing.type
 
-    if body.project_id is not None or body.clear_project_id:
-        new_uid: str | None = None
-        if body.clear_project_id:
-            new_uid = None
-        elif body.project_id is not None:
-            if body.project_id not in project_names:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"unknown project_id: {body.project_id}",
-                )
-            new_uid = body.project_id
+    if "project_id" in values:
+        new_uid: str | None = values["project_id"]
+        if new_uid is not None and new_uid not in project_names:
+            raise HTTPException(
+                status_code=400,
+                detail=f"unknown project_id: {new_uid}",
+            )
         content = _apply_project_footer(content, new_uid, project_names)
 
     # The task link is preserved when the field is omitted. Only a
     # newly supplied UID is validated, so an entry that points at a
     # deleted task can still be edited.
     task_id = existing.task_id
-    if body.clear_task_id:
-        task_id = None
-    elif body.task_id is not None:
-        if facade.caldav.get_task(body.task_id) is None:
+    if "task_id" in values:
+        task_id = values["task_id"]
+        if task_id is not None and facade.caldav.get_task(task_id) is None:
             raise HTTPException(
                 status_code=400,
-                detail=f"unknown task_id: {body.task_id}",
+                detail=f"unknown task_id: {task_id}",
             )
-        task_id = body.task_id
 
     entry = Entry(
         uid=uid,
@@ -1193,6 +1385,7 @@ def delete_journal(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
+    """Delete one journal entry."""
     facade = _facade(subject)
     if not facade.journal.delete_entry(uid):
         raise HTTPException(status_code=404, detail="Journal entry not found")
@@ -1207,40 +1400,47 @@ def _time_log_to_wire(entry) -> TimeLogEntryOut:
     return TimeLogEntryOut.model_validate(entry)
 
 
-@router.get("/time_log", response_model=TimeLogListOut)
+@router.get(
+    "/time_log",
+    response_model=TimeLogListOut,
+    description=(
+        "List the time log entries.\n\n"
+        "With no filters the endpoint returns every entry, completed and in-progress "
+        "alike. `active_only=true` narrows the result to in-progress sessions, and "
+        "`status=X` exact-matches one status value. Sending no filter is therefore not "
+        "the same as asking for completed records only: pass `status=completed` for "
+        "that.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_time_log(
     subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
     task_id: Annotated[str | None, Query()] = None,
-    time_log_status: Annotated[Status | None, Query(alias="status")] = None,
+    time_log_status: Annotated[list[Status] | None, Query(alias="status")] = None,
     active_only: Annotated[bool, Query()] = False,
-    sort_by: Annotated[list[str] | None, Query()] = None,
-    order: Annotated[str, Query()] = "asc",
-    offset: Annotated[int | None, Query()] = None,
-    limit: Annotated[int, Query()] = 100,
 ) -> TimeLogListOut:
-    """List time log entries.
-
-    With no filters the endpoint returns every entry, completed and
-    in-progress alike. ``active_only=true`` narrows the result to
-    in-progress sessions, and ``status=X`` exact-matches one status
-    value. Sending no filter is therefore not the same as asking for
-    completed records only: pass ``status=completed`` for that.
-    """
+    """List the time log entries. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=TIME_LOG_SORT_FIELDS)
     facade = _facade(subject)
-    entity_status = wire_to_task_status(time_log_status) if time_log_status is not None else None
+    statuses = [wire_to_task_status(s) for s in time_log_status] if time_log_status else None
     # No explicit filter means "everything"; the caldav default
     # (completed only) stays untouched for its internal callers.
-    scope = "all" if not active_only and entity_status is None else "completed"
+    scope = "all" if not active_only and statuses is None else "completed"
     all_entries = facade.caldav.list_time_log(
         task_id=task_id,
-        status=entity_status,
+        status=statuses[0] if statuses and len(statuses) == 1 else None,
         active_only=active_only,
-        sort_by=sort_by,
-        sort_order=order,
         scope=scope,
     )
+    if statuses and len(statuses) > 1:
+        all_entries = [e for e in all_entries if e.status in statuses]
     items = [_time_log_to_wire(e) for e in all_entries]
-    page, total, offset, limit = _paginate(items, offset, limit)
+    if query.q:
+        needle = query.q.lower()
+        items = [i for i in items if needle in i.label.lower()]
+    items = sort_items(items, query.sort)
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
     return TimeLogListOut(
         items=page,
         total=total,
@@ -1249,16 +1449,95 @@ def list_time_log(
     )
 
 
+@router.get("/time_log/active", response_model=ActiveSessionsOut)
+def list_active_time_log(
+    subject: Annotated[str, Depends(current_subject)],
+) -> ActiveSessionsOut:
+    """The running focus sessions.
+
+    The clock's route. It answers with exactly what the clock needs:
+    the running sessions (a time log entry whose status is not
+    ``completed``), newest first, and the number of them. It is not
+    the list endpoint with a different name: the list endpoint is a
+    page of the full payload, and the clock polls it on every route
+    of the app every five seconds.
+
+    The route is declared **before** ``GET /time_log/{uid}`` on
+    purpose: FastAPI matches the routes in declaration order, so a
+    literal route declared after a ``{uid}`` route is unreachable
+    and "active" would be read as a uid.
+    """
+    facade = _facade(subject)
+    entries = facade.caldav.list_time_log(active_only=True, scope="all")
+    # The most recent session first: the clock shows the newest one.
+    entries.sort(key=lambda entry: (entry.start, entry.uid), reverse=True)
+    sessions = [_active_session_to_wire(facade, entry) for entry in entries]
+    return ActiveSessionsOut(sessions=sessions, count=len(sessions))
+
+
+def _active_session_to_wire(facade: Facade, entry) -> ActiveSessionOut:
+    """One running session, in the clock's shape.
+
+    The aligned task's title is resolved here, so the clock needs one
+    request and no second lookup. A task that was deleted in the
+    meantime leaves the title empty; the uid is still there.
+    """
+    task_title = None
+    if entry.task_id is not None:
+        task = facade.caldav.get_task(entry.task_id)
+        if task is not None:
+            task_title = task.title
+    return ActiveSessionOut(
+        uid=entry.uid,
+        label=entry.label,
+        start=entry.start,
+        due=entry.due,
+        mode=TimeLogMode(entry.mode.value),
+        status=TimeLogStatusWire(entry.status.value),
+        category=entry.category,
+        task_id=entry.task_id,
+        task_title=task_title,
+        description=entry.description,
+        last_milestone_minutes=entry.last_milestone_minutes or 0,
+    )
+
+
 @router.get("/time_log/{uid}", response_model=TimeLogEntryOut)
 def read_time_log(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TimeLogEntryOut:
+    """Read one time log entry: a logged session, running or finished."""
     facade = _facade(subject)
     entry = facade.caldav.get_time_log_entry(uid)
     if entry is None:
         raise HTTPException(status_code=404, detail="Time log entry not found")
     return _time_log_to_wire(entry)
+
+
+@router.patch(
+    "/time_log/{uid}",
+    response_model=TimeLogEntryOut,
+    description=(
+        "Edit a logged focus session.\n\n"
+        "The label, the start, the status, the mode and the category cannot be emptied.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
+def update_time_log(
+    uid: str,
+    body: TimeLogEntryUpdateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> TimeLogEntryOut:
+    """Edit a logged focus session. The patch convention (ADR-038) applies."""
+    facade = _facade(subject)
+    if facade.caldav.get_time_log_entry(uid) is None:
+        raise HTTPException(status_code=404, detail="Time log entry not found")
+    values = body.patch()
+    updated = facade.caldav.update_time_log_entry(uid, TimeLogEntryUpdate(**values))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Time log entry not found")
+    return _time_log_to_wire(updated)
 
 
 # ---------------------------------------------------------------------------
@@ -1315,6 +1594,9 @@ def lodge_completed_focus_session(
     session the user did not track live. Fires the XP event for the
     session duration. A provided ``task_id`` must name an existing
     task (400 otherwise).
+
+    ``complete_task`` completes the aligned task as well, in the same
+    request: the user says the work is done when they log it.
     """
     facade = _facade(subject)
     _ensure_task_exists(facade, body.task_id)
@@ -1326,6 +1608,8 @@ def lodge_completed_focus_session(
         task_id=body.task_id,
         description=body.description,
     )
+    if body.complete_task and body.task_id is not None:
+        facade.complete_task(body.task_id)
     return _time_log_to_wire(entry)
 
 
@@ -1348,7 +1632,10 @@ def stop_focus_session(
         raise HTTPException(status_code=409, detail="Session already completed")
     completed_at = body.completed_at if body is not None and body.completed_at is not None else datetime.now(UTC)
     actual_due = existing.due if existing.due is not None else completed_at
-    category = body.category.value if body is not None and body.category is not None else None
+    # The category is passed as the enum, not as its string: the
+    # domain writes it onto the entry, and the iCal layer reads
+    # ``entry.category.value``.
+    category = body.category if body is not None else None
     updated = facade.stop_session(
         uid,
         actual_due=actual_due,
@@ -1372,6 +1659,29 @@ def discard_focus_session(
         raise HTTPException(status_code=404, detail="Session not found")
     if not facade.discard_session(uid):
         raise HTTPException(status_code=404, detail="Session not found")
+
+
+# ---------------------------------------------------------------------------
+# Category inference
+# ---------------------------------------------------------------------------
+
+
+@router.post("/categories/infer", response_model=CategoryInferOut)
+def infer_session_category(
+    body: CategoryInferIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> CategoryInferOut:
+    """The category a session would be saved as.
+
+    The inference is the domain's (ADR-014's category rules): an
+    aligned task means ``work``, then the history of the same label,
+    then the keyword rules. The answer is ``null`` when there is no
+    confident signal; the caller decides the fallback (the focus page
+    falls back to ``personal``).
+    """
+    facade = _facade(subject)
+    inferred = CategoryFacade(facade.caldav).infer(body.label, body.task_id)
+    return CategoryInferOut(category=inferred)
 
 
 # ---------------------------------------------------------------------------
@@ -1402,7 +1712,8 @@ def get_statistics(
     # get_task() per distinct task id. The old per-task loop was an N+1
     # CalDAV REPORT storm (55+ tasks => 55+ round-trips => ~20s). One
     # REPORT returns every task; missing ids (deleted) fall back below.
-    all_task_titles = {t.uid: t.title for t in facade.caldav.list_tasks()}
+    tasks = facade.caldav.list_tasks()
+    all_task_titles = {t.uid: t.title for t in tasks}
     task_titles = {tid: all_task_titles.get(tid, "(deleted)") for tid in task_ids}
 
     rollup = compute_rollup(
@@ -1422,6 +1733,7 @@ def get_statistics(
             tasks_touched=rollup.kpis.tasks_touched,
             minutes_by_category=rollup.kpis.minutes_by_category,
         ),
+        tasks_completed=count_completed_tasks(tasks, StatsPeriod(period.value), date.today()),
         daily=[
             DailyPointOut(
                 day=p.day,
@@ -1455,7 +1767,108 @@ def get_statistics(
                 task_title=s.task_title,
                 mode=TimeLogMode(s.mode),
                 duration_seconds=s.duration_seconds,
+                category=TimeLogCategory(s.category.value),
             )
             for s in rollup.recent
         ],
     )
+
+
+# ---------------------------------------------------------------------------
+# The calendar events
+# ---------------------------------------------------------------------------
+
+
+def _event_to_wire(event) -> EventOut:
+    """Translate an :class:`Event` entity to the wire model."""
+    return EventOut(
+        uid=event.uid,
+        summary=event.summary,
+        start=event.start,
+        end=event.end,
+        location=event.location,
+        description=event.description,
+        status=EventStatusWire(event.status.value),
+        task_id=event.task_id,
+        created=event.created,
+        modified=event.modified,
+    )
+
+
+def _default_event_sort() -> tuple[SortLevel, ...]:
+    """The default sort of the event list: the start, then the uid."""
+    return (SortLevel(field="start"), SortLevel(field="uid"))
+
+
+def _event_overlaps(event, start: datetime | None, end: datetime | None) -> bool:
+    """True when the event's span overlaps the half-open window.
+
+    The window is ``[start, end)``: an event that ends exactly at the
+    window's start is outside it, and so is an event that starts
+    exactly at the window's end. The CalDAV time-range (RFC 4791 9.9)
+    is inclusive on both ends, so the window is applied again here and
+    is the source of truth for the answer.
+    """
+    if start is not None and event.end <= start:
+        return False
+    if end is not None and event.start >= end:
+        return False
+    return True
+
+
+@router.get(
+    "/events",
+    response_model=EventListOut,
+    description=(
+        "List the calendar events of a window.\n\n"
+        "The window is the `start` and `end` pair; both are optional and an absent window "
+        "means every event. The window is half-open, so an event that starts exactly at "
+        "`end` is outside it.\n\n"
+        "The two bounds are the window of the collection itself, not a filter on one field "
+        "of an event, so they are named `start` and `end` and not `start_start` and "
+        "`start_end`.\n\n"
+        "The free-text filter matches the summary and the description. The default sort is "
+        "the start, then the uid.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
+def list_events(
+    subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    start: Annotated[
+        datetime | None,
+        Query(description="The start of the window. The window is half-open: [start, end)."),
+    ] = None,
+    end: Annotated[
+        datetime | None,
+        Query(description="The end of the window. The window is half-open: [start, end)."),
+    ] = None,
+    status: Annotated[
+        list[EventStatusWire] | None,
+        Query(description="The event statuses. Repeatable. Every status when absent."),
+    ] = None,
+) -> EventListOut:
+    """List the calendar events of a window. The collection convention (ADR-038) applies."""
+    query = resolve_collection(params, allowed_sort_fields=EVENT_SORT_FIELDS)
+    facade = _facade(subject)
+    events = facade.caldav.list_events(start=start, end=end)
+
+    if start is not None or end is not None:
+        events = [e for e in events if _event_overlaps(e, start, end)]
+
+    if status:
+        wanted = {value.value for value in status}
+        events = [e for e in events if e.status.value in wanted]
+
+    if query.q:
+        needle = query.q.lower()
+        events = [
+            e
+            for e in events
+            if needle in e.summary.lower() or (e.description is not None and needle in e.description.lower())
+        ]
+
+    items = [_event_to_wire(e) for e in events]
+    items = sort_items(items, query.sort if query.sort else _default_event_sort())
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
+    return EventListOut(items=page, total=total, offset=offset, limit=limit)

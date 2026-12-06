@@ -29,7 +29,7 @@ import yaml
 from pydantic import BaseModel, field_validator
 
 from ..configs import DEFAULT_APP_NAME, DEFAULT_STATE_HOME, Configs, resolve_config_path
-from ..onboarding import STATE_FILENAME, OnboardingFacade
+from ..settings.facade import SettingsFacade
 from .password import hash_password, needs_rehash, verify_hash
 
 logger = logging.getLogger(__name__)
@@ -186,14 +186,24 @@ def verify_credentials(username: str, password: str) -> bool:
 
 
 def _write_initial_onboarding_state(username: str) -> None:
-    """Give a brand-new account its onboarding state file.
+    """Give a brand-new account its onboarding decision.
 
-    The file's existence is the signal that an account predates
-    the onboarding wizard, so it has to be written when the
-    account is created. ADR-032.
+    The decision lives in the ``onboarding`` section of the user's
+    ``configs.yaml``: the presence of the section is the signal that
+    the account was created after the wizard shipped and has to be
+    offered it. ADR-032.
     """
     configs = Configs(yaml_path=resolve_config_path(username))
-    OnboardingFacade(configs.paths.state / STATE_FILENAME).initialise()
+    SettingsFacade(configs).write_onboarding_section(
+        {
+            "completed": False,
+            "skipped": False,
+            "started_at": None,
+            "completed_at": None,
+            "current_step": None,
+            "attempts": 0,
+        }
+    )
 
 
 def create_user(username: str, password: str) -> None:

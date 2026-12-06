@@ -120,8 +120,11 @@ class MockCalDAVFacade:
             return None
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
-            if value is not None:
-                setattr(project, key, value)
+            # A field that was sent as None is cleared (ADR-038,
+            # convention P). The status has no empty state.
+            if value is None and key == "status":
+                continue
+            setattr(project, key, value)
         project.modified = self._now()
 
         if update_data.get("status") in (ProjectStatus.CANCELED, ProjectStatus.COMPLETED):
@@ -245,7 +248,7 @@ class MockCalDAVFacade:
             raise ValueError(
                 f"task {uid} is an occurrence of recurrence series {series_uid}; "
                 f"its {', '.join(changed)} {verb} owned by the series. "
-                f"Edit the series with PATCH /productivity/recurrences/{series_uid} instead.",
+                f"Edit the series with PATCH /api/v1/productivity/recurrences/{series_uid} instead.",
             )
 
         update_data = data.model_dump(exclude_unset=True)
@@ -477,10 +480,12 @@ class MockCalDAVFacade:
         entry = self._time_log.get(uid)
         if entry is None:
             return None
+        # Every field that was sent is set, including an explicit
+        # null: a cleared field is cleared (ADR-038's patch
+        # convention). The CalDAV layer behaves the same way.
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
-            if value is not None:
-                setattr(entry, key, value)
+            setattr(entry, key, value)
         return entry
 
     def stop_time_log_entry(
@@ -500,6 +505,12 @@ class MockCalDAVFacade:
         entry.completed_at = to_utc_optional(completed_at)
         entry.status = TimeLogStatus.COMPLETED
         if category is not None:
+            # The CalDAV layer writes ``entry.category.value`` into the
+            # iCal component, so the category has to be the enum and
+            # not its string. The mock refuses the string, so a caller
+            # that passes one fails here too.
+            if not isinstance(category, TimeLogCategory):
+                raise TypeError(f"category must be a TimeLogCategory, got {type(category).__name__}")
             entry.category = category
         entry.modified = self._now()
         return entry

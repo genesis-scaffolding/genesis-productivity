@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useState } from "react";
+import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+
+import { ApiError } from "@/api/client";
+import { useDeleteTask, useUpdateTask } from "@/api/mutations";
+import { useProjects, useTasksByIds } from "@/api/queries";
+import type { TaskOut, TaskUpdateBody } from "@/api/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FocusStartDialog } from "@/components/FocusStartDialog";
+import { LogSessionDialog } from "@/components/LogSessionDialog";
+import { DataTable, type Column } from "@/components/table/DataTable";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useToast } from "@/providers/toast-provider";
+import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
+import type { SortSpec } from "@/lib/query-params";
+import {
+  DEFAULT_TASK_COLUMNS,
+  TASK_COLUMN_IDS,
+  type TaskColumnId,
+} from "@/lib/task-sort";
+import { TaskBulkBar } from "./TaskBulkBar";
+import { TaskFilters as TaskFilterControls } from "./TaskFilters";
+import { TaskFormDialog } from "./TaskFormDialog";
+import { buildTaskColumns } from "./task-columns";
+import type { TaskBulkActionId } from "./task-bulk";
+
+const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
+
+function readStoredColumns(): TaskColumnId[] {
+  try {
+    const raw = window.localStorage.getItem(COLUMN_STORAGE_KEY);
+    if (!raw) return DEFAULT_TASK_COLUMNS;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_TASK_COLUMNS;
+    const columns = parsed.filter((value): value is TaskColumnId =>
+      (TASK_COLUMN_IDS as readonly string[]).includes(value as string),
+    );
+    return columns.length > 0 ? columns : DEFAULT_TASK_COLUMNS;
+  } catch {
+    return DEFAULT_TASK_COLUMNS;
+  }
+}
+
+export interface TaskTableProps {
+  // --- the data -----------------------------------------------------------
+  /** The rows of the current page. */
+  rows: TaskOut[];
+  /** The rows are loading. */
+  loading?: boolean;
+  /** The number of rows that match the filters. */
+  total: number;
+  /** The page number (1-based). */
+  page: number;
+  /** The page size. */
+  pageSize: number;
+  /** The page change. */
+  onPageChange: (page: number) => void;
+
+  // --- the filters -------------------------------------------------------
+  /** Filters the caller imposes. Applied on top of the user's own filters. */
+  fixedFilters?: TaskFilters;
+  /** The user's own filters. The caller reads them from the URL. */
+  filters: TaskFilters;
+  /** The filter change. The caller writes it back to the URL. */
+  onFiltersChange: (filters: TaskFilters) => void;
+  /** The status filter. */
+  status: TaskStatusFilter;
+  /** The status filter change. */
+  onStatusChange: (status: TaskStatusFilter) => void;
+  /** The filter controls to hide, because the caller fixed them. */
+  hiddenFilters?: Array<keyof TaskFilters>;
+
+  // --- the sort ----------------------------------------------------------
+  /** The server-driven sort. */
+  sort: SortSpec[];
+  /** The sort change. */
+  onSortChange: (sort: SortSpec[]) => void;
+  /** The sort the table falls back to. */
+  defaultSort?: SortSpec[];
+
+  // --- the columns -------------------------------------------------------
+  /** The visible columns. The caller owns them when it passes them. */
+  columns?: TaskColumnId[];
+  /** The column change. */
+  onColumnsChange?: (columns: TaskColumnId[]) => void;
+  /** The row density. */
+  density?: "comfortable" | "compact";
+
+  // --- the selection and the actions -------------------------------------
+  /** The table offers the selection. */
+  selectable?: boolean;
+  /** The bulk actions the bar offers. */
+  bulkActions?: TaskBulkActionId[];
+  /**
+   * Where the "Open" affordance of a row points.
+   *
+   * It is a URL, not a callback: the affordance is a real anchor, so
+   * it can be middle-clicked and copied (ADR-037 section 6.5 A).
+   */
+  openHref: (task: TaskOut) => string;
+  /** The columns whose cells are editable. */
+  editableColumns?: TaskColumnId[];
+
+  // --- the presentation --------------------------------------------------
+  /** The state of a table with no rows. */
+  emptyState?: React.ReactNode;
+  /** The table's caption. */
+  caption?: string;
+}
+
+/**
+ * The task table.
+ *
+ * It knows the task columns, the task cell renderers, the task row
+ * actions, which cells are editable and the bulk actions. It knows
+ * nothing about the page it is on: it takes rows, the filters, the
+ * sort and the page as props. It navigates nowhere itself: the "Open"
+ * affordance is an anchor built from the `openHref` the caller gives
+ * it, so the URL of the row is the browser's, not the router's.
+ *
+ * The selection lives here, in one `useState`: it is not shareable and
+ * it must not survive a navigation. It is keyed by the task uid, never
+ * by the row index (ADR-034).
+ */
+export function TaskTable({
+  rows,
+  loading = false,
+  total,
+  page,
+  pageSize,
+  onPageChange,
+  fixedFilters,
+  filters,
+  onFiltersChange,
+  status,
+  onStatusChange,
+  hiddenFilters = [],
+  sort,
+  onSortChange,
+  defaultSort,
+  columns,
+  onColumnsChange,
+  density = "comfortable",
+  selectable = false,
+  bulkActions,
+  openHref,
+  editableColumns = ["title", "status", "priority", "project"],
+  emptyState,
+  caption,
+}: TaskTableProps) {
+  const projectsQuery = useProjects();
+  const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
+
+  const updateTask = useUpdateTask();
+  const deleteTask = useDeleteTask();
+  const toast = useToast();
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
+  const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
+  const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
+  const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
+  const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
+
+  const activeColumns = columns ?? internalColumns;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(internalColumns));
+    } catch {
+      // The column choice is a convenience; a browser that refuses to
+      // store it still works.
+    }
+  }, [internalColumns]);
+
+  function changeColumns(next: TaskColumnId[]) {
+    setInternalColumns(next);
+    onColumnsChange?.(next);
+  }
+
+  function patch(uid: string, body: TaskUpdateBody) {
+    updateTask.mutate(
+      { uid, body },
+      {
+        onError: (error) => {
+          toast.push(error instanceof ApiError ? error.message : "The change was refused.", "danger");
+        },
+      },
+    );
+  }
+
+  function toggleColumn(columnId: TaskColumnId, checked: boolean) {
+    const next = checked
+      ? [...activeColumns, columnId].filter(
+          (value, index, all) => all.indexOf(value) === index && TASK_COLUMN_IDS.includes(value),
+        )
+      : activeColumns.filter((value) => value !== columnId);
+    changeColumns(next);
+  }
+
+  const taskColumns = useMemo(
+    () =>
+      buildTaskColumns({
+        projects,
+        editableColumns,
+        showProject: activeColumns.includes("project"),
+        onPatch: patch,
+        openHref,
+      }),
+    // The columns are rebuilt when the projects or the visible columns
+    // change; the patch function is stable enough for the table.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projects, activeColumns, editableColumns, openHref],
+  );
+
+  const visibleColumns = useMemo(
+    () => taskColumns.filter((column) => activeColumns.includes(column.id as TaskColumnId)),
+    [taskColumns, activeColumns],
+  );
+
+  const effectiveSort = sort.length > 0 ? sort : (defaultSort ?? []);
+
+  const actionsColumn: Column<TaskOut> = {
+    id: "actions",
+    header: "",
+    width: "4%",
+    render: (task) => (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={`The actions of ${task.title}`}>
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild>
+            <Link to={openHref(task)}>Open</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
+            <Play aria-hidden="true" className="size-4" />
+            Focus
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setLoggingTask(task)}>
+            <SquarePen aria-hidden="true" className="size-4" />
+            Log session
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setEditingTask(task)}>
+            <Pencil aria-hidden="true" className="size-4" />
+            Edit
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="text-danger"
+            onSelect={() => setDeletingTask(task)}
+          >
+            <Trash2 aria-hidden="true" className="size-4" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
+  };
+
+  const allColumns = [...visibleColumns, actionsColumn];
+  const visibleIds = useMemo(() => new Set(rows.map((task) => task.uid)), [rows]);
+
+  // The selection survives a page change and a filter change, so the
+  // selected tasks are not always the tasks on the page. The ones
+  // that are not on the page are read from the API, so the bulk bar
+  // can name them before it acts on them.
+  const offPageIds = useMemo(
+    () => [...selectedIds].filter((uid) => !visibleIds.has(uid)),
+    [selectedIds, visibleIds],
+  );
+  const offPageQueries = useTasksByIds(offPageIds);
+  const selectedTasks = useMemo(() => {
+    const onPage = rows.filter((task) => selectedIds.has(task.uid));
+    const offPage = offPageQueries
+      .map((query) => query.data)
+      .filter((task): task is TaskOut => task !== undefined);
+    return [...onPage, ...offPage];
+  }, [rows, selectedIds, offPageQueries]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-ink-muted">
+          {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
+        </p>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" size="sm">
+              Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Columns</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {TASK_COLUMN_IDS.map((columnId) => (
+              <DropdownMenuCheckboxItem
+                key={columnId}
+                checked={activeColumns.includes(columnId)}
+                onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                {columnId}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <TaskFilterControls
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+        status={status}
+        onStatusChange={onStatusChange}
+        hiddenFilters={hiddenFilters}
+        fixedFilters={fixedFilters}
+      />
+
+      <DataTable<TaskOut>
+        columns={allColumns}
+        rows={rows}
+        getRowId={(task) => task.uid}
+        sort={effectiveSort}
+        onSortChange={onSortChange}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={onPageChange}
+        selectable={selectable}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
+        loading={loading}
+        density={density}
+        caption={caption}
+        emptyState={emptyState ?? "No tasks to show."}
+        onEditError={(message) => toast.push(message, "danger")}
+      />
+
+      {selectable ? (
+        <TaskBulkBar
+          selectedIds={selectedIds}
+          selectedTasks={selectedTasks}
+          visibleIds={visibleIds}
+          projects={projects}
+          actions={bulkActions}
+          onClear={() => setSelectedIds(new Set())}
+        />
+      ) : null}
+
+      <TaskFormDialog
+        open={editingTask !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingTask(null);
+        }}
+        task={editingTask}
+        projects={projects}
+      />
+
+      {focusingTask ? (
+        <FocusStartDialog
+          key={`focus-${focusingTask.uid}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setFocusingTask(null);
+          }}
+          taskId={focusingTask.uid}
+        />
+      ) : null}
+
+      {loggingTask ? (
+        <LogSessionDialog
+          key={`log-${loggingTask.uid}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setLoggingTask(null);
+          }}
+          taskId={loggingTask.uid}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={deletingTask !== null}
+        title={`Delete "${deletingTask?.title ?? ""}"?`}
+        description="This cannot be undone."
+        busy={deleteTask.isPending}
+        onConfirm={() => {
+          const task = deletingTask;
+          if (!task) return;
+          deleteTask.mutate(task.uid, {
+            onSuccess: () => {
+              toast.push(`Deleted: ${task.title}`, "success");
+              setDeletingTask(null);
+            },
+            onError: (error) => {
+              toast.push(error instanceof ApiError ? error.message : "The delete failed.", "danger");
+            },
+          });
+        }}
+        onOpenChange={(open) => {
+          if (!open) setDeletingTask(null);
+        }}
+      />
+    </div>
+  );
+}

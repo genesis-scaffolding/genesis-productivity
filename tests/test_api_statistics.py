@@ -1,4 +1,4 @@
-"""Unit tests for the ``/productivity/statistics`` endpoint.
+"""Unit tests for the ``/api/v1/productivity/statistics`` endpoint.
 
 Uses the fast ``api_server`` and ``api_server_with_mock`` fixtures
 from ``conftest.py``. The endpoint's aggregation logic is
@@ -7,7 +7,7 @@ wire-shape and auth behaviour.
 
 The ``api_server_with_mock`` fixture exposes the underlying
 ``MockCalDAVFacade`` so tests can seed time log entries — there is no
-``POST /productivity/time_log`` endpoint, only the read-only list and
+``POST /api/v1/productivity/time_log`` endpoint, only the read-only list and
 detail endpoints.
 """
 
@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from genesis.category.enums import TimeLogCategory
 from genesis.entities import (
     TaskCreate,
+    TaskStatus,
     TimeLogEntry,
     TimeLogEntryCreate,
     TimeLogMode,
@@ -31,7 +32,7 @@ from tests.mock_caldav import MockCalDAVFacade
 
 def _login(client: TestClient) -> str:
     resp = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={
             "username": "default",
             "password": "test-pw",
@@ -74,7 +75,7 @@ def _seed_session(
 
 
 def test_statistics_requires_bearer_token(api_server: TestClient) -> None:
-    resp = api_server.get("/productivity/statistics")
+    resp = api_server.get("/api/v1/productivity/statistics")
     assert resp.status_code == 401
 
 
@@ -86,7 +87,7 @@ def test_statistics_requires_bearer_token(api_server: TestClient) -> None:
 def test_statistics_default_period_is_this_week(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/statistics",
+        "/api/v1/productivity/statistics",
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
@@ -118,7 +119,7 @@ def test_statistics_with_one_completed_session(
     )
 
     resp = client.get(
-        "/productivity/statistics?period=this-week",
+        "/api/v1/productivity/statistics?period=this-week",
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
@@ -159,7 +160,7 @@ def test_statistics_with_one_completed_session(
 def test_statistics_accepts_each_period_label(api_server: TestClient, period: str) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        f"/productivity/statistics?period={period}",
+        f"/api/v1/productivity/statistics?period={period}",
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
@@ -187,7 +188,7 @@ def test_statistics_today_counts_only_todays_sessions(
         )
 
     resp = client.get(
-        "/productivity/statistics?period=today",
+        "/api/v1/productivity/statistics?period=today",
         headers=_auth(token),
     )
     assert resp.status_code == 200, resp.text
@@ -200,7 +201,7 @@ def test_statistics_today_counts_only_todays_sessions(
 def test_statistics_rejects_unknown_period(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/statistics?period=bogus",
+        "/api/v1/productivity/statistics?period=bogus",
         headers=_auth(token),
     )
     assert resp.status_code == 422
@@ -229,7 +230,7 @@ def test_statistics_top_n_caps_by_task(
         )
 
     resp = client.get(
-        "/productivity/statistics?period=all-time&top_n=3",
+        "/api/v1/productivity/statistics?period=all-time&top_n=3",
         headers=_auth(token),
     )
     assert resp.status_code == 200
@@ -253,7 +254,7 @@ def test_statistics_recent_limit_caps_recent(
         )
 
     resp = client.get(
-        "/productivity/statistics?period=all-time&recent_limit=5",
+        "/api/v1/productivity/statistics?period=all-time&recent_limit=5",
         headers=_auth(token),
     )
     assert resp.status_code == 200
@@ -264,7 +265,7 @@ def test_statistics_recent_limit_caps_recent(
 def test_statistics_top_n_bounds_rejected(api_server: TestClient) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/statistics?top_n=0",
+        "/api/v1/productivity/statistics?top_n=0",
         headers=_auth(token),
     )
     assert resp.status_code == 422
@@ -280,7 +281,7 @@ def test_statistics_empty_when_no_completed_sessions(
 ) -> None:
     token = _login(api_server)
     resp = api_server.get(
-        "/productivity/statistics",
+        "/api/v1/productivity/statistics",
         headers=_auth(token),
     )
     body = resp.json()
@@ -291,3 +292,62 @@ def test_statistics_empty_when_no_completed_sessions(
     assert body["recent"] == []
     # Daily still spans the period.
     assert len(body["daily"]) > 0
+
+
+# ---------------------------------------------------------------------------
+# The completed tasks and the recent sessions' categories
+# ---------------------------------------------------------------------------
+
+
+def test_statistics_counts_the_tasks_completed_in_the_period(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """The KPI row's "tasks completed" is the API's own count."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    done = mock.create_task(TaskCreate(title="Done"))
+    done.status = TaskStatus.COMPLETED
+    done.completed_at = datetime.now(UTC)
+    open_task = mock.create_task(TaskCreate(title="Open"))
+
+    resp = client.get("/api/v1/productivity/statistics?period=this-week", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["tasks_completed"] == 1
+    assert open_task.uid not in {done.uid}
+
+
+def test_statistics_reports_zero_completed_tasks_without_any(
+    api_server: TestClient,
+) -> None:
+    token = _login(api_server)
+
+    resp = api_server.get("/api/v1/productivity/statistics", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["tasks_completed"] == 0
+
+
+def test_statistics_recent_sessions_carry_their_category(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """Each recent session carries the category it was saved with."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    start = datetime.now(UTC).replace(hour=9, minute=0, second=0, microsecond=0)
+    _seed_session(
+        mock,
+        label="Morning gym",
+        start=start,
+        duration_minutes=30,
+        category=TimeLogCategory.WORKOUT,
+    )
+
+    resp = client.get("/api/v1/productivity/statistics?period=this-week", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    recent = resp.json()["recent"]
+    assert len(recent) == 1
+    assert recent[0]["category"] == "workout"

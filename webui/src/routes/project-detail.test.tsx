@@ -1,0 +1,147 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+import { ToastProvider } from "@/providers/toast-provider";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ProjectDetail } from "./project-detail";
+
+/**
+ * The project detail.
+ *
+ * The detail reuses the task table: the project is a fixed filter and
+ * the project filter control is hidden, because the project is not the
+ * user's choice here. The progress and the counts come from the
+ * project's summary.
+ */
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const SUMMARY = {
+  uid: "p-1",
+  name: "Reading",
+  description: "Read the book",
+  status: "in-progress",
+  start_date: null,
+  deadline: "2026-12-24",
+  total_tasks: 4,
+  open_tasks: 3,
+  completed_tasks: 1,
+  canceled_tasks: 0,
+  progress: 0.25,
+};
+
+const TASK = {
+  uid: "t-1",
+  title: "Chapter one",
+  description: null,
+  status: "needs-action",
+  assigned_date: null,
+  hard_deadline: null,
+  scheduled_start: null,
+  duration_minutes: null,
+  priority: 5,
+  project_id: "p-1",
+  completed_at: null,
+  created: "2026-09-01T00:00:00.000Z",
+  modified: "2026-09-01T00:00:00.000Z",
+  recurrence: null,
+};
+
+function stubFetch() {
+  const calls: string[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("/productivity/projects/p-1/summary")) {
+      return jsonResponse(SUMMARY);
+    }
+    if (url.startsWith("/api/v1/productivity/projects")) {
+      return jsonResponse({ items: [{ ...SUMMARY, created: null, modified: null }], total: 1, offset: 0, limit: 500 });
+    }
+    if (url.startsWith("/api/v1/productivity/tasks")) {
+      return jsonResponse({ items: [TASK], total: 1, offset: 0, limit: 50 });
+    }
+    return jsonResponse({ detail: "Not Found" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function renderDetail(entry = "/projects/p-1") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/projects/:uid" element={<ProjectDetail />} />
+            <Route path="/projects" element={<p>The project list</p>} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("the project detail", () => {
+  it("shows the progress and the counts of the summary", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+    expect(screen.getByText("25%")).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  it("asks the API for the project's tasks with the project as a fixed filter", async () => {
+    const calls = stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.includes("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(taskCall).toContain("project_id=p-1");
+  });
+
+  it("hides the project filter control and shows the fixed project", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Chapter one").length).toBeGreaterThan(0);
+    });
+    // The control is gone, because the project is not the user's
+    // choice here.
+    expect(document.querySelector("#task-project")).toBeNull();
+    // The fixed filter is shown as a read-only chip.
+    expect(screen.getByText("In project")).toBeInTheDocument();
+  });
+
+  it("links back to the project list", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+    const back = screen.getByText("Back to the projects").closest("a");
+    expect(back?.getAttribute("href")).toBe("/projects");
+  });
+});

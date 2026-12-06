@@ -1,4 +1,4 @@
-"""HTTP-level tests for the /profile endpoints.
+"""HTTP-level tests for the /api/v1/profile endpoints.
 
 Drives the full FastAPI app via ``TestClient``. Profile storage is
 plain markdown files (no Radicale dependency), so these tests run
@@ -42,7 +42,7 @@ def _seed_users(store_path: Path) -> None:
 
 def _login(client: TestClient, username: str, password: str) -> str:
     resp = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         data={"username": username, "password": password, "grant_type": "password"},
     )
     assert resp.status_code == 200, resp.text
@@ -84,7 +84,7 @@ def auth(profile_client: TestClient) -> dict[str, str]:
 
 
 def test_list_returns_both_targets_with_no_files(profile_client, auth):
-    r = profile_client.get("/profile", headers=auth)
+    r = profile_client.get("/api/v1/profile", headers=auth)
     assert r.status_code == 200
     body = r.json()
     assert {row["target"] for row in body["rows"]} == {"profile", "life_story"}
@@ -94,8 +94,8 @@ def test_list_returns_both_targets_with_no_files(profile_client, auth):
 
 
 def test_list_reports_existence_after_write(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "hi"})
-    r = profile_client.get("/profile", headers=auth)
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "hi"})
+    r = profile_client.get("/api/v1/profile", headers=auth)
     rows = {row["target"]: row for row in r.json()["rows"]}
     assert rows["profile"]["exists"] is True
     assert rows["profile"]["bytes"] == 2
@@ -108,13 +108,13 @@ def test_list_reports_existence_after_write(profile_client, auth):
 
 
 def test_read_missing_file_returns_404(profile_client, auth):
-    r = profile_client.get("/profile/profile", headers=auth)
+    r = profile_client.get("/api/v1/profile/profile", headers=auth)
     assert r.status_code == 404
 
 
 def test_read_returns_content(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "I am a user\n"})
-    r = profile_client.get("/profile/profile", headers=auth)
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "I am a user\n"})
+    r = profile_client.get("/api/v1/profile/profile", headers=auth)
     assert r.status_code == 200
     assert r.json()["content"] == "I am a user"
     assert r.json()["target"] == "profile"
@@ -123,18 +123,18 @@ def test_read_returns_content(profile_client, auth):
 
 def test_read_life_story(profile_client, auth):
     profile_client.put(
-        "/profile/life_story",
+        "/api/v1/profile/life_story",
         headers=auth,
         json={"content": "Once upon a time\n"},
     )
-    r = profile_client.get("/profile/life_story", headers=auth)
+    r = profile_client.get("/api/v1/profile/life_story", headers=auth)
     assert r.status_code == 200
     assert r.json()["content"] == "Once upon a time"
     assert r.json()["target"] == "life_story"
 
 
 def test_read_unknown_target_returns_404(profile_client, auth):
-    r = profile_client.get("/profile/persona", headers=auth)
+    r = profile_client.get("/api/v1/profile/persona", headers=auth)
     assert r.status_code == 404
 
 
@@ -145,7 +145,7 @@ def test_read_unknown_target_returns_404(profile_client, auth):
 
 def test_write_creates_file_and_snapshot(profile_client, auth):
     r = profile_client.put(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"content": "first", "note": "initial"},
     )
@@ -157,8 +157,8 @@ def test_write_creates_file_and_snapshot(profile_client, auth):
 
 
 def test_write_idempotent_noop_skips_snapshot(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "same"})
-    r = profile_client.put("/profile/profile", headers=auth, json={"content": "same"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "same"})
+    r = profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "same"})
     assert r.status_code == 200
     assert r.json()["snapshot"] is None
 
@@ -169,33 +169,33 @@ def test_write_idempotent_noop_skips_snapshot(profile_client, auth):
 
 
 def test_edit_replaces_first_occurrence(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "hello world\n"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "hello world\n"})
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "world", "new_text": "WORLD"},
     )
     assert r.status_code == 200
     assert r.json()["replacements"] == 1
-    assert profile_client.get("/profile/profile", headers=auth).json()["content"] == "hello WORLD"
+    assert profile_client.get("/api/v1/profile/profile", headers=auth).json()["content"] == "hello WORLD"
 
 
 def test_edit_global_replace(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "foo foo foo\n"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "foo foo foo\n"})
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "foo", "new_text": "bar", "global_replace": True},
     )
     assert r.status_code == 200
     assert r.json()["replacements"] == 3
-    assert profile_client.get("/profile/profile", headers=auth).json()["content"] == "bar bar bar"
+    assert profile_client.get("/api/v1/profile/profile", headers=auth).json()["content"] == "bar bar bar"
 
 
 def test_edit_empty_old_returns_400(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "x"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "x"})
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "", "new_text": "y"},
     )
@@ -204,9 +204,9 @@ def test_edit_empty_old_returns_400(profile_client, auth):
 
 
 def test_edit_not_found_returns_400(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "x"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "x"})
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "missing", "new_text": "y"},
     )
@@ -215,9 +215,9 @@ def test_edit_not_found_returns_400(profile_client, auth):
 
 
 def test_edit_multiple_matches_without_global_replace_returns_400(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "foo foo"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "foo foo"})
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "foo", "new_text": "bar"},
     )
@@ -227,7 +227,7 @@ def test_edit_multiple_matches_without_global_replace_returns_400(profile_client
 
 def test_edit_missing_file_returns_404(profile_client, auth):
     r = profile_client.patch(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=auth,
         json={"old_text": "x", "new_text": "y"},
     )
@@ -241,8 +241,8 @@ def test_edit_missing_file_returns_404(profile_client, auth):
 
 def test_history_lists_snapshots_newest_first(profile_client, auth):
     for content in ("v1", "v2", "v3"):
-        profile_client.put("/profile/profile", headers=auth, json={"content": content})
-    r = profile_client.get("/profile/profile/history", headers=auth)
+        profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": content})
+    r = profile_client.get("/api/v1/profile/profile/history", headers=auth)
     assert r.status_code == 200
     body = r.json()
     assert body["target"] == "profile"
@@ -256,15 +256,15 @@ def test_history_lists_snapshots_newest_first(profile_client, auth):
 
 def test_history_limit_caps_rows(profile_client, auth):
     for content in ("v1", "v2", "v3", "v4", "v5"):
-        profile_client.put("/profile/profile", headers=auth, json={"content": content})
-    r = profile_client.get("/profile/profile/history?limit=2", headers=auth)
+        profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": content})
+    r = profile_client.get("/api/v1/profile/profile/history?limit=2", headers=auth)
     body = r.json()
     assert len(body["rows"]) == 2
     assert body["total"] == 5
 
 
 def test_history_empty(profile_client, auth):
-    r = profile_client.get("/profile/profile/history", headers=auth)
+    r = profile_client.get("/api/v1/profile/profile/history", headers=auth)
     assert r.status_code == 200
     assert r.json() == {"target": "profile", "rows": [], "total": 0}
 
@@ -276,15 +276,15 @@ def test_history_empty(profile_client, auth):
 
 def test_restore_round_trip(profile_client, auth):
     for content in ("v1", "v2", "v3"):
-        profile_client.put("/profile/profile", headers=auth, json={"content": content})
-    history = profile_client.get("/profile/profile/history", headers=auth).json()
+        profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": content})
+    history = profile_client.get("/api/v1/profile/profile/history", headers=auth).json()
     # Snapshots are newest first; pick the v1 snapshot (oldest = last).
     v1_filename = history["rows"][-1]["filename"]
     # The filename contains the ts; use it as the restore version.
     v1_ts = v1_filename.removesuffix(".md")
 
     r = profile_client.post(
-        "/profile/profile/restore",
+        "/api/v1/profile/profile/restore",
         headers=auth,
         json={"version": v1_ts, "note": "back to v1"},
     )
@@ -292,17 +292,17 @@ def test_restore_round_trip(profile_client, auth):
     body = r.json()
     assert body["applied_filename"] == v1_filename
     assert body["pre_restore_snapshot"] is not None
-    assert profile_client.get("/profile/profile", headers=auth).json()["content"] == "v1"
+    assert profile_client.get("/api/v1/profile/profile", headers=auth).json()["content"] == "v1"
 
 
 def test_restore_by_unique_prefix(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "first"})
-    history = profile_client.get("/profile/profile/history", headers=auth).json()
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "first"})
+    history = profile_client.get("/api/v1/profile/profile/history", headers=auth).json()
     full_ts = history["rows"][0]["filename"].removesuffix(".md")
     # A short prefix that is still unique (the date portion).
     date_prefix = full_ts.split("T")[0]
     r = profile_client.post(
-        "/profile/profile/restore",
+        "/api/v1/profile/profile/restore",
         headers=auth,
         json={"version": date_prefix},
     )
@@ -310,9 +310,9 @@ def test_restore_by_unique_prefix(profile_client, auth):
 
 
 def test_restore_unknown_version_returns_400(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "v1"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "v1"})
     r = profile_client.post(
-        "/profile/profile/restore",
+        "/api/v1/profile/profile/restore",
         headers=auth,
         json={"version": "2099-99-99T000000000Z"},
     )
@@ -320,10 +320,10 @@ def test_restore_unknown_version_returns_400(profile_client, auth):
 
 
 def test_restore_ambiguous_prefix_returns_400(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "v1"})
-    profile_client.put("/profile/profile", headers=auth, json={"content": "v2"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "v1"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "v2"})
     r = profile_client.post(
-        "/profile/profile/restore",
+        "/api/v1/profile/profile/restore",
         headers=auth,
         json={"version": "1970"},  # matches both snapshot timestamps' first 4 chars
     )
@@ -335,7 +335,7 @@ def test_restore_ambiguous_prefix_returns_400(profile_client, auth):
 
 def test_restore_no_snapshots_returns_400(profile_client, auth):
     r = profile_client.post(
-        "/profile/profile/restore",
+        "/api/v1/profile/profile/restore",
         headers=auth,
         json={"version": "anything"},
     )
@@ -348,39 +348,39 @@ def test_restore_no_snapshots_returns_400(profile_client, auth):
 
 
 def test_list_requires_bearer(profile_client):
-    r = profile_client.get("/profile")
+    r = profile_client.get("/api/v1/profile")
     assert r.status_code == 401
 
 
 def test_read_requires_bearer(profile_client):
-    r = profile_client.get("/profile/profile")
+    r = profile_client.get("/api/v1/profile/profile")
     assert r.status_code == 401
 
 
 def test_write_requires_bearer(profile_client):
-    r = profile_client.put("/profile/profile", json={"content": "x"})
+    r = profile_client.put("/api/v1/profile/profile", json={"content": "x"})
     assert r.status_code == 401
 
 
 def test_alice_cannot_see_default_profile(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "default's content"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "default's content"})
     alice_token = _login(profile_client, "alice", "alice-pw")
-    r = profile_client.get("/profile/profile", headers=_auth(alice_token))
+    r = profile_client.get("/api/v1/profile/profile", headers=_auth(alice_token))
     assert r.status_code == 404
     # Alice has her own empty profile root.
-    listed = profile_client.get("/profile", headers=_auth(alice_token)).json()
+    listed = profile_client.get("/api/v1/profile", headers=_auth(alice_token)).json()
     assert listed["profile_root"].endswith("/genesis/alice/profile")
 
 
 def test_alice_can_write_without_disturbing_default(profile_client, auth):
-    profile_client.put("/profile/profile", headers=auth, json={"content": "default"})
+    profile_client.put("/api/v1/profile/profile", headers=auth, json={"content": "default"})
     alice_token = _login(profile_client, "alice", "alice-pw")
     profile_client.put(
-        "/profile/profile",
+        "/api/v1/profile/profile",
         headers=_auth(alice_token),
         json={"content": "alice"},
     )
-    default_get = profile_client.get("/profile/profile", headers=auth).json()
-    alice_get = profile_client.get("/profile/profile", headers=_auth(alice_token)).json()
+    default_get = profile_client.get("/api/v1/profile/profile", headers=auth).json()
+    alice_get = profile_client.get("/api/v1/profile/profile", headers=_auth(alice_token)).json()
     assert default_get["content"] == "default"
     assert alice_get["content"] == "alice"

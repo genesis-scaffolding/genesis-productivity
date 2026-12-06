@@ -7,3 +7,5 @@ __pycache__
 tests
 docs
 .github
+node_modules
+webui/dist

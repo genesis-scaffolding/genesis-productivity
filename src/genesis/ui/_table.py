@@ -15,12 +15,15 @@ the user leave the wizard.
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import streamlit as st
 
+from genesis.core.deadlines import snap_deadline_date
+from genesis.core.sorting import TASK_TABLE_DEFAULT_SORT_KEYS as TASK_TABLE_DEFAULT_SORT_KEYS
+from genesis.core.sorting import SortKey
 from genesis.entities import (
     Contact,
     ContactUpdate,
@@ -51,17 +54,10 @@ if TYPE_CHECKING:
     from genesis.caldav import CalDAVFacade
 
 
-# Default sort for task tables (project detail, global tasks, dashboard).
-# Each entry is one sort level:
+# The default sort of the task tables (project detail, global tasks,
+# dashboard) lives in ``genesis.core.sorting``: the API's task list
+# uses the same definition (ADR-038). The levels are:
 #
-#   (field_name, none_default)
-#   (field_name, none_default, descending)
-#
-# ``none_default`` substitutes for ``None`` when building the sort key
-# so ``None`` rows land in a deterministic slot. The optional third
-# element flips the direction for that level (True = descending).
-#
-# Levels, in display order:
 #   1. hard_deadline ascending, None -> datetime.max in UTC
 #      (no deadline sorts last; the field is typed as tz-aware UTC
 #      datetime, so the placeholder must also be tz-aware).
@@ -78,13 +74,6 @@ if TYPE_CHECKING:
 # Pages pass this through the ``sort_keys`` parameter on
 # ``render_tasks_table`` / ``render_filterable_tasks_table`` to enable
 # the cache-based stable sort (ADR-023).
-type SortKey = tuple[str, Any] | tuple[str, Any, bool]
-_DATETIME_MAX_UTC = datetime.max.replace(tzinfo=UTC)
-TASK_TABLE_DEFAULT_SORT_KEYS: list[SortKey] = [
-    ("hard_deadline", _DATETIME_MAX_UTC),
-    ("priority", 5, True),
-    ("created", _DATETIME_MAX_UTC),
-]
 
 
 # -----------------------------------------------------------------------------
@@ -594,15 +583,14 @@ def render_tasks_table(
                 if pd.isna(deadline_ts):
                     deadline: object = None
                 else:
-                    # Deadline is a date-only UX: snap the picked date
-                    # to 23:59:59 local before storing. Two tasks with
-                    # the same calendar date then share the same stored
-                    # datetime and the sort's priority level breaks the
-                    # tie, which is what the user expects when scanning
-                    # the table.
+                    # Deadline is a date-only UX: the shared helper
+                    # snaps the picked date to 23:59:59 local before
+                    # storing. Two tasks with the same calendar date
+                    # then share the same stored datetime and the
+                    # sort's priority level breaks the tie, which is
+                    # what the user expects when scanning the table.
                     py_date: date = deadline_ts.date()  # type: ignore[assignment]
-                    py_dt = datetime.combine(py_date, time(23, 59, 59))
-                    deadline = to_utc(py_dt)
+                    deadline = snap_deadline_date(py_date)
                 update = update.model_copy(update={"hard_deadline": deadline})
                 touched = True
             if "Assigned" in changes:

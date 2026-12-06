@@ -80,10 +80,12 @@ from ..schemas import (
     JournalEntryOut,
     JournalEntryUpdateIn,
     JournalListOut,
+    JournalPeriodOut,
     KpisOut,
     ProjectCreateIn,
     ProjectListOut,
     ProjectOut,
+    ProjectSummaryOut,
     ProjectUpdateIn,
     RecentSessionOut,
     RecurrenceAnchorWire,
@@ -389,6 +391,43 @@ def read_project(
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return _project_to_wire(project)
+
+
+@router.get("/projects/{uid}/summary", response_model=ProjectSummaryOut)
+def read_project_summary(
+    uid: str,
+    subject: Annotated[str, Depends(current_subject)],
+) -> ProjectSummaryOut:
+    """The project's task counts and its progress.
+
+    A derived resource: the counts come from the project's own tasks
+    and the progress is the share of them that are completed. A
+    project without tasks has a progress of 0.0.
+    """
+    facade = _facade(subject)
+    project = facade.caldav.get_project(uid)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    tasks = facade.caldav.list_tasks(project_id=uid)
+    completed = sum(1 for task in tasks if task.status == TaskStatus.COMPLETED)
+    canceled = sum(1 for task in tasks if task.status == TaskStatus.CANCELED)
+    total = len(tasks)
+    progress = completed / total if total else 0.0
+
+    return ProjectSummaryOut(
+        uid=project.uid,
+        name=project.name,
+        description=project.description,
+        status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
+        start_date=project.start_date,
+        deadline=project.deadline,
+        total_tasks=total,
+        open_tasks=total - completed - canceled,
+        completed_tasks=completed,
+        canceled_tasks=canceled,
+        progress=progress,
+    )
 
 
 @router.patch("/projects/{uid}", response_model=ProjectOut)
@@ -1161,6 +1200,43 @@ def create_journal(
     if saved is None:
         raise HTTPException(status_code=500, detail="Failed to read back created entry")
     return _journal_to_wire(saved, project_names)
+
+
+@router.get("/journals/period", response_model=JournalPeriodOut)
+def read_journal_period(
+    subject: Annotated[str, Depends(current_subject)],
+    entry_type: Annotated[EntryType, Query(alias="type")] = EntryType.DAILY,
+    on_date: Annotated[date | None, Query(alias="date")] = None,
+) -> JournalPeriodOut:
+    """The entry that owns a period.
+
+    The period anchor is normalized by the journal facade: the day
+    itself for a daily or a briefing entry, the Monday of the week
+    for a weekly one, the first of the month for a monthly one and
+    January 1 for a yearly one.
+
+    The entry is ``None`` when the period has no entry yet, so the
+    caller can create one.
+
+    This route is declared **before** ``GET /journals/{uid}``:
+    FastAPI matches the routes in declaration order, so a
+    ``/journals/period`` declared after it would be read as the entry
+    whose uid is the literal string "period" (ADR-038, the
+    route-ordering rule).
+    """
+    facade = _facade(subject)
+    # The day is resolved per request: a default evaluated when the
+    # module was imported would freeze the "today" of the server's
+    # start-up.
+    the_day = on_date if on_date is not None else date.today()
+    entry = facade.journal.find_for_period(entry_type, the_day)
+    project_names = _project_name_lookup(facade)
+    return JournalPeriodOut(
+        type=entry_type,
+        date=the_day,
+        reference_date=entry.reference_date if entry is not None else None,
+        entry=_journal_to_wire(entry, project_names) if entry is not None else None,
+    )
 
 
 @router.get("/journals/{uid}", response_model=JournalEntryOut)

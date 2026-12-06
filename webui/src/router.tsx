@@ -7,6 +7,8 @@ import type { SessionUser, UserConfigDocument } from "./api/types";
 import { Dashboard } from "./routes/dashboard";
 import { Login } from "./routes/login";
 import { NotFound } from "./routes/notfound";
+import { ProjectDetail } from "./routes/project-detail";
+import { Projects } from "./routes/projects";
 import { Setup } from "./routes/setup";
 import { TaskDetail } from "./routes/task-detail";
 import { Tasks } from "./routes/tasks";
@@ -78,6 +80,8 @@ export const router = createBrowserRouter([
     loader: guardLoader,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "projects", element: <Projects /> },
+      { path: "projects/:uid", element: <ProjectDetail /> },
       { path: "tasks", element: <Tasks /> },
       { path: "tasks/:uid", element: <TaskDetail /> },
       { path: "*", element: <NotFound /> },

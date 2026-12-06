@@ -1522,3 +1522,78 @@ def test_recurrence_preview_returns_the_next_occurrence(api_server: TestClient) 
     body = response.json()
     assert body["next_occurrence_date"] == "2026-02-28"
     assert body["occurrence_dates"] == ["2026-02-28", "2026-03-31", "2026-04-30"]
+
+
+# ---------------------------------------------------------------------------
+# The project summary
+# ---------------------------------------------------------------------------
+
+
+def test_the_project_summary_answers_with_the_counts_and_the_progress(api_server: TestClient) -> None:
+    token = _login(api_server)
+    project = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "A project", "description": "The work"},
+        headers=_auth(token),
+    ).json()
+    first = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "One", "project_id": project["uid"]},
+        headers=_auth(token),
+    ).json()
+    api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Two", "project_id": project["uid"]},
+        headers=_auth(token),
+    )
+    api_server.patch(
+        f"/api/v1/productivity/tasks/{first['uid']}",
+        json={"status": "completed"},
+        headers=_auth(token),
+    )
+
+    response = api_server.get(
+        f"/api/v1/productivity/projects/{project['uid']}/summary",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["uid"] == project["uid"]
+    assert body["name"] == "A project"
+    assert body["description"] == "The work"
+    assert body["total_tasks"] == 2
+    assert body["completed_tasks"] == 1
+    assert body["open_tasks"] == 1
+    assert body["canceled_tasks"] == 0
+    assert body["progress"] == 0.5
+
+
+def test_the_project_summary_of_a_project_without_tasks_has_no_progress(api_server: TestClient) -> None:
+    token = _login(api_server)
+    project = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "Empty"},
+        headers=_auth(token),
+    ).json()
+
+    response = api_server.get(
+        f"/api/v1/productivity/projects/{project['uid']}/summary",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total_tasks"] == 0
+    assert body["progress"] == 0.0
+
+
+def test_the_project_summary_of_an_unknown_project_is_a_404(api_server: TestClient) -> None:
+    token = _login(api_server)
+
+    response = api_server.get(
+        "/api/v1/productivity/projects/p-missing/summary",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 404, response.text

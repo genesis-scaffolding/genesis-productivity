@@ -120,6 +120,51 @@ export interface ProjectOut {
   modified: string | null;
 }
 
+/**
+ * One project, with its task counts and its progress.
+ *
+ * `GET /api/v1/productivity/projects/{uid}/summary`.
+ */
+export interface ProjectSummaryOut {
+  uid: string;
+  name: string;
+  description: string | null;
+  status: ProjectStatus;
+  start_date: string | null;
+  deadline: string | null;
+  /** Every task of the project, whatever its status. */
+  total_tasks: number;
+  /** The tasks that are neither completed nor canceled. */
+  open_tasks: number;
+  completed_tasks: number;
+  canceled_tasks: number;
+  /** The share of the tasks that are completed, from 0.0 to 1.0. */
+  progress: number;
+}
+
+/** The body of `POST /api/v1/productivity/projects`. */
+export interface ProjectCreateBody {
+  name: string;
+  description?: string | null;
+  status?: ProjectStatus;
+  start_date?: string | null;
+  deadline?: string | null;
+}
+
+/**
+ * A project patch.
+ *
+ * The keys follow the patch convention (ADR-038): an absent key is not
+ * patched, an explicit `null` clears the field and a value sets it.
+ */
+export interface ProjectUpdateBody {
+  name?: string | null;
+  description?: string | null;
+  status?: ProjectStatus | null;
+  start_date?: string | null;
+  deadline?: string | null;
+}
+
 /** One journal entry. `GET /api/v1/productivity/journals/{uid}`. */
 export interface JournalEntryOut {
   uid: string;
@@ -132,6 +177,19 @@ export interface JournalEntryOut {
   task_id: string | null;
   created: string | null;
   modified: string | null;
+}
+
+/**
+ * The entry that owns a period.
+ *
+ * `GET /api/v1/productivity/journals/period`. The entry is `null`
+ * when the period has no entry yet.
+ */
+export interface JournalPeriodOut {
+  type: string;
+  date: string;
+  reference_date: string | null;
+  entry: JournalEntryOut | null;
 }
 
 /** One row of the recurrence series table. */

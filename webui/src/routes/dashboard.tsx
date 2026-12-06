@@ -1,56 +1,260 @@
-import { useHealth } from "../api/queries";
-import { StatusBadge } from "../components/StatusBadge";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Skeleton } from "../components/ui/skeleton";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+import { useProjectList, useTaskList, type TaskListQuery } from "@/api/queries";
+import { PageHeader } from "@/components/PageHeader";
+import { StatCard } from "@/components/StatCard";
+import { TaskTable } from "@/components/tasks/TaskTable";
+import { EMPTY_TASK_FILTERS } from "@/lib/filters";
+import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
+import { TASK_TABLE_DEFAULT_SORT } from "@/lib/task-sort";
 
 /**
- * The shell's landing page.
+ * The dashboard.
  *
- * Phase 0 of ADR-037 lands the shell and nothing else: the product
- * pages (tasks, projects, journal, ...) arrive in the later phases, and
- * each one replaces this page when it lands.
+ * Three views of the open work and one count of the active projects.
+ * Each of the four numbers is its own query, with the API's own
+ * filters: the API counts what matches, and the browser never counts
+ * the rows it happened to receive. The same is true of the three
+ * tables: each one is a query with its own window, not a slice of one
+ * big list.
+ */
+
+/** The page size of every table on the page. */
+const PAGE_SIZE = DEFAULT_LIMIT;
+
+/** The open statuses: a closed task is not on the dashboard. */
+const OPEN_STATUSES = ["needs-action", "in-progress"];
+
+/** The calendar day of a date, in the browser's timezone. */
+function toDay(date: Date): string {
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Today, in the browser's timezone. */
+function today(): string {
+  return toDay(new Date());
+}
+
+/** The day that is `days` days from today. */
+function dayFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return toDay(date);
+}
+
+/** The end of a calendar day, as the API's datetime windows want it. */
+function endOfDay(day: string): string {
+  return `${day}T23:59:59Z`;
+}
+
+/** The start of a calendar day, as the API's datetime windows want it. */
+function startOfDay(day: string): string {
+  return `${day}T00:00:00Z`;
+}
+
+/** The query builder of one section of the dashboard. */
+type BuildQuery = (sort: SortSpec[], offset: number) => TaskListQuery;
+
+/** One section of the dashboard: its query, its sort and its page. */
+interface DashboardSection {
+  sort: SortSpec[];
+  setSort: (sort: SortSpec[]) => void;
+  page: number;
+  setPage: (page: number) => void;
+  rows: ReturnType<typeof useTaskList>["data"];
+  total: number;
+  loading: boolean;
+}
+
+/**
+ * The state and the query of one section of the dashboard.
+ *
+ * The sort and the page are local state: the dashboard's URL carries
+ * nothing, so there is nothing to make them linkable.
+ */
+function useDashboardSection(defaultSort: SortSpec[], buildQuery: BuildQuery): DashboardSection {
+  const [sort, setSort] = useState<SortSpec[]>(defaultSort);
+  const [page, setPage] = useState(1);
+
+  const query = useTaskList(buildQuery(sort, (page - 1) * PAGE_SIZE));
+
+  return {
+    sort,
+    setSort,
+    page,
+    setPage,
+    rows: query.data,
+    total: query.data?.total ?? 0,
+    loading: query.isPending,
+  };
+}
+
+interface TaskSectionProps {
+  /** The heading of the section. */
+  title: string;
+  /** The one-line explanation under the heading. */
+  description: string;
+  /** The state of a section with no rows. */
+  emptyState: string;
+  /** The section's query, its sort and its page. */
+  section: DashboardSection;
+  /** The task that was opened. */
+  onOpen: (uid: string) => void;
+}
+
+/**
+ * One task table of the dashboard.
+ *
+ * The table is the same component the tasks page and the project page
+ * use. The difference is that every filter control is hidden here:
+ * the section's window is the filter.
+ */
+function TaskSection({ title, description, emptyState, section, onOpen }: TaskSectionProps) {
+  const rows = useMemo(() => section.rows?.items ?? [], [section.rows]);
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+          {title} ({section.total})
+        </h3>
+        <p className="text-sm text-ink-muted">{description}</p>
+      </div>
+      <TaskTable
+        rows={rows}
+        loading={section.loading}
+        total={section.total}
+        page={section.page}
+        pageSize={PAGE_SIZE}
+        onPageChange={section.setPage}
+        filters={EMPTY_TASK_FILTERS}
+        onFiltersChange={() => undefined}
+        status={{ statuses: OPEN_STATUSES, all: false }}
+        onStatusChange={() => undefined}
+        sort={section.sort}
+        onSortChange={section.setSort}
+        defaultSort={section.sort}
+        hiddenFilters={["status", "project", "q", "from", "to"]}
+        onOpen={(task) => onOpen(task.uid)}
+        emptyState={emptyState}
+      />
+    </section>
+  );
+}
+
+/**
+ * The dashboard.
+ *
+ * The landing page: what is on your plate.
  */
 export function Dashboard() {
-  const health = useHealth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  function openTask(uid: string) {
+    const returnTo = `${location.pathname}${location.search}`;
+    navigate(`/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  // The active projects: their own query, with the API's status
+  // filter. Only the count is shown, so the page asks for one row.
+  const projectsQuery = useProjectList({
+    limit: 1,
+    offset: 0,
+    sort: [{ field: "name", direction: "asc" }],
+    status: ["in-progress"],
+  });
+  const activeProjects = projectsQuery.data?.total ?? 0;
+
+  // The assignments: assigned today or earlier, and still open.
+  const assignments = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
+    limit: PAGE_SIZE,
+    offset,
+    sort,
+    status: OPEN_STATUSES,
+    assigned_date_end: today(),
+  }));
+
+  // The deadlines: due in the next seven days, or already overdue.
+  const deadlines = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
+    limit: PAGE_SIZE,
+    offset,
+    sort,
+    status: OPEN_STATUSES,
+    to: dayFromToday(7),
+  }));
+
+  // The appointments: scheduled in the next seven days.
+  const appointments = useDashboardSection(
+    [{ field: "scheduled_start", direction: "asc" }],
+    (sort, offset) => ({
+      limit: PAGE_SIZE,
+      offset,
+      sort,
+      status: OPEN_STATUSES,
+      scheduled_start_start: startOfDay(today()),
+      scheduled_start_end: endOfDay(dayFromToday(7)),
+    }),
+  );
 
   return (
     <div className="space-y-6">
-      <header className="min-w-0">
-        <h2 className="text-lg font-semibold text-ink">Dashboard</h2>
-        <p className="text-sm text-ink-muted">
-          The SPA shell is up. The product pages land in the phases after this one.
-        </p>
-      </header>
+      <PageHeader title="Dashboard" caption="What's on your plate." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
-              <h3>API</h3>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm">
-            {health.isPending ? <Skeleton className="h-5 w-24" /> : null}
-            {health.isError ? (
-              <p className="text-danger">The API did not answer.</p>
-            ) : null}
-            {health.data ? <StatusBadge tone="success">{health.data.status}</StatusBadge> : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
-              <h3>Surface</h3>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-ink-muted">
-            <p>
-              The browser talks to the HTTP API only. Every datum on every page comes from a route.
-            </p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Active assignments"
+          value={assignments.total}
+          caption="Assigned today or earlier"
+          to="/tasks?status=needs-action&status=in-progress"
+        />
+        <StatCard
+          label="Deadlines this week"
+          value={deadlines.total}
+          caption="Due in the next 7 days or overdue"
+        />
+        <StatCard
+          label="Appointments this week"
+          value={appointments.total}
+          caption="Scheduled in the next 7 days"
+        />
+        <StatCard
+          label="Active projects"
+          value={activeProjects}
+          caption="Projects currently in progress"
+          to="/projects?status=in-progress"
+        />
       </div>
+
+      <TaskSection
+        title="Active assignments"
+        description="Assigned today or earlier."
+        emptyState="No overdue or today assignments."
+        section={assignments}
+        onOpen={openTask}
+      />
+
+      <TaskSection
+        title="Deadlines"
+        description="Due in the next 7 days or already overdue."
+        emptyState="Nothing due in the next 7 days."
+        section={deadlines}
+        onOpen={openTask}
+      />
+
+      <TaskSection
+        title="Appointments"
+        description="Scheduled in the next 7 days (meetings, inspections, events)."
+        emptyState="Nothing scheduled in the next 7 days."
+        section={appointments}
+        onOpen={openTask}
+      />
+
+      <p className="text-xs text-ink-muted">
+        Every number and every table above is a separate query against the API, with the API's own filters.
+      </p>
     </div>
   );
 }

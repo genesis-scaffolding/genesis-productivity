@@ -8,7 +8,9 @@ import type {
   CollectionPage,
   HealthResponse,
   JournalEntryOut,
+  JournalPeriodOut,
   ProjectOut,
+  ProjectSummaryOut,
   RecurrenceSeriesOut,
   RecurrenceSeriesSummaryOut,
   SessionUser,
@@ -83,6 +85,12 @@ export interface TaskListQuery {
   from?: string;
   /** The deadline window (`YYYY-MM-DD` days). */
   to?: string;
+  /** The end of the assignment window (`YYYY-MM-DD` day). */
+  assigned_date_end?: string;
+  /** The start of the scheduled window (an ISO timestamp). */
+  scheduled_start_start?: string;
+  /** The end of the scheduled window (an ISO timestamp). */
+  scheduled_start_end?: string;
 }
 
 /**
@@ -105,6 +113,13 @@ export function useTaskList(query: TaskListQuery) {
       hard_deadline: {
         start: query.from ? `${query.from}T00:00:00Z` : undefined,
         end: query.to ? `${query.to}T23:59:59Z` : undefined,
+      },
+      assigned_date: {
+        end: query.assigned_date_end,
+      },
+      scheduled_start: {
+        start: query.scheduled_start_start,
+        end: query.scheduled_start_end,
       },
     },
   });
@@ -130,6 +145,74 @@ export function useProjects() {
   return useQuery({
     queryKey: queryKeys.projects.list({ limit: 500 }),
     queryFn: () => apiFetch<CollectionPage<ProjectOut>>("/productivity/projects?limit=500"),
+    staleTime: 30_000,
+  });
+}
+
+/** The query of the project list: the filters, the sort and the page. */
+export interface ProjectListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The statuses. An empty list means every status. */
+  status?: string[];
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The project list.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q).
+ */
+export function useProjectList(query: ProjectListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      status: query.status,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.projects.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<ProjectOut>>(`/productivity/projects?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/**
+ * One project, with its task counts and its progress.
+ *
+ * The summary is a derived resource: the API answers it in one
+ * request, so the page does not have to count the tasks itself.
+ */
+export function useProjectSummary(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.projects.summary(uid ?? ""),
+    queryFn: () =>
+      apiFetch<ProjectSummaryOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/summary`),
+    enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The journal entry that owns a period.
+ *
+ * The entry is `null` when the period has no entry yet.
+ */
+export function useJournalPeriod(type: string, date: string) {
+  return useQuery({
+    queryKey: queryKeys.journals.period(type, date),
+    queryFn: () =>
+      apiFetch<JournalPeriodOut>(
+        `/productivity/journals/period?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}`,
+      ),
     staleTime: 30_000,
   });
 }

@@ -89,31 +89,33 @@ export function TaskFilters({
   return (
     <div className="space-y-3">
       {/* The status filter: the pills of the Streamlit table. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</span>
-        <Button
-          type="button"
-          size="sm"
-          variant={status.all ? "default" : "outline"}
-          onClick={() => onStatusChange({ statuses: [], all: true })}
-        >
-          All
-        </Button>
-        {TASK_STATUSES.map((value) => {
-          const active = !status.all && status.statuses.includes(value);
-          return (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={active ? "default" : "outline"}
-              onClick={() => toggleStatus(value)}
-            >
-              {statusLabel(value)}
-            </Button>
-          );
-        })}
-      </div>
+      {!hiddenFilters.includes("status") ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</span>
+          <Button
+            type="button"
+            size="sm"
+            variant={status.all ? "default" : "outline"}
+            onClick={() => onStatusChange({ statuses: [], all: true })}
+          >
+            All
+          </Button>
+          {TASK_STATUSES.map((value) => {
+            const active = !status.all && status.statuses.includes(value);
+            return (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={active ? "default" : "outline"}
+                onClick={() => toggleStatus(value)}
+              >
+                {statusLabel(value)}
+              </Button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* The read-only chip of a filter the caller fixed. */}
       {fixedFilters?.project ? (

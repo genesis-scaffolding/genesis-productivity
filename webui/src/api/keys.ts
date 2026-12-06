@@ -23,11 +23,13 @@ export const queryKeys = {
     all: ["projects"] as const,
     list: (query: unknown) => ["projects", "list", query] as const,
     detail: (uid: string) => ["projects", "detail", uid] as const,
+    summary: (uid: string) => ["projects", "summary", uid] as const,
   },
   journals: {
     all: ["journals"] as const,
     list: (query: unknown) => ["journals", "list", query] as const,
     detail: (uid: string) => ["journals", "detail", uid] as const,
+    period: (type: string, date: string) => ["journals", "period", type, date] as const,
   },
   series: {
     all: ["recurrences"] as const,

@@ -601,3 +601,62 @@ def test_the_batch_delete_route_is_declared_before_the_uid_route() -> None:
     ]
     assert "/productivity/tasks/batch" in paths
     assert paths.index("/productivity/tasks/batch") < paths.index("/productivity/tasks/{uid}")
+
+
+def test_the_journal_period_route_reaches_the_period_handler(api_server: TestClient) -> None:
+    """The literal path must not be read as the uid of an entry.
+
+    FastAPI matches the routes in declaration order, so a
+    ``GET /journals/period`` declared after ``GET /journals/{uid}``
+    would be a read of the entry whose uid is the literal string
+    "period" (ADR-038, the route-ordering rule).
+    """
+    token = _login(api_server)
+    created = _create_journal(client=api_server, token=token, type="daily", date="2026-09-05")
+
+    response = api_server.get(
+        "/api/v1/productivity/journals/period",
+        params={"type": "daily", "date": "2026-09-05"},
+        headers=_auth(token),
+    )
+
+    # The period route answers with the entry it owns, not with the
+    # 404 of an entry whose uid is "period".
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["entry"]["uid"] == created["uid"]
+    assert body["reference_date"] == "2026-09-05"
+
+    # The uid route still reads the entry.
+    direct = api_server.get(f"/api/v1/productivity/journals/{created['uid']}", headers=_auth(token))
+    assert direct.status_code == 200, direct.text
+    assert direct.json()["uid"] == created["uid"]
+
+
+def test_the_journal_period_route_answers_with_no_entry_for_an_empty_period(api_server: TestClient) -> None:
+    """A period without an entry answers 200 with a null entry."""
+    token = _login(api_server)
+
+    response = api_server.get(
+        "/api/v1/productivity/journals/period",
+        params={"type": "daily", "date": "2026-09-06"},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["entry"] is None
+
+
+def test_the_journal_period_route_is_declared_before_the_uid_route() -> None:
+    """The declaration order is the guarantee; the test pins it."""
+    from genesis.api.routers.productivity import router as productivity_router
+
+    paths = [
+        route.path
+        for route in productivity_router.routes
+        if isinstance(route, APIRoute)
+        and "GET" in (route.methods or set())
+        and route.path.startswith("/productivity/journals")
+    ]
+    assert "/productivity/journals/period" in paths
+    assert paths.index("/productivity/journals/period") < paths.index("/productivity/journals/{uid}")

@@ -3,6 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
 import type {
+  ProjectCreateBody,
+  ProjectOut,
+  ProjectUpdateBody,
   SessionLoginBody,
   SessionUser,
   TaskBatchDeleteOut,
@@ -193,6 +196,57 @@ export function useDeleteJournal() {
     mutationFn: (uid: string) => apiSend<void>(`/productivity/journals/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+    },
+  });
+}
+
+/**
+ * Create one project.
+ *
+ * The list is invalidated, not patched: the new project may land on
+ * any page of the sorted list.
+ */
+export function useCreateProject() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: ProjectCreateBody) => apiSend<ProjectOut>("/productivity/projects", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    },
+  });
+}
+
+/**
+ * Patch one project.
+ *
+ * The body follows the patch convention: an absent key is not
+ * patched, an explicit `null` clears the field. The summary of the
+ * project and the list are both invalidated, because a renamed
+ * project and a changed task count both change what is on screen.
+ */
+export function useUpdateProject() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: ProjectUpdateBody }) =>
+      apiSend<ProjectOut>(`/productivity/projects/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: (project) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(project.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.summary(project.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    },
+  });
+}
+
+/** Delete one project. */
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) => apiSend<void>(`/productivity/projects/${encodeURIComponent(uid)}`, "DELETE"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
     },
   });
 }

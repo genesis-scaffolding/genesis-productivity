@@ -174,6 +174,31 @@ class ProjectListOut(BaseModel):
     limit: int
 
 
+class ProjectSummaryOut(BaseModel):
+    """The project, with its task counts and its progress.
+
+    The answer of ``GET /api/v1/productivity/projects/{uid}/summary``.
+    It is a derived resource: the counts come from the project's tasks
+    and the progress is the share of them that are completed.
+    """
+
+    uid: str
+    name: str
+    description: str | None
+    status: Status
+    start_date: datetime.date | None
+    deadline: datetime.date | None
+    # Every task of the project, whatever its status.
+    total_tasks: int
+    # The tasks that are neither completed nor canceled.
+    open_tasks: int
+    completed_tasks: int
+    canceled_tasks: int
+    # The share of the tasks that are completed, from 0.0 to 1.0. A
+    # project without tasks has a progress of 0.0.
+    progress: float
+
+
 # ---------------------------------------------------------------------------
 # Task
 # ---------------------------------------------------------------------------
@@ -568,6 +593,24 @@ class JournalListOut(BaseModel):
     total: int
     offset: int
     limit: int
+
+
+class JournalPeriodOut(BaseModel):
+    """The entry that owns a period, if there is one.
+
+    The answer of ``GET /api/v1/productivity/journals/period``. The
+    entry is ``None`` when the period has no entry yet: the caller
+    creates one.
+    """
+
+    type: JournalWireType
+    # The day the lookup asked about.
+    date: datetime.date
+    # The period anchor the entry is stored under: the day itself for
+    # a daily or a briefing entry, the Monday for a weekly one, the
+    # first of the month for a monthly one, January 1 for a yearly one.
+    reference_date: datetime.date | None
+    entry: JournalEntryOut | None
 
 
 # ---------------------------------------------------------------------------

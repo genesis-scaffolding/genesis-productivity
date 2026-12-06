@@ -159,12 +159,22 @@ wizard.
 | 7 | The calendar, the contacts and the event list | `5a386b3` |
 | 8 | The settings, the profile, the life story, the character and the wizard | `42513e2` |
 | 9 | The parity gaps, the frozen Streamlit surface and the documentation | the phase 9 commit (the tip of this branch) |
+| 9.1 | The code review, round 1: the open redirect, the conventions, the mobile sort, the bulk bar | `0d404ad` |
+| 9.2 | The review's follow-ups: the cell editor's focus and the `readonly` field | the tip of this branch |
 
 The SPA has nineteen routes: `/` (the dashboard), `/tasks`,
 `/tasks/:uid`, `/projects`, `/projects/:uid`, `/journal`,
 `/journal/:uid`, `/focus`, `/statistics`, `/calendar`, `/contacts`,
 `/contacts/:uid`, `/settings`, `/profile`, `/life-story`,
 `/character`, `/setup`, `/login` and the not-found page.
+
+The configuration field descriptor carries a tenth field,
+`readonly` (a boolean, false by default). A read-only field is the
+application's own state: the document shows it, the settings page
+renders it without an editor, and a patch of it is refused with a
+`422`. It was added in the review fix round 1, when the onboarding
+section's `current_step` and `attempts` were registered as fields and
+the document and the configuration file had to agree.
 
 ## The reconciliation of the row's open affordance
 

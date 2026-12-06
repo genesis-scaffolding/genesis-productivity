@@ -300,10 +300,17 @@ this port had two (`/productivity/config` and
 
 `GET /user-config` returns the configuration as a list of field
 descriptors: the effective value, the stored value, the layer it came
-from and whether it can be cleared. `PATCH /user-config` takes a
-nested JSON body of plain values and follows ADR-038: an absent key is
-not patched, an explicit `null` clears the setting, a value sets it.
-The response is the whole document after the patch.
+from, whether it can be cleared and whether it is read-only. A
+read-only field is the application's own state: the document shows it
+(the wizard's current step and its attempt count), the settings page
+renders it without an editor, and a patch of it is refused with a
+`422`. The `readonly` flag was added to the descriptor in the review
+fix round 1, when the onboarding section's `current_step` and
+`attempts` were registered as fields and the document and the
+configuration file had to agree. `PATCH /user-config` takes a nested
+JSON body of plain values and follows ADR-038: an absent key is not
+patched, an explicit `null` clears the setting, a value sets it. The
+response is the whole document after the patch.
 
 The route is `/api/v1/user-config` and not `/settings`, for two
 reasons. The first is the collision: the SPA has a settings page, and

@@ -47,7 +47,9 @@ function statusEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
         if (!open) onCancel();
       }}
     >
-      <SelectTrigger size="sm" className="w-full" aria-label="The status of the task">
+      {/* The trigger takes the focus when the cell starts its edit:
+          the keyboard user is already in the editor. */}
+      <SelectTrigger size="sm" className="w-full" autoFocus aria-label="The status of the task">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -75,7 +77,9 @@ function projectEditor(projects: ProjectOut[]) {
           if (!open) onCancel();
         }}
       >
-        <SelectTrigger size="sm" className="w-full" aria-label="The project of the task">
+        {/* The trigger takes the focus when the cell starts its edit:
+            the keyboard user is already in the editor. */}
+        <SelectTrigger size="sm" className="w-full" autoFocus aria-label="The project of the task">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

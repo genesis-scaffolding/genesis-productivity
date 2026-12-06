@@ -69,6 +69,27 @@ describe("the task cell editors", () => {
     expect(onPatch).toHaveBeenCalledWith("t-1", { status: "completed" });
   });
 
+  it("drives the status editor with the keyboard", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("status", onPatch);
+
+    // The edit starts and the trigger takes the focus: the keyboard
+    // user is already in the editor.
+    await user.click(screen.getAllByText("Needs action")[0] as HTMLElement);
+    const trigger = screen.getByLabelText("The status of the task");
+    expect(trigger).toHaveFocus();
+
+    // The keyboard opens the list.
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("option", { name: "Completed" })).toBeInTheDocument();
+
+    // And the keyboard picks the item.
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+    expect(onPatch).toHaveBeenCalledWith("t-1", { status: "completed" });
+  });
+
   it("clears the project with an explicit null", async () => {
     const user = userEvent.setup();
     const onPatch = vi.fn();

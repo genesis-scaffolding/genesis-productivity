@@ -997,6 +997,17 @@ class StatListOut(BaseModel):
     items: list[StatOut]
 
 
+class GameStatusOut(BaseModel):
+    """Whether the game layer is on.
+
+    The SPA asks before it shows the Character entry in the nav: the
+    layer is a deliberate user choice, and the nav entry is hidden
+    while it is off (ADR-026).
+    """
+
+    enabled: bool
+
+
 class StatUpdateIn(BaseModel):
     """PATCH body for updating a stat's display name."""
 

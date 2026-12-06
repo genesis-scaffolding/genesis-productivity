@@ -276,6 +276,18 @@ def test_the_patch_rejects_an_unknown_section(session_server: TestClient) -> Non
     assert response.status_code == 422
 
 
+def test_the_patch_rejects_a_value_the_validator_refuses(session_server: TestClient) -> None:
+    """A malformed ntfy URL is a user mistake: the answer is a 422."""
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"ntfy": {"url": "not-a-url"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+    assert "http://" in response.json()["detail"]
+
+
 def test_the_patch_clears_a_field(session_server: TestClient) -> None:
     _login(session_server)
     session_server.patch(

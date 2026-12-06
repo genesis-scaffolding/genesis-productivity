@@ -5,6 +5,7 @@ from the JWT subject; entity -> wire translation; error mapping.
 
 Endpoints:
 
+- GET  /api/v1/game/status                whether the layer is on
 - GET  /api/v1/game/character            current stat progress + recent events
 - GET  /api/v1/game/character/xp-events  list XP events (paged, filterable)
 - POST /api/v1/game/character/xp-events  record an XP event
@@ -25,6 +26,7 @@ from ...game.facade import GameClassificationError, GameDisabled
 from ..auth import current_subject
 from ..schemas import (
     CharacterStateOut,
+    GameStatusOut,
     StatListOut,
     StatOut,
     StatProgressOut,
@@ -60,6 +62,24 @@ def _paginate(items, offset, limit):
     effective_offset = offset if offset is not None else 0
     page = items[effective_offset : effective_offset + limit] if limit is not None else items[effective_offset:]
     return page, total, effective_offset, limit if limit is not None else (total - effective_offset)
+
+
+# ---------------------------------------------------------------------------
+# The layer's status
+# ---------------------------------------------------------------------------
+
+
+@router.get("/status", response_model=GameStatusOut)
+def get_game_status(
+    subject: Annotated[str, Depends(current_subject)],
+) -> GameStatusOut:
+    """Return whether the game layer is on.
+
+    The layer is a deliberate user choice (``configs.game.enabled``).
+    The SPA asks before it shows the Character entry in the nav, so
+    the entry disappears when the layer is turned off.
+    """
+    return GameStatusOut(enabled=_facade(subject).configs.game.enabled)
 
 
 # ---------------------------------------------------------------------------

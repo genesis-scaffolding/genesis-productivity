@@ -57,6 +57,145 @@ export interface UserConfigDocument {
 /** A patch of the user's configuration. `PATCH /api/v1/user-config`. */
 export type UserConfigPatch = Record<string, Record<string, unknown>>;
 
+/**
+ * Whether the game layer is on. `GET /api/v1/game/status`.
+ *
+ * The SPA asks before it shows the Character entry in the nav.
+ */
+export interface GameStatusOut {
+  enabled: boolean;
+}
+
+/** The progress of one stat. `GET /api/v1/game/character`. */
+export interface StatProgressOut {
+  stat_id: string;
+  name: string;
+  xp: number;
+  level: number;
+  label: string;
+  /** Null at the top level: there is no next level. */
+  xp_to_next: number | null;
+}
+
+/** One XP event. */
+export interface XpEventOut {
+  uid: string;
+  stat_id: string;
+  delta: number;
+  kind: "gain" | "loss";
+  source_task_id: string | null;
+  source_session_id: string | null;
+  reason: string;
+  occurred_at: string;
+  idempotency_key: string;
+}
+
+/** The character state. `GET /api/v1/game/character`. */
+export interface CharacterStateOut {
+  progress: StatProgressOut[];
+  recent_events: XpEventOut[];
+}
+
+/** One point of the XP curve. `GET /api/v1/game/curve`. */
+export interface XpCurvePointOut {
+  level: number;
+  cumulative_xp: number;
+}
+
+/** The XP curve table. `GET /api/v1/game/curve`. */
+export interface XpCurveOut {
+  items: XpCurvePointOut[];
+}
+
+/** The two markdown targets of the profile store. */
+export type ProfileTarget = "profile" | "life_story";
+
+/** One markdown document. `GET /api/v1/profile/{target}`. */
+export interface ProfileContentOut {
+  target: ProfileTarget;
+  path: string;
+  content: string;
+}
+
+/** The outcome of a write. `PUT /api/v1/profile/{target}`. */
+export interface ProfileWriteOut {
+  target: ProfileTarget;
+  path: string;
+  bytes_written: number;
+  replacements: number;
+  /** The snapshot taken after the write, or null when it was skipped. */
+  snapshot: string | null;
+}
+
+/** One snapshot of the history. */
+export interface ProfileSnapshotOut {
+  ts: string;
+  filename: string;
+  sha: string | null;
+  size: number;
+  command: string | null;
+  note: string | null;
+}
+
+/** The history of a target. `GET /api/v1/profile/{target}/history`. */
+export interface ProfileHistoryOut {
+  target: ProfileTarget;
+  rows: ProfileSnapshotOut[];
+  total: number;
+}
+
+/** The outcome of a restore. `POST /api/v1/profile/{target}/restore`. */
+export interface ProfileRestoreOut {
+  target: ProfileTarget;
+  applied_filename: string;
+  applied_size: number;
+  pre_restore_snapshot: string | null;
+}
+
+/** The per-collection counts of a backup archive's manifest. */
+export interface BackupManifestCounts {
+  projects: number;
+  tasks: number;
+  events: number;
+  time_log: number;
+  journal: number;
+  profile: number;
+  contacts: number;
+  recurrences: number;
+}
+
+/** The manifest at the root of a backup archive. */
+export interface BackupManifest {
+  schema_version: number;
+  generator: string;
+  username: string;
+  created_at: string;
+  counts: BackupManifestCounts;
+}
+
+/** The report of a validation. `POST /api/v1/backup/validate`. */
+export interface BackupValidateOut {
+  /** True when the archive is usable. */
+  ok: boolean;
+  /** The findings. An empty list means the archive is clean. */
+  issues: string[];
+  /** The sections the archive carries. */
+  present_sections: string[];
+  manifest: BackupManifest | null;
+}
+
+/** The outcome of a restore. `POST /api/v1/backup/restore`. */
+export interface BackupRestoreOut {
+  projects: number;
+  tasks: number;
+  events: number;
+  time_log: number;
+  journal: number;
+  contacts: number;
+  /** Where the pre-restore snapshot was saved, when one was taken. */
+  safety_backup: string | null;
+}
+
 /** The task statuses. `src/genesis/entities/task.py`. */
 export type TaskStatus = "needs-action" | "in-progress" | "completed" | "canceled";
 

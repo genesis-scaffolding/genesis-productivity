@@ -60,7 +60,10 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
  */
 export async function apiFetchUnversioned<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body !== undefined && !headers.has("Content-Type")) {
+  // A FormData body carries its own multipart boundary, so the
+  // content type is left to the browser. Every other body is JSON.
+  const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  if (init?.body !== undefined && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -89,4 +92,14 @@ export function apiSend<T>(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/**
+ * The URL of an API path, for a link the browser follows itself.
+ *
+ * The download of the backup archive is a plain link: the browser
+ * attaches the session cookie, so no JavaScript is involved.
+ */
+export function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
 }

@@ -24,7 +24,7 @@ Reached via ``Facade.settings`` on the parent
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -57,6 +57,20 @@ class ConfigFieldError(ValueError):
 
     The API turns it into a 422.
     """
+
+
+def _validated(validator: Callable[[str], str], value: str) -> str:
+    """Return the validated value, or refuse it with a field error.
+
+    The field's own validator raises :class:`ValueError` with a
+    message meant for the user. The patch applier turns it into a
+    :class:`ConfigFieldError`, so the API answers a 422 instead of a
+    500 (ADR-037 section 3a).
+    """
+    try:
+        return validator(value)
+    except ValueError as exc:
+        raise ConfigFieldError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -568,15 +582,21 @@ class SettingsFacade:
 
     @staticmethod
     def _validate_value(path: str, spec: Mapping[str, Any], value: Any) -> Any:
-        """Return the validated value of a patched field."""
+        """Return the validated value of a patched field.
+
+        A validator that refuses the value raises
+        :class:`ConfigFieldError`, so the API turns it into a 422 and
+        not a 500: a rejected value is a user mistake, not a bug
+        (ADR-037 section 3a).
+        """
         kind = spec["type"]
         if kind == "string":
             if not isinstance(value, str):
                 raise ConfigFieldError(f"{path} must be a string")
             if path == "ntfy.url":
-                return validate_ntfy_url(value)
+                return _validated(validate_ntfy_url, value)
             if path == "ntfy.topic":
-                return validate_ntfy_topic(value)
+                return _validated(validate_ntfy_topic, value)
             return value
         if kind == "integer":
             if isinstance(value, bool) or not isinstance(value, int):

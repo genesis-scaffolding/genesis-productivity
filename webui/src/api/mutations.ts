@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
 import type {
+  BackupRestoreOut,
+  BackupValidateOut,
   CategoryInferBody,
   CategoryInferOut,
   ContactCreateBody,
@@ -14,6 +16,9 @@ import type {
   JournalCreateBody,
   JournalEntryOut,
   JournalUpdateBody,
+  ProfileRestoreOut,
+  ProfileTarget,
+  ProfileWriteOut,
   ProjectCreateBody,
   ProjectOut,
   ProjectUpdateBody,
@@ -74,6 +79,9 @@ export function useLogout() {
  *
  * The response is the whole document after the patch, so the cache is
  * replaced with it instead of being invalidated and re-fetched.
+ *
+ * The game layer's status is invalidated too: the patch can turn the
+ * layer off, and the nav entry follows the layer.
  */
 export function usePatchUserConfig() {
   const queryClient = useQueryClient();
@@ -83,6 +91,95 @@ export function usePatchUserConfig() {
       apiSend<UserConfigDocument>("/user-config", "PATCH", patch),
     onSuccess: (document) => {
       queryClient.setQueryData(queryKeys.config.all, document);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.game.status });
+    },
+  });
+}
+
+/**
+ * Overwrite one markdown document: the profile or the life story.
+ *
+ * The write takes a snapshot of the previous content, so the history
+ * is a real history and the restore has something to restore.
+ */
+export function useWriteProfile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ target, content, note }: { target: ProfileTarget; content: string; note?: string }) =>
+      apiSend<ProfileWriteOut>(`/profile/${encodeURIComponent(target)}`, "PUT", {
+        content,
+        note: note ?? null,
+      }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.content(variables.target) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.history(variables.target) });
+    },
+  });
+}
+
+/**
+ * Restore one markdown document from a snapshot.
+ *
+ * The restore is destructive: the current content is snapshotted
+ * first, so the restore itself is reversible.
+ */
+export function useRestoreProfile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ target, version, note }: { target: ProfileTarget; version: string; note?: string }) =>
+      apiSend<ProfileRestoreOut>(`/profile/${encodeURIComponent(target)}/restore`, "POST", {
+        version,
+        note: note ?? null,
+      }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.content(variables.target) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.history(variables.target) });
+    },
+  });
+}
+
+/**
+ * Validate an uploaded backup archive.
+ *
+ * The validation changes nothing: it says whether the archive is
+ * usable and what it holds, so the user can decide before the
+ * restore overwrites anything.
+ */
+export function useValidateBackup() {
+  return useMutation({
+    mutationFn: (file: File) => {
+      const body = new FormData();
+      body.append("file", file);
+      return apiFetch<BackupValidateOut>("/backup/validate", { method: "POST", body });
+    },
+  });
+}
+
+/**
+ * Restore the account's data from an uploaded backup archive.
+ *
+ * The restore is destructive: it overwrites the account's data. The
+ * API takes a safety snapshot first, so a bad restore is
+ * recoverable.
+ */
+export function useRestoreBackup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (file: File) => {
+      const body = new FormData();
+      body.append("file", file);
+      return apiFetch<BackupRestoreOut>("/backup/restore", { method: "POST", body });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }

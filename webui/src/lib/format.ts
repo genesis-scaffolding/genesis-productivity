@@ -68,6 +68,24 @@ export function todayIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Render a snapshot's timestamp.
+ *
+ * The snapshot files are named `YYYY-MM-DDTHHMMSSfffZ`, which is not
+ * a real ISO timestamp (it has no colons), so the browser cannot
+ * parse it. The form is rebuilt here and rendered in the browser's
+ * locale.
+ */
+export function formatSnapshotTs(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(value);
+  if (!match) return value;
+  const [, year, month, day, hour, minute] = match;
+  const date = new Date(
+    Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)),
+  );
+  return Number.isNaN(date.getTime()) ? value : dateTimeFormat.format(date);
+}
+
 /** Render a duration given in seconds as `1h 02m 03s`. */
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));

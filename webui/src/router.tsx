@@ -4,18 +4,22 @@ import { createBrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { ApiError, apiFetch } from "./api/client";
 import type { SessionUser, UserConfigDocument } from "./api/types";
-import { Dashboard } from "./routes/dashboard";
 import { Calendar } from "./routes/calendar";
+import { Character } from "./routes/character";
 import { ContactDetail } from "./routes/contact-detail";
 import { Contacts } from "./routes/contacts";
+import { Dashboard } from "./routes/dashboard";
 import { Focus } from "./routes/focus";
 import { Journal } from "./routes/journal";
 import { JournalEntry } from "./routes/journal-entry";
+import { LifeStory } from "./routes/life-story";
 import { Login } from "./routes/login";
 import { NotFound } from "./routes/notfound";
+import { Onboarding } from "./routes/onboarding";
+import { Profile } from "./routes/profile";
 import { ProjectDetail } from "./routes/project-detail";
 import { Projects } from "./routes/projects";
-import { Setup } from "./routes/setup";
+import { Settings } from "./routes/settings";
 import { Statistics } from "./routes/statistics";
 import { TaskDetail } from "./routes/task-detail";
 import { Tasks } from "./routes/tasks";
@@ -80,7 +84,7 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
 
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
-  { path: "/setup", element: <Setup /> },
+  { path: "/setup", element: <Onboarding /> },
   {
     path: "/",
     element: <App />,
@@ -98,6 +102,10 @@ export const router = createBrowserRouter([
       { path: "contacts", element: <Contacts /> },
       { path: "contacts/:uid", element: <ContactDetail /> },
       { path: "statistics", element: <Statistics /> },
+      { path: "settings", element: <Settings /> },
+      { path: "profile", element: <Profile /> },
+      { path: "life-story", element: <LifeStory /> },
+      { path: "character", element: <Character /> },
       { path: "*", element: <NotFound /> },
     ],
   },

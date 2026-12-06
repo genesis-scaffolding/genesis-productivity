@@ -1,12 +1,17 @@
 import {
   BarChart3,
+  BookOpen,
   CalendarDays,
   ContactRound,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
   NotebookPen,
+  Settings,
+  Sparkles,
+  Swords,
   Timer,
+  User,
   type LucideIcon,
 } from "lucide-react";
 
@@ -16,6 +21,20 @@ export interface NavItem {
   icon: LucideIcon;
   /** Lower sorts first. A SPA has no filename ordering, so it is explicit. */
   order: number;
+  /**
+   * The item is never shown.
+   *
+   * The setup wizard is registered but hidden: it is reached through
+   * the guard, not through the nav.
+   */
+  hidden?: boolean;
+  /**
+   * The item is shown only while the game layer is on.
+   *
+   * The Character page belongs to the life-gamification layer, and
+   * the layer is a deliberate user choice.
+   */
+  requiresGame?: boolean;
 }
 
 export interface NavGroup {
@@ -42,6 +61,21 @@ export const NAV_GROUPS: Array<NavGroup> = [
       { label: "Journal", to: "/journal", icon: NotebookPen, order: 60 },
       { label: "Contacts", to: "/contacts", icon: ContactRound, order: 70 },
       { label: "Statistics", to: "/statistics", icon: BarChart3, order: 80 },
+    ],
+  },
+  {
+    label: "User",
+    items: [
+      { label: "Character", to: "/character", icon: Swords, order: 10, requiresGame: true },
+      { label: "Profile", to: "/profile", icon: User, order: 20 },
+      { label: "Life Story", to: "/life-story", icon: BookOpen, order: 30 },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { label: "Settings", to: "/settings", icon: Settings, order: 10 },
+      { label: "Setup", to: "/setup", icon: Sparkles, order: 20, hidden: true },
     ],
   },
 ];

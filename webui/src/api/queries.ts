@@ -6,12 +6,17 @@ import { apiFetch, apiFetchUnversioned } from "./client";
 import { queryKeys } from "./keys";
 import type {
   ActiveSessions,
+  CharacterStateOut,
   CollectionPage,
   ContactOut,
   EventOut,
+  GameStatusOut,
   HealthResponse,
   JournalEntryOut,
   JournalPeriodOut,
+  ProfileContentOut,
+  ProfileHistoryOut,
+  ProfileTarget,
   ProjectOut,
   ProjectSummaryOut,
   RecurrenceSeriesOut,
@@ -21,6 +26,7 @@ import type {
   StatisticsPeriod,
   TaskOut,
   UserConfigDocument,
+  XpCurveOut,
 } from "./types";
 
 export type { HealthResponse } from "./types";
@@ -68,6 +74,71 @@ export function useUserConfig() {
     queryKey: queryKeys.config.all,
     queryFn: () => apiFetch<UserConfigDocument>("/user-config"),
     retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Whether the game layer is on.
+ *
+ * The SPA hides the Character entry in the nav while the layer is
+ * off, so the nav reads this query. The layer is a deliberate user
+ * choice, so the answer changes when the user changes it: the
+ * settings page invalidates the key after a patch.
+ */
+export function useGameStatus() {
+  return useQuery({
+    queryKey: queryKeys.game.status,
+    queryFn: () => apiFetch<GameStatusOut>("/game/status"),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The character state: the stat progress and the recent XP events.
+ */
+export function useCharacter() {
+  return useQuery({
+    queryKey: queryKeys.game.character,
+    queryFn: () => apiFetch<CharacterStateOut>("/game/character"),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The XP curve: the cumulative XP of every level.
+ *
+ * The curve is what turns a stat's XP into a band: the share of the
+ * current level the stat has filled.
+ */
+export function useGameCurve() {
+  return useQuery({
+    queryKey: queryKeys.game.curve,
+    queryFn: () => apiFetch<XpCurveOut>("/game/curve"),
+    staleTime: 300_000,
+  });
+}
+
+/**
+ * One markdown document: the profile or the life story.
+ *
+ * A missing document is a 404, not an error: the page shows its
+ * empty state and the user starts writing.
+ */
+export function useProfile(target: ProfileTarget) {
+  return useQuery({
+    queryKey: queryKeys.profile.content(target),
+    queryFn: () => apiFetch<ProfileContentOut>(`/profile/${encodeURIComponent(target)}`),
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/** The snapshots of one markdown document, newest first. */
+export function useProfileHistory(target: ProfileTarget) {
+  return useQuery({
+    queryKey: queryKeys.profile.history(target),
+    queryFn: () => apiFetch<ProfileHistoryOut>(`/profile/${encodeURIComponent(target)}/history`),
     staleTime: 30_000,
   });
 }

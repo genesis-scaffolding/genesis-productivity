@@ -14,6 +14,20 @@ export const queryKeys = {
   config: {
     all: ["user-config"] as const,
   },
+  game: {
+    all: ["game"] as const,
+    status: ["game", "status"] as const,
+    character: ["game", "character"] as const,
+    curve: ["game", "curve"] as const,
+  },
+  profile: {
+    all: ["profile"] as const,
+    content: (target: string) => ["profile", "content", target] as const,
+    history: (target: string) => ["profile", "history", target] as const,
+  },
+  backup: {
+    all: ["backup"] as const,
+  },
   tasks: {
     all: ["tasks"] as const,
     list: (query: unknown) => ["tasks", "list", query] as const,

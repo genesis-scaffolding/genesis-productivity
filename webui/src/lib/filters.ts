@@ -110,6 +110,39 @@ export function taskFiltersEqual(left: TaskFilters, right: TaskFilters): boolean
   return taskFiltersToSearchParams(left).toString() === taskFiltersToSearchParams(right).toString();
 }
 
+/**
+ * The filters of the journal list.
+ *
+ * The type filter is a multi-select, so it is a repeated parameter:
+ * `?type=daily&type=weekly`. An empty list means every type.
+ */
+export interface JournalFilters {
+  /** The entry types. */
+  type: string[];
+  /** The free-text filter. */
+  q: string;
+}
+
+export const EMPTY_JOURNAL_FILTERS: JournalFilters = { type: [], q: "" };
+
+/** Return the journal filters of a query string. */
+export function journalFiltersFromSearchParams(params: URLSearchParams): JournalFilters {
+  return {
+    type: params.getAll("type").filter((value) => value !== ""),
+    q: params.get("q") ?? "",
+  };
+}
+
+/** Return the query string of a journal filter set. */
+export function journalFiltersToSearchParams(filters: JournalFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const type of filters.type) {
+    if (type !== "") params.append("type", type);
+  }
+  if (filters.q) params.set("q", filters.q);
+  return params;
+}
+
 /** The page number of a query string (1-based). */
 export function pageFromSearchParams(params: URLSearchParams): number {
   const raw = Number.parseInt(params.get("page") ?? "1", 10);

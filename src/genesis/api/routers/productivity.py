@@ -1099,7 +1099,7 @@ def delete_task(
 def list_journals(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
-    entry_type: Annotated[str | None, Query(alias="type")] = None,
+    entry_types: Annotated[list[str] | None, Query(alias="type")] = None,
     project_id: Annotated[str | None, Query()] = None,
     task_id: Annotated[str | None, Query()] = None,
     reference_date_start: Annotated[str | None, Query(alias="date_start")] = None,
@@ -1108,18 +1108,27 @@ def list_journals(
     """List the journal entries.
 
     {COLLECTION_DESCRIPTION}
+
+    The ``type`` filter is repeatable: ``?type=daily&type=weekly``
+    answers with the entries of either type.
     """
     query = resolve_collection(params, allowed_sort_fields=JOURNAL_SORT_FIELDS, default_order="desc")
     facade = _facade(subject)
     project_names = _project_name_lookup(facade)
     all_entries = facade.journal.list_entries()
 
-    if entry_type:
-        try:
-            wanted = EntryType(entry_type)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=f"unknown entry_type: {entry_type}") from e
-        all_entries = [e for e in all_entries if e.type == wanted]
+    if entry_types:
+        # The type filter is a multi-select: the parameter is
+        # repeatable and the answer is the union of the types
+        # (ADR-038, convention Q: "equality, many values"). One
+        # value still means one type.
+        wanted: set[EntryType] = set()
+        for raw in entry_types:
+            try:
+                wanted.add(EntryType(raw))
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=f"unknown entry_type: {raw}") from e
+        all_entries = [e for e in all_entries if e.type in wanted]
 
     if reference_date_start:
         start = datetime.fromisoformat(reference_date_start).date()

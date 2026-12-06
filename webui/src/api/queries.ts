@@ -206,14 +206,70 @@ export function useProjectSummary(uid: string | undefined) {
  *
  * The entry is `null` when the period has no entry yet.
  */
-export function useJournalPeriod(type: string, date: string) {
+export function useJournalPeriod(type: string, date?: string) {
+  const day = date ?? "";
   return useQuery({
-    queryKey: queryKeys.journals.period(type, date),
-    queryFn: () =>
-      apiFetch<JournalPeriodOut>(
-        `/productivity/journals/period?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}`,
-      ),
+    queryKey: queryKeys.journals.period(type, day),
+    queryFn: () => {
+      // No date means "the server's today". The period rule (the
+      // Monday of the week, the first of the month, January 1) is
+      // the API's, not the browser's: the browser asks, the API
+      // answers.
+      const query = date ? `?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}` : `?type=${encodeURIComponent(type)}`;
+      return apiFetch<JournalPeriodOut>(`/productivity/journals/period${query}`);
+    },
     staleTime: 30_000,
+  });
+}
+
+/** The query of the journal list: the type filter, the text filter and the page. */
+export interface JournalListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The entry types. An empty list means every type. */
+  type?: string[];
+  /** The project uid. */
+  project_id?: string;
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The journal entries.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q). The
+ * type filter is a multi-select and travels as a repeated `type`
+ * parameter.
+ */
+export function useJournalList(query: JournalListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      type: query.type,
+      project_id: query.project_id,
+    },
+  });
+
+  return useQuery({
+    queryKey: queryKeys.journals.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<JournalEntryOut>>(`/productivity/journals?${params.toString()}`),
+    staleTime: 5_000,
+  });
+}
+
+/** One journal entry, by its uid. */
+export function useJournal(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.journals.detail(uid ?? ""),
+    queryFn: () => apiFetch<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
   });
 }
 

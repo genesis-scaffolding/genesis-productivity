@@ -3,6 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
 import type {
+  JournalCreateBody,
+  JournalEntryOut,
+  JournalUpdateBody,
   ProjectCreateBody,
   ProjectOut,
   ProjectUpdateBody,
@@ -195,6 +198,44 @@ export function useDeleteJournal() {
   return useMutation({
     mutationFn: (uid: string) => apiSend<void>(`/productivity/journals/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+    },
+  });
+}
+
+/**
+ * Create one journal entry.
+ *
+ * The list is invalidated, not patched: the new entry may land on any
+ * page of the sorted list. The period queries are invalidated too: a
+ * new entry owns a period, so the "Today" row has to learn about it.
+ */
+export function useCreateJournal() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: JournalCreateBody) => apiSend<JournalEntryOut>("/productivity/journals", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+    },
+  });
+}
+
+/**
+ * Patch one journal entry.
+ *
+ * The body follows the patch convention: an absent key is not
+ * patched, an explicit `null` clears the field. The detail and the
+ * list are both invalidated.
+ */
+export function useUpdateJournal() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: JournalUpdateBody }) =>
+      apiSend<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: (_entry, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.detail(variables.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
     },
   });

@@ -1,4 +1,4 @@
-import { FolderKanban, LayoutDashboard, ListTodo, type LucideIcon } from "lucide-react";
+import { FolderKanban, LayoutDashboard, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -27,6 +27,7 @@ export const NAV_GROUPS: Array<NavGroup> = [
       { label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10 },
       { label: "Projects", to: "/projects", icon: FolderKanban, order: 30 },
       { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40 },
+      { label: "Journal", to: "/journal", icon: NotebookPen, order: 60 },
     ],
   },
 ];

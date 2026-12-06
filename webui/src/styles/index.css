@@ -163,3 +163,101 @@
     }
   }
 }
+
+/* ---------------------------------------------------------------------------
+   The markdown body
+   ---------------------------------------------------------------------------
+   The renderer (react-markdown) emits plain elements, so the styles live
+   here, on the elements it emits. There is no typography plugin: the
+   rules are the ones the app needs.
+   --------------------------------------------------------------------------- */
+
+@layer components {
+  .markdown-body {
+    @apply text-sm leading-relaxed text-ink;
+  }
+
+  .markdown-body > * + * {
+    @apply mt-3;
+  }
+
+  .markdown-body h1 {
+    @apply mt-5 text-base font-semibold text-ink;
+  }
+
+  .markdown-body h2 {
+    @apply mt-5 text-base font-semibold text-ink;
+  }
+
+  .markdown-body h3 {
+    @apply mt-4 text-sm font-semibold text-ink;
+  }
+
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 {
+    @apply mt-4 text-sm font-semibold text-ink;
+  }
+
+  .markdown-body p {
+    @apply text-sm text-ink;
+  }
+
+  .markdown-body a {
+    @apply text-brand underline underline-offset-2;
+  }
+
+  .markdown-body ul {
+    @apply list-disc space-y-1 ps-5;
+  }
+
+  .markdown-body ol {
+    @apply list-decimal space-y-1 ps-5;
+  }
+
+  .markdown-body li > ul,
+  .markdown-body li > ol {
+    @apply mt-1;
+  }
+
+  .markdown-body blockquote {
+    @apply border-s-2 border-line ps-3 text-ink-muted;
+  }
+
+  .markdown-body code {
+    @apply rounded bg-panel-muted px-1 py-0.5 font-mono text-xs text-ink;
+  }
+
+  .markdown-body pre {
+    @apply overflow-x-auto rounded-[var(--radius)] bg-panel-muted p-3;
+  }
+
+  .markdown-body pre code {
+    @apply bg-transparent p-0 text-xs;
+  }
+
+  .markdown-body hr {
+    @apply border-line;
+  }
+
+  .markdown-body table {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .markdown-body th,
+  .markdown-body td {
+    @apply border border-line px-2 py-1 text-left;
+  }
+
+  .markdown-body th {
+    @apply bg-panel-muted font-semibold;
+  }
+
+  .markdown-body img {
+    @apply max-w-full rounded-[var(--radius)];
+  }
+
+  .markdown-body input[type="checkbox"] {
+    @apply mr-1 align-middle;
+  }
+}

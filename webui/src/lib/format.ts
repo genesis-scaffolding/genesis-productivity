@@ -53,6 +53,21 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
 
+/**
+ * Today, as the calendar day the browser shows (`YYYY-MM-DD`).
+ *
+ * The day is the browser's, not the server's: it is the day the user
+ * is living in. The API's period rule (the Monday of the week, the
+ * first of the month) is the API's own.
+ */
+export function todayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 /** Render a duration given in seconds as `1h 02m 03s`. */
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));

@@ -333,6 +333,35 @@ def test_a_repeated_status_is_the_union(api_server: TestClient) -> None:
     assert len(response.json()["items"]) == 2
 
 
+def test_a_repeated_journal_type_is_the_union(api_server: TestClient) -> None:
+    """The journal list's type filter is a multi-select."""
+    token = _login(api_server)
+    _create_journal(client=api_server, token=token, type="daily", date="2026-09-01")
+    _create_journal(client=api_server, token=token, type="weekly", date="2026-09-07")
+    _create_journal(client=api_server, token=token, type="misc", date="2026-09-08")
+
+    both = api_server.get(
+        "/api/v1/productivity/journals?type=daily&type=weekly",
+        headers=_auth(token),
+    )
+    one = api_server.get("/api/v1/productivity/journals?type=daily", headers=_auth(token))
+
+    assert both.status_code == 200
+    assert {item["type"] for item in both.json()["items"]} == {"daily", "weekly"}
+    assert both.json()["total"] == 2
+    assert one.status_code == 200
+    assert one.json()["total"] == 1
+
+
+def test_an_unknown_journal_type_is_a_400(api_server: TestClient) -> None:
+    """An unknown type value is refused, not ignored."""
+    token = _login(api_server)
+
+    response = api_server.get("/api/v1/productivity/journals?type=nonsense", headers=_auth(token))
+
+    assert response.status_code == 400
+
+
 def test_an_unknown_parameter_is_ignored(api_server: TestClient) -> None:
     """The extension sends parameters the API does not implement."""
     token = _login(api_server)

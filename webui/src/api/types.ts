@@ -179,6 +179,32 @@ export interface JournalEntryOut {
   modified: string | null;
 }
 
+/** The body of `POST /api/v1/productivity/journals`. */
+export interface JournalCreateBody {
+  type: string;
+  date: string;
+  reference_date?: string | null;
+  title?: string | null;
+  content: string;
+  project_id?: string | null;
+  task_id?: string | null;
+}
+
+/**
+ * A journal patch.
+ *
+ * The keys follow the patch convention (ADR-038): an absent key is not
+ * patched, an explicit `null` clears the field and a value sets it.
+ * The type and the date are creation-time only, so they are not part
+ * of the patch.
+ */
+export interface JournalUpdateBody {
+  title?: string | null;
+  content?: string | null;
+  project_id?: string | null;
+  task_id?: string | null;
+}
+
 /**
  * The entry that owns a period.
  *

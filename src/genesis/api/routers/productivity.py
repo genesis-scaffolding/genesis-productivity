@@ -27,6 +27,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
+from ...category.facade import CategoryFacade
 from ...core.deadlines import snap_deadline_date
 from ...core.facade import Facade
 from ...core.sorting import TASK_TABLE_DEFAULT_SORT
@@ -41,6 +42,7 @@ from ...entities import (
     TaskCreate,
     TaskStatus,
     TaskUpdate,
+    TimeLogEntryUpdate,
     TimeLogStatus,
     occurrence_date,
     occurrence_role,
@@ -48,7 +50,7 @@ from ...entities import (
 )
 from ...journal.facade import Entry, EntryType
 from ...stats import Period as StatsPeriod
-from ...stats import compute_rollup
+from ...stats import compute_rollup, count_completed_tasks
 from ..auth import current_subject
 from ..facades import _facade as _shared_facade
 from ..facades import _facade_cache_clear as _clear_facade_cache
@@ -69,9 +71,13 @@ from ..query import (
 from ..schemas import (
     PROJECT_STATUS_TO_WIRE,
     TASK_STATUS_TO_WIRE,
+    ActiveSessionOut,
+    ActiveSessionsOut,
     ByCategoryOut,
     ByTaskOut,
     CancelSeriesOut,
+    CategoryInferIn,
+    CategoryInferOut,
     DailyPointOut,
     FocusSessionLodgeIn,
     FocusSessionStartIn,
@@ -114,10 +120,14 @@ from ..schemas import (
     TaskUpdateIn,
     TimeLogCategory,
     TimeLogEntryOut,
+    TimeLogEntryUpdateIn,
     TimeLogListOut,
     TimeLogMode,
     wire_to_project_status,
     wire_to_task_status,
+)
+from ..schemas import (
+    TimeLogStatus as TimeLogStatusWire,
 )
 
 router = APIRouter(prefix="/productivity", tags=["productivity"])
@@ -1390,6 +1400,59 @@ def list_time_log(
     )
 
 
+@router.get("/time_log/active", response_model=ActiveSessionsOut)
+def list_active_time_log(
+    subject: Annotated[str, Depends(current_subject)],
+) -> ActiveSessionsOut:
+    """The running focus sessions.
+
+    The clock's route. It answers with exactly what the clock needs:
+    the running sessions (a time log entry whose status is not
+    ``completed``), newest first, and the number of them. It is not
+    the list endpoint with a different name: the list endpoint is a
+    page of the full payload, and the clock polls it on every route
+    of the app every five seconds.
+
+    The route is declared **before** ``GET /time_log/{uid}`` on
+    purpose: FastAPI matches the routes in declaration order, so a
+    literal route declared after a ``{uid}`` route is unreachable
+    and "active" would be read as a uid.
+    """
+    facade = _facade(subject)
+    entries = facade.caldav.list_time_log(active_only=True, scope="all")
+    # The most recent session first: the clock shows the newest one.
+    entries.sort(key=lambda entry: (entry.start, entry.uid), reverse=True)
+    sessions = [_active_session_to_wire(facade, entry) for entry in entries]
+    return ActiveSessionsOut(sessions=sessions, count=len(sessions))
+
+
+def _active_session_to_wire(facade: Facade, entry) -> ActiveSessionOut:
+    """One running session, in the clock's shape.
+
+    The aligned task's title is resolved here, so the clock needs one
+    request and no second lookup. A task that was deleted in the
+    meantime leaves the title empty; the uid is still there.
+    """
+    task_title = None
+    if entry.task_id is not None:
+        task = facade.caldav.get_task(entry.task_id)
+        if task is not None:
+            task_title = task.title
+    return ActiveSessionOut(
+        uid=entry.uid,
+        label=entry.label,
+        start=entry.start,
+        due=entry.due,
+        mode=TimeLogMode(entry.mode.value),
+        status=TimeLogStatusWire(entry.status.value),
+        category=entry.category,
+        task_id=entry.task_id,
+        task_title=task_title,
+        description=entry.description,
+        last_milestone_minutes=entry.last_milestone_minutes or 0,
+    )
+
+
 @router.get("/time_log/{uid}", response_model=TimeLogEntryOut)
 def read_time_log(
     uid: str,
@@ -1400,6 +1463,29 @@ def read_time_log(
     if entry is None:
         raise HTTPException(status_code=404, detail="Time log entry not found")
     return _time_log_to_wire(entry)
+
+
+@router.patch("/time_log/{uid}", response_model=TimeLogEntryOut)
+def update_time_log(
+    uid: str,
+    body: TimeLogEntryUpdateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> TimeLogEntryOut:
+    """Edit a logged focus session.
+
+    The patch convention (ADR-038): an absent field is not patched,
+    an explicit ``null`` clears the field, a value sets it and an
+    unknown key is a 422. The label, the start, the status, the mode
+    and the category cannot be emptied.
+    """
+    facade = _facade(subject)
+    if facade.caldav.get_time_log_entry(uid) is None:
+        raise HTTPException(status_code=404, detail="Time log entry not found")
+    values = body.patch()
+    updated = facade.caldav.update_time_log_entry(uid, TimeLogEntryUpdate(**values))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Time log entry not found")
+    return _time_log_to_wire(updated)
 
 
 # ---------------------------------------------------------------------------
@@ -1456,6 +1542,9 @@ def lodge_completed_focus_session(
     session the user did not track live. Fires the XP event for the
     session duration. A provided ``task_id`` must name an existing
     task (400 otherwise).
+
+    ``complete_task`` completes the aligned task as well, in the same
+    request: the user says the work is done when they log it.
     """
     facade = _facade(subject)
     _ensure_task_exists(facade, body.task_id)
@@ -1467,6 +1556,8 @@ def lodge_completed_focus_session(
         task_id=body.task_id,
         description=body.description,
     )
+    if body.complete_task and body.task_id is not None:
+        facade.complete_task(body.task_id)
     return _time_log_to_wire(entry)
 
 
@@ -1489,7 +1580,10 @@ def stop_focus_session(
         raise HTTPException(status_code=409, detail="Session already completed")
     completed_at = body.completed_at if body is not None and body.completed_at is not None else datetime.now(UTC)
     actual_due = existing.due if existing.due is not None else completed_at
-    category = body.category.value if body is not None and body.category is not None else None
+    # The category is passed as the enum, not as its string: the
+    # domain writes it onto the entry, and the iCal layer reads
+    # ``entry.category.value``.
+    category = body.category if body is not None else None
     updated = facade.stop_session(
         uid,
         actual_due=actual_due,
@@ -1513,6 +1607,29 @@ def discard_focus_session(
         raise HTTPException(status_code=404, detail="Session not found")
     if not facade.discard_session(uid):
         raise HTTPException(status_code=404, detail="Session not found")
+
+
+# ---------------------------------------------------------------------------
+# Category inference
+# ---------------------------------------------------------------------------
+
+
+@router.post("/categories/infer", response_model=CategoryInferOut)
+def infer_session_category(
+    body: CategoryInferIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> CategoryInferOut:
+    """The category a session would be saved as.
+
+    The inference is the domain's (ADR-014's category rules): an
+    aligned task means ``work``, then the history of the same label,
+    then the keyword rules. The answer is ``null`` when there is no
+    confident signal; the caller decides the fallback (the focus page
+    falls back to ``personal``).
+    """
+    facade = _facade(subject)
+    inferred = CategoryFacade(facade.caldav).infer(body.label, body.task_id)
+    return CategoryInferOut(category=inferred)
 
 
 # ---------------------------------------------------------------------------
@@ -1543,7 +1660,8 @@ def get_statistics(
     # get_task() per distinct task id. The old per-task loop was an N+1
     # CalDAV REPORT storm (55+ tasks => 55+ round-trips => ~20s). One
     # REPORT returns every task; missing ids (deleted) fall back below.
-    all_task_titles = {t.uid: t.title for t in facade.caldav.list_tasks()}
+    tasks = facade.caldav.list_tasks()
+    all_task_titles = {t.uid: t.title for t in tasks}
     task_titles = {tid: all_task_titles.get(tid, "(deleted)") for tid in task_ids}
 
     rollup = compute_rollup(
@@ -1563,6 +1681,7 @@ def get_statistics(
             tasks_touched=rollup.kpis.tasks_touched,
             minutes_by_category=rollup.kpis.minutes_by_category,
         ),
+        tasks_completed=count_completed_tasks(tasks, StatsPeriod(period.value), date.today()),
         daily=[
             DailyPointOut(
                 day=p.day,
@@ -1596,6 +1715,7 @@ def get_statistics(
                 task_title=s.task_title,
                 mode=TimeLogMode(s.mode),
                 duration_seconds=s.duration_seconds,
+                category=TimeLogCategory(s.category.value),
             )
             for s in rollup.recent
         ],

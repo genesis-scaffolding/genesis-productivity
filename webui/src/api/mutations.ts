@@ -3,6 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
 import type {
+  CategoryInferBody,
+  CategoryInferOut,
+  FocusSessionLodgeBody,
+  FocusSessionStartBody,
+  FocusSessionStopBody,
   JournalCreateBody,
   JournalEntryOut,
   JournalUpdateBody,
@@ -16,6 +21,8 @@ import type {
   TaskCreateBody,
   TaskOut,
   TaskUpdateBody,
+  TimeLogEntryOut,
+  TimeLogEntryUpdateBody,
   UserConfigDocument,
   UserConfigPatch,
 } from "./types";
@@ -288,6 +295,114 @@ export function useDeleteProject() {
     mutationFn: (uid: string) => apiSend<void>(`/productivity/projects/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    },
+  });
+}
+
+/**
+ * Start a focus session.
+ *
+ * The session is server state from the moment it is created, so the
+ * clock sees it on its next poll. The active query is invalidated
+ * right away: the user should not wait five seconds to see the
+ * session they just started.
+ */
+export function useStartFocusSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: FocusSessionStartBody) =>
+      apiSend<TimeLogEntryOut>("/productivity/time_log", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+    },
+  });
+}
+
+/**
+ * Stop a running focus session.
+ *
+ * The stop records the session: it becomes a completed entry, and the
+ * statistics rollup counts it.
+ */
+export function useStopFocusSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body?: FocusSessionStopBody }) =>
+      apiSend<TimeLogEntryOut>(`/productivity/time_log/${encodeURIComponent(uid)}/stop`, "POST", body ?? {}),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
+    },
+  });
+}
+
+/**
+ * Discard a running focus session.
+ *
+ * The discard deletes the entry without recording it: the time is
+ * not counted anywhere.
+ */
+export function useDiscardFocusSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (uid: string) =>
+      apiSend<void>(`/productivity/time_log/${encodeURIComponent(uid)}`, "DELETE"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
+    },
+  });
+}
+
+/**
+ * Lodge a session that already happened.
+ *
+ * The retrospective log: the session is recorded as finished.
+ */
+export function useLodgeFocusSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: FocusSessionLodgeBody) =>
+      apiSend<TimeLogEntryOut>("/productivity/time_log/completed", "POST", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
+    },
+  });
+}
+
+/**
+ * The category a session would be saved as.
+ *
+ * The inference is the API's: the browser asks, the API answers.
+ */
+export function useInferCategory() {
+  return useMutation({
+    mutationFn: (body: CategoryInferBody) =>
+      apiSend<CategoryInferOut>("/productivity/categories/infer", "POST", body),
+  });
+}
+
+/**
+ * Edit a logged session.
+ *
+ * The body follows the patch convention: an absent key is not
+ * patched, an explicit `null` clears the field.
+ */
+export function useUpdateTimeLogEntry() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: TimeLogEntryUpdateBody }) =>
+      apiSend<TimeLogEntryOut>(`/productivity/time_log/${encodeURIComponent(uid)}`, "PATCH", body),
+    onSuccess: (_entry, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.detail(variables.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
     },
   });
 }

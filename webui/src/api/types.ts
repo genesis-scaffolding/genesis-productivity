@@ -1,3 +1,5 @@
+import type { FocusSession, TimeLogCategory, TimeLogMode } from "@/lib/focus";
+
 /**
  * The wire types, mirrored from the API's OpenAPI schemas.
  *
@@ -339,4 +341,168 @@ export interface TaskUpdateBody {
   duration_minutes?: number | null;
   priority?: number | null;
   project_id?: string | null;
+}
+
+/**
+ * The session categories and the session modes.
+ *
+ * They are the vocabulary of the focus domain, so they live in the
+ * leaf layer (`lib/focus.ts`) and the pure helpers there use them
+ * without depending on the API layer. The values are the API's wire
+ * values (`src/genesis/category/enums.py` and
+ * `src/genesis/entities/time_log.py`).
+ */
+export type { TimeLogCategory, TimeLogMode } from "@/lib/focus";
+
+/** The time log statuses. `src/genesis/entities/time_log.py`. */
+export type TimeLogStatus = "needs-action" | "in-progress" | "completed" | "canceled";
+
+/** One time log entry. `GET /api/v1/productivity/time_log/{uid}`. */
+export interface TimeLogEntryOut {
+  uid: string;
+  label: string;
+  start: string;
+  due: string | null;
+  completed_at: string | null;
+  status: TimeLogStatus;
+  mode: TimeLogMode;
+  task_id: string | null;
+  category: TimeLogCategory;
+  description: string | null;
+  created: string | null;
+  modified: string | null;
+  last_milestone_minutes: number;
+}
+
+/**
+ * One running focus session.
+ *
+ * `GET /api/v1/productivity/time_log/active`. The clock's payload:
+ * the times it needs, the mode that says which way the clock runs,
+ * and the aligned task's title.
+ */
+export interface ActiveSession extends FocusSession {
+  status: TimeLogStatus;
+  description: string | null;
+}
+
+/** The running focus sessions. `GET /api/v1/productivity/time_log/active`. */
+export interface ActiveSessions {
+  sessions: ActiveSession[];
+  count: number;
+}
+
+/** The body of `POST /api/v1/productivity/time_log`. */
+export interface FocusSessionStartBody {
+  label: string;
+  mode: TimeLogMode;
+  duration_minutes?: number | null;
+  category?: TimeLogCategory | null;
+  task_id?: string | null;
+  description?: string | null;
+}
+
+/** The body of `POST /api/v1/productivity/time_log/{uid}/stop`. */
+export interface FocusSessionStopBody {
+  completed_at?: string | null;
+  category?: TimeLogCategory | null;
+}
+
+/** The body of `POST /api/v1/productivity/time_log/completed`. */
+export interface FocusSessionLodgeBody {
+  label: string;
+  start: string;
+  duration_minutes: number;
+  category?: TimeLogCategory | null;
+  task_id?: string | null;
+  description?: string | null;
+  /** Complete the aligned task as well. */
+  complete_task?: boolean;
+}
+
+/**
+ * A time log patch.
+ *
+ * The keys follow the patch convention (ADR-038): an absent key is not
+ * patched, an explicit `null` clears the field and a value sets it.
+ */
+export interface TimeLogEntryUpdateBody {
+  label?: string | null;
+  start?: string | null;
+  due?: string | null;
+  completed_at?: string | null;
+  status?: TimeLogStatus | null;
+  mode?: TimeLogMode | null;
+  task_id?: string | null;
+  category?: TimeLogCategory | null;
+  description?: string | null;
+  last_milestone_minutes?: number | null;
+}
+
+/** The body of `POST /api/v1/productivity/categories/infer`. */
+export interface CategoryInferBody {
+  label: string;
+  task_id?: string | null;
+}
+
+/** The answer of `POST /api/v1/productivity/categories/infer`. */
+export interface CategoryInferOut {
+  /** Null when the inference has no confident signal. */
+  category: TimeLogCategory | null;
+}
+
+/** The statistics periods. `GET /api/v1/productivity/statistics`. */
+export type StatisticsPeriod = "today" | "this-week" | "this-month" | "last-30-days" | "all-time";
+
+/** The KPI row of the statistics response. */
+export interface StatisticsKpis {
+  total_minutes: number;
+  session_count: number;
+  avg_minutes: number;
+  tasks_touched: number;
+  minutes_by_category: Record<string, number>;
+}
+
+/** One day of the daily activity chart. */
+export interface DailyPoint {
+  day: string;
+  minutes: number;
+  minutes_by_category: Record<string, number>;
+}
+
+/** One row of the by-task table. */
+export interface ByTask {
+  title: string;
+  count: number;
+  total_seconds: number;
+  avg_seconds: number;
+}
+
+/** One row of the by-category table. */
+export interface ByCategory {
+  category: TimeLogCategory;
+  total_seconds: number;
+  count: number;
+}
+
+/** One row of the recent-sessions table. */
+export interface RecentSession {
+  uid: string;
+  start: string;
+  label: string;
+  task_title: string;
+  mode: TimeLogMode;
+  duration_seconds: number;
+  category: TimeLogCategory;
+}
+
+/** The statistics rollup. `GET /api/v1/productivity/statistics`. */
+export interface StatisticsOut {
+  period: StatisticsPeriod;
+  kpis: StatisticsKpis;
+  tasks_completed: number;
+  daily: DailyPoint[];
+  by_task: ByTask[];
+  by_category: ByCategory[];
+  recent: RecentSession[];
 }

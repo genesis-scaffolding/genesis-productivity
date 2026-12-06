@@ -480,10 +480,12 @@ class MockCalDAVFacade:
         entry = self._time_log.get(uid)
         if entry is None:
             return None
+        # Every field that was sent is set, including an explicit
+        # null: a cleared field is cleared (ADR-038's patch
+        # convention). The CalDAV layer behaves the same way.
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
-            if value is not None:
-                setattr(entry, key, value)
+            setattr(entry, key, value)
         return entry
 
     def stop_time_log_entry(
@@ -503,6 +505,12 @@ class MockCalDAVFacade:
         entry.completed_at = to_utc_optional(completed_at)
         entry.status = TimeLogStatus.COMPLETED
         if category is not None:
+            # The CalDAV layer writes ``entry.category.value`` into the
+            # iCal component, so the category has to be the enum and
+            # not its string. The mock refuses the string, so a caller
+            # that passes one fails here too.
+            if not isinstance(category, TimeLogCategory):
+                raise TypeError(f"category must be a TimeLogCategory, got {type(category).__name__}")
             entry.category = category
         entry.modified = self._now()
         return entry

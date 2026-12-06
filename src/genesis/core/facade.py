@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from ..backup.facade import BackupFacade
     from ..caldav.facade import CalDAVFacade
     from ..carddav.facade import CardDAVFacade
+    from ..category.enums import TimeLogCategory
     from ..focus_scheduler.scheduler import FocusScheduler
     from ..game.facade import GameClassificationError, GameDisabled, GameFacade
     from ..journal.facade import JournalFacade
@@ -451,7 +452,7 @@ class Facade:
         *,
         actual_due: datetime | None,
         completed_at: datetime | None,
-        category=None,
+        category: TimeLogCategory | None = None,
     ):
         """Stop a session and fire the XP event.
 

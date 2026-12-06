@@ -655,6 +655,92 @@ class TimeLogListOut(BaseModel):
     limit: int
 
 
+class TimeLogEntryUpdateIn(PatchBody):
+    """Body of ``PATCH /api/v1/productivity/time_log/{uid}``.
+
+    Every field is optional. An absent field is not patched, an
+    explicit ``null`` clears the field and a value sets it. The
+    label, the start, the status, the mode and the category cannot
+    be empty.
+    """
+
+    label: str | None = None
+    start: UtcDateTime | None = None
+    due: UtcDateTime | None = None
+    completed_at: UtcDateTime | None = None
+    status: TimeLogStatus | None = None
+    mode: TimeLogMode | None = None
+    task_id: str | None = None
+    category: TimeLogCategory | None = None
+    description: str | None = None
+    last_milestone_minutes: int | None = None
+
+    clearable_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "due",
+            "completed_at",
+            "task_id",
+            "description",
+            "last_milestone_minutes",
+        }
+    )
+
+
+class ActiveSessionOut(BaseModel):
+    """One running focus session.
+
+    The clock's payload. It carries the times the clock needs
+    (``start`` and ``due``), the mode that says which direction the
+    clock runs in, and the aligned task's title, so the clock needs
+    one request and no second lookup.
+    """
+
+    uid: str
+    label: str
+    start: UtcDateTime
+    due: UtcDateTime | None
+    mode: TimeLogMode
+    status: TimeLogStatus
+    category: TimeLogCategory = TimeLogCategory.OTHER
+    task_id: str | None = None
+    task_title: str | None = None
+    description: str | None = None
+    last_milestone_minutes: int = 0
+
+
+class ActiveSessionsOut(BaseModel):
+    """The running focus sessions.
+
+    ``count`` is the number of running sessions, not the number of
+    rows the page shows: the clock shows one pill and a badge.
+    """
+
+    sessions: list[ActiveSessionOut]
+    count: int
+
+
+class CategoryInferIn(BaseModel):
+    """Body of ``POST /api/v1/productivity/categories/infer``.
+
+    The label of the session that is about to start, and the task it
+    is aligned to, if any.
+    """
+
+    label: str = Field(..., min_length=1, description="The label of the session.")
+    task_id: str | None = Field(None, description="The aligned task uid, if any.")
+
+
+class CategoryInferOut(BaseModel):
+    """The category a session would be saved as.
+
+    ``category`` is ``None`` when the inference has no confident
+    signal. The caller decides the fallback (the focus page falls
+    back to ``personal``).
+    """
+
+    category: TimeLogCategory | None = None
+
+
 class FocusSessionStartIn(BaseModel):
     """Body for POST /api/v1/productivity/time_log.
 
@@ -684,6 +770,10 @@ class FocusSessionLodgeIn(BaseModel):
     category: TimeLogCategory | None = Field(None, description="Session category.")
     task_id: str | None = Field(None, description="Aligned task uid, if any.")
     description: str | None = Field(None, description="Session notes.")
+    complete_task: bool = Field(
+        False,
+        description="Complete the aligned task when the session is lodged.",
+    )
 
 
 class FocusSessionStopIn(BaseModel):
@@ -750,11 +840,13 @@ class RecentSessionOut(BaseModel):
     task_title: str
     mode: TimeLogMode
     duration_seconds: float
+    category: TimeLogCategory = TimeLogCategory.OTHER
 
 
 class StatisticsOut(BaseModel):
     period: StatisticsPeriod
     kpis: KpisOut
+    tasks_completed: int = 0
     daily: list[DailyPointOut]
     by_task: list[ByTaskOut]
     by_category: list[ByCategoryOut]

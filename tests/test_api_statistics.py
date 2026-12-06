@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from genesis.category.enums import TimeLogCategory
 from genesis.entities import (
     TaskCreate,
+    TaskStatus,
     TimeLogEntry,
     TimeLogEntryCreate,
     TimeLogMode,
@@ -291,3 +292,62 @@ def test_statistics_empty_when_no_completed_sessions(
     assert body["recent"] == []
     # Daily still spans the period.
     assert len(body["daily"]) > 0
+
+
+# ---------------------------------------------------------------------------
+# The completed tasks and the recent sessions' categories
+# ---------------------------------------------------------------------------
+
+
+def test_statistics_counts_the_tasks_completed_in_the_period(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """The KPI row's "tasks completed" is the API's own count."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    done = mock.create_task(TaskCreate(title="Done"))
+    done.status = TaskStatus.COMPLETED
+    done.completed_at = datetime.now(UTC)
+    open_task = mock.create_task(TaskCreate(title="Open"))
+
+    resp = client.get("/api/v1/productivity/statistics?period=this-week", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["tasks_completed"] == 1
+    assert open_task.uid not in {done.uid}
+
+
+def test_statistics_reports_zero_completed_tasks_without_any(
+    api_server: TestClient,
+) -> None:
+    token = _login(api_server)
+
+    resp = api_server.get("/api/v1/productivity/statistics", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["tasks_completed"] == 0
+
+
+def test_statistics_recent_sessions_carry_their_category(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """Each recent session carries the category it was saved with."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    start = datetime.now(UTC).replace(hour=9, minute=0, second=0, microsecond=0)
+    _seed_session(
+        mock,
+        label="Morning gym",
+        start=start,
+        duration_minutes=30,
+        category=TimeLogCategory.WORKOUT,
+    )
+
+    resp = client.get("/api/v1/productivity/statistics?period=this-week", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    recent = resp.json()["recent"]
+    assert len(recent) == 1
+    assert recent[0]["category"] == "workout"

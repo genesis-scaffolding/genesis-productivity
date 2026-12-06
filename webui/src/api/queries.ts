@@ -5,6 +5,7 @@ import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
 import { apiFetch, apiFetchUnversioned } from "./client";
 import { queryKeys } from "./keys";
 import type {
+  ActiveSessions,
   CollectionPage,
   HealthResponse,
   JournalEntryOut,
@@ -14,6 +15,8 @@ import type {
   RecurrenceSeriesOut,
   RecurrenceSeriesSummaryOut,
   SessionUser,
+  StatisticsOut,
+  StatisticsPeriod,
   TaskOut,
   UserConfigDocument,
 } from "./types";
@@ -300,5 +303,41 @@ export function useRecurrenceSeries(uid: string | undefined) {
     queryKey: queryKeys.series.detail(uid ?? ""),
     queryFn: () => apiFetch<RecurrenceSeriesOut>(`/productivity/recurrences/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The running focus session.
+ *
+ * The clock's query. The running session is server state: an entry of
+ * the time log whose status is not `completed`. The poll is what
+ * carries the *identity* of the session (which one is running, and
+ * when it started); the seconds are ticked locally, so the clock does
+ * not ask the API once a second.
+ *
+ * Five seconds is the poll interval. It is a compromise: the clock's
+ * own accuracy is one second (the local tick), and the poll only has
+ * to catch the state changes. A session started from the CLI shows up
+ * here within one interval.
+ *
+ * The query is mounted in the shell, so it runs on every route. It is
+ * not a provider: a provider would hold a second copy of the server
+ * state with its own staleness rule.
+ */
+export function useRunningSession() {
+  return useQuery({
+    queryKey: queryKeys.timeLog.active,
+    queryFn: () => apiFetch<ActiveSessions>("/productivity/time_log/active"),
+    refetchInterval: 5_000,
+    staleTime: 2_000,
+  });
+}
+
+/** The statistics rollup of one period. */
+export function useStatistics(period: StatisticsPeriod) {
+  return useQuery({
+    queryKey: queryKeys.statistics.period(period),
+    queryFn: () => apiFetch<StatisticsOut>(`/productivity/statistics?period=${period}`),
+    staleTime: 30_000,
   });
 }

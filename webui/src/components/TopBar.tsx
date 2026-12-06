@@ -6,6 +6,7 @@ import { useHealth, useSession } from "../api/queries";
 import { cn } from "@/lib/utils";
 import { useLayout } from "../providers/layout-provider";
 import { useTheme, type Theme } from "../providers/theme-provider";
+import { FocusClock } from "./FocusClock";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "./ui/button";
 import {
@@ -64,6 +65,9 @@ export function TopBar() {
       </StatusBadge>
 
       <div className="ml-auto flex items-center gap-1">
+        {/* The live focus clock: it lives here, so it is on every route. */}
+        <FocusClock />
+
         <div className="hidden sm:block">
           <ToggleGroup
             type="single"

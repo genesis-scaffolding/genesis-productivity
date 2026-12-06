@@ -40,6 +40,7 @@ from genesis.api.schemas import (
     RecurrenceSeriesUpdateIn,
     TaskBatchUpdateIn,
     TaskUpdateIn,
+    TimeLogEntryUpdateIn,
 )
 
 # The collection endpoints the convention covers.
@@ -61,6 +62,7 @@ PATCH_MODELS: tuple[tuple[str, type[PatchBody]], ...] = (
     ("/api/v1/productivity/journals/{uid}", JournalEntryUpdateIn),
     ("/api/v1/productivity/contacts/{uid}", ContactUpdateIn),
     ("/api/v1/productivity/recurrences/{series_uid}", RecurrenceSeriesUpdateIn),
+    ("/api/v1/productivity/time_log/{uid}", TimeLogEntryUpdateIn),
 )
 
 # The legacy names the agent extension still sends.
@@ -689,3 +691,50 @@ def test_the_journal_period_route_is_declared_before_the_uid_route() -> None:
     ]
     assert "/productivity/journals/period" in paths
     assert paths.index("/productivity/journals/period") < paths.index("/productivity/journals/{uid}")
+
+
+def test_the_time_log_active_route_reaches_the_active_handler(api_server: TestClient) -> None:
+    """The literal path must not be read as the uid of a session.
+
+    FastAPI matches the routes in declaration order, so a
+    ``GET /time_log/active`` declared after ``GET /time_log/{uid}``
+    would be a read of the session whose uid is the literal string
+    "active" (ADR-038, the route-ordering rule).
+    """
+    token = _login(api_server)
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "running", "mode": "countup"},
+        headers=_auth(token),
+    )
+    assert started.status_code == 201, started.text
+
+    response = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    # The active route answers with its own shape, not with the 404
+    # of a session whose uid is "active".
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {"sessions", "count"}
+    assert body["count"] == 1
+    assert body["sessions"][0]["uid"] == started.json()["uid"]
+
+    # The uid route still reads the session.
+    direct = api_server.get(f"/api/v1/productivity/time_log/{started.json()['uid']}", headers=_auth(token))
+    assert direct.status_code == 200, direct.text
+    assert direct.json()["uid"] == started.json()["uid"]
+
+
+def test_the_time_log_active_route_is_declared_before_the_uid_route() -> None:
+    """The declaration order is the guarantee; the test pins it."""
+    from genesis.api.routers.productivity import router as productivity_router
+
+    paths = [
+        route.path
+        for route in productivity_router.routes
+        if isinstance(route, APIRoute)
+        and "GET" in (route.methods or set())
+        and route.path.startswith("/productivity/time_log")
+    ]
+    assert "/productivity/time_log/active" in paths
+    assert paths.index("/productivity/time_log/active") < paths.index("/productivity/time_log/{uid}")

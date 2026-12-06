@@ -10,6 +10,10 @@ import { describe, expect, it } from "vitest";
  * It is the counterpart of tests/test_plugin_boundary.py on the Python
  * side. It walks webui/src, reads the import specifiers and fails when a
  * file imports from a layer above it.
+ *
+ * The hooks layer sits below the components and the routes: a hook
+ * reads no provider and imports nothing but the leaf layer, so a page
+ * or a component may use one.
  */
 
 const SRC_ROOT = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +25,8 @@ const ALL_LAYERS: Array<Layer> = ["root", "routes", "components", "components/ui
 /** What each layer may import. The root files are the composition layer. */
 const ALLOWED: Record<Layer, Array<Layer>> = {
   root: ALL_LAYERS,
-  routes: ["root", "routes", "components", "components/ui", "providers", "api", "lib"],
-  components: ["root", "components", "components/ui", "providers", "api", "lib"],
+  routes: ["root", "routes", "components", "components/ui", "providers", "api", "hooks", "lib"],
+  components: ["root", "components", "components/ui", "providers", "api", "hooks", "lib"],
   "components/ui": ["components/ui", "lib"],
   providers: ["providers", "components/ui", "lib"],
   api: ["api", "lib"],

@@ -5,6 +5,7 @@ import { App } from "./App";
 import { ApiError, apiFetch } from "./api/client";
 import type { SessionUser, UserConfigDocument } from "./api/types";
 import { Dashboard } from "./routes/dashboard";
+import { Focus } from "./routes/focus";
 import { Journal } from "./routes/journal";
 import { JournalEntry } from "./routes/journal-entry";
 import { Login } from "./routes/login";
@@ -12,6 +13,7 @@ import { NotFound } from "./routes/notfound";
 import { ProjectDetail } from "./routes/project-detail";
 import { Projects } from "./routes/projects";
 import { Setup } from "./routes/setup";
+import { Statistics } from "./routes/statistics";
 import { TaskDetail } from "./routes/task-detail";
 import { Tasks } from "./routes/tasks";
 
@@ -82,12 +84,14 @@ export const router = createBrowserRouter([
     loader: guardLoader,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "focus", element: <Focus /> },
       { path: "projects", element: <Projects /> },
       { path: "projects/:uid", element: <ProjectDetail /> },
       { path: "tasks", element: <Tasks /> },
       { path: "tasks/:uid", element: <TaskDetail /> },
       { path: "journal", element: <Journal /> },
       { path: "journal/:uid", element: <JournalEntry /> },
+      { path: "statistics", element: <Statistics /> },
       { path: "*", element: <NotFound /> },
     ],
   },

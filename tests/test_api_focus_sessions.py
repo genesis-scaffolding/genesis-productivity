@@ -289,3 +289,304 @@ def test_time_log_status_filter_is_exact_match(api_server: TestClient, token: st
     items = resp.json()["items"]
     assert {e["uid"] for e in items} == {active.json()["uid"]}
     assert all(e["status"] == "in-progress" for e in items)
+
+
+# ---------------------------------------------------------------------------
+# The active route (the shell clock)
+# ---------------------------------------------------------------------------
+
+
+def test_the_active_route_answers_with_the_running_sessions(api_server: TestClient, token: str) -> None:
+    """The clock's route answers with the sessions and their count."""
+    resp = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert set(body) == {"sessions", "count"}
+    assert body["sessions"] == []
+    assert body["count"] == 0
+
+
+def test_a_session_started_elsewhere_shows_up_in_the_active_route(api_server: TestClient, token: str) -> None:
+    """The running session is server state.
+
+    A session started by any client (the CLI, another browser, the
+    API itself) is in the active route, because the truth lives in
+    the time log and not in the browser.
+    """
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Reading", "mode": "countdown", "duration_minutes": 25},
+        headers=_auth(token),
+    )
+    assert started.status_code == 201, started.text
+
+    resp = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["count"] == 1
+    session = body["sessions"][0]
+    assert session["uid"] == started.json()["uid"]
+    assert session["label"] == "Reading"
+    assert session["mode"] == "countdown"
+    assert session["start"] == started.json()["start"]
+    assert session["due"] == started.json()["due"]
+
+
+def test_the_active_route_leaves_the_completed_sessions_out(api_server: TestClient, token: str) -> None:
+    active = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "running", "mode": "countup"},
+        headers=_auth(token),
+    )
+    completed = api_server.post(
+        "/api/v1/productivity/time_log/completed",
+        json={"label": "done", "start": "2026-02-10T09:00:00.000Z", "duration_minutes": 25},
+        headers=_auth(token),
+    )
+
+    resp = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["count"] == 1
+    assert [session["uid"] for session in body["sessions"]] == [active.json()["uid"]]
+    assert completed.json()["uid"] not in {session["uid"] for session in body["sessions"]}
+
+
+def test_the_active_route_carries_the_aligned_task_title(api_server: TestClient, token: str) -> None:
+    """The clock needs one request, so the title travels with it."""
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Write the report"},
+        headers=_auth(token),
+    ).json()
+    api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Report", "mode": "countup", "task_id": task["uid"]},
+        headers=_auth(token),
+    )
+
+    resp = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    session = resp.json()["sessions"][0]
+    assert session["task_id"] == task["uid"]
+    assert session["task_title"] == "Write the report"
+
+
+def test_the_active_route_does_not_read_a_session_whose_uid_is_active(api_server: TestClient, token: str) -> None:
+    """The literal path must not be read as a uid (the route order).
+
+    FastAPI matches the routes in declaration order, so a
+    ``GET /time_log/active`` declared after ``GET /time_log/{uid}``
+    would be a read of the session whose uid is the literal string
+    "active".
+    """
+    resp = api_server.get("/api/v1/productivity/time_log/active", headers=_auth(token))
+
+    assert resp.status_code == 200, resp.text
+    assert "sessions" in resp.json()
+
+
+# ---------------------------------------------------------------------------
+# The time log patch
+# ---------------------------------------------------------------------------
+
+
+def test_the_time_log_patch_sets_a_field(api_server: TestClient, token: str) -> None:
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Reading", "mode": "countup"},
+        headers=_auth(token),
+    )
+    uid = started.json()["uid"]
+
+    resp = api_server.patch(
+        f"/api/v1/productivity/time_log/{uid}",
+        json={"label": "Reading a book", "category": "play"},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["label"] == "Reading a book"
+    assert body["category"] == "play"
+    # The fields the patch did not mention keep their value.
+    assert body["mode"] == "countup"
+    assert body["status"] == "in-progress"
+
+
+def test_the_time_log_patch_clears_a_field(api_server: TestClient, token: str) -> None:
+    """An explicit null clears (ADR-038's patch convention)."""
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Write the report"},
+        headers=_auth(token),
+    ).json()
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Report", "mode": "countup", "task_id": task["uid"]},
+        headers=_auth(token),
+    )
+    uid = started.json()["uid"]
+
+    resp = api_server.patch(
+        f"/api/v1/productivity/time_log/{uid}",
+        json={"task_id": None},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["task_id"] is None
+
+
+def test_the_time_log_patch_rejects_an_unknown_key(api_server: TestClient, token: str) -> None:
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Reading", "mode": "countup"},
+        headers=_auth(token),
+    )
+
+    resp = api_server.patch(
+        f"/api/v1/productivity/time_log/{started.json()['uid']}",
+        json={"nope": 1},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_the_time_log_patch_rejects_a_null_for_a_field_that_cannot_be_empty(api_server: TestClient, token: str) -> None:
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "Reading", "mode": "countup"},
+        headers=_auth(token),
+    )
+
+    resp = api_server.patch(
+        f"/api/v1/productivity/time_log/{started.json()['uid']}",
+        json={"label": None},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 422
+
+
+def test_the_time_log_patch_of_a_missing_session_is_a_404(api_server: TestClient, token: str) -> None:
+    resp = api_server.patch(
+        "/api/v1/productivity/time_log/nope123",
+        json={"label": "Nothing"},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# The lodge route's complete_task flag
+# ---------------------------------------------------------------------------
+
+
+def test_the_lodge_route_completes_the_aligned_task(api_server: TestClient, token: str) -> None:
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Write the report"},
+        headers=_auth(token),
+    ).json()
+
+    resp = api_server.post(
+        "/api/v1/productivity/time_log/completed",
+        json={
+            "label": "Report",
+            "start": "2026-02-10T09:00:00.000Z",
+            "duration_minutes": 25,
+            "task_id": task["uid"],
+            "complete_task": True,
+        },
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 201, resp.text
+    completed = api_server.get(f"/api/v1/productivity/tasks/{task['uid']}", headers=_auth(token))
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+
+
+def test_the_lodge_route_leaves_the_task_open_by_default(api_server: TestClient, token: str) -> None:
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Write the report"},
+        headers=_auth(token),
+    ).json()
+
+    resp = api_server.post(
+        "/api/v1/productivity/time_log/completed",
+        json={
+            "label": "Report",
+            "start": "2026-02-10T09:00:00.000Z",
+            "duration_minutes": 25,
+            "task_id": task["uid"],
+        },
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 201, resp.text
+    opened = api_server.get(f"/api/v1/productivity/tasks/{task['uid']}", headers=_auth(token))
+    assert opened.json()["status"] == "needs-action"
+
+
+# ---------------------------------------------------------------------------
+# The category inference
+# ---------------------------------------------------------------------------
+
+
+def test_the_infer_route_answers_with_the_inferred_category(api_server: TestClient, token: str) -> None:
+    """An aligned task means work (the inference's first rule)."""
+    task = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Write the report"},
+        headers=_auth(token),
+    ).json()
+
+    resp = api_server.post(
+        "/api/v1/productivity/categories/infer",
+        json={"label": "Report", "task_id": task["uid"]},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"category": "work"}
+
+
+def test_the_infer_route_answers_with_null_when_there_is_no_signal(api_server: TestClient, token: str) -> None:
+    resp = api_server.post(
+        "/api/v1/productivity/categories/infer",
+        json={"label": "Zzzz"},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"category": None}
+
+
+def test_the_infer_route_answers_with_the_keyword_category(api_server: TestClient, token: str) -> None:
+    resp = api_server.post(
+        "/api/v1/productivity/categories/infer",
+        json={"label": "Morning gym"},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"category": "workout"}
+
+
+def test_the_infer_route_requires_a_label(api_server: TestClient, token: str) -> None:
+    resp = api_server.post(
+        "/api/v1/productivity/categories/infer",
+        json={"label": ""},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 422

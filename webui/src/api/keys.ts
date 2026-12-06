@@ -36,4 +36,14 @@ export const queryKeys = {
     list: (query: unknown) => ["recurrences", "list", query] as const,
     detail: (uid: string) => ["recurrences", "detail", uid] as const,
   },
+  timeLog: {
+    all: ["time-log"] as const,
+    list: (query: unknown) => ["time-log", "list", query] as const,
+    detail: (uid: string) => ["time-log", "detail", uid] as const,
+    active: ["time-log", "active"] as const,
+  },
+  statistics: {
+    all: ["statistics"] as const,
+    period: (period: string) => ["statistics", period] as const,
+  },
 } as const;

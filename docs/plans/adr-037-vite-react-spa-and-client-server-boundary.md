@@ -7,7 +7,7 @@ order that pays for itself.
 
 The design (the API conventions, the component tree, the state
 placement, the task table and the focus clock) is in ADR-037 and
-ADR-038. This file is the step list.
+ADR-038. This file is the step list and the record of what landed.
 
 ## Steps
 
@@ -86,13 +86,120 @@ ADR-038. This file is the step list.
 8. The SPA side: the API client, the query keys, the queries, the
    mutations, the login route and the router guard.
 
-### Phase 3 to 9: the pages
+### Phase 3: the tasks page, as the reference port
 
-3. tasks (list and detail), 4. dashboard and projects, 5. journal,
-6. focus and statistics, 7. calendar and contacts, 8. settings, profile,
-life story, character and onboarding, 9. the Streamlit UI is frozen and
-then deleted.
+The task list and the task detail. The list is server-driven (the
+filters, the sort and the page live in the URL), the table is the
+shared `TaskTable` component, the bulk bar applies the patch
+convention, and the row actions are a menu.
+
+### Phase 4: the dashboard and the projects
+
+The dashboard (three task views and four counts, each its own query),
+the projects list (grouped by status) and the project detail (the
+summary, the progress and the project's tasks).
+
+### Phase 5: the journal, the entry and the markdown editor
+
+The journal list (the "Today" row asks the API which entry owns the
+period), the entry page, the markdown editor and the markdown
+renderer.
+
+### Phase 6: the focus page, the shell clock and the statistics
+
+The focus page and its start dialog, the clock in the shell's top bar,
+the active-session card, the statistics page and its chart.
+
+### Phase 7: the calendar and the contacts
+
+The calendar (the week grid and the week's tasks), the events route,
+the contacts list (a table from `md` up, cards below) and the contact
+detail.
+
+### Phase 8: the settings, the profile, the life story, the character and the wizard
+
+The settings page (the configuration document and the backup), the
+profile and the life story (one markdown document, two targets), the
+character page (the stats and the XP events) and the onboarding
+wizard.
+
+### Phase 9: reconcile the two surfaces, and the documentation
+
+1. Close the parity gaps: the task table's row actions gain **Focus**
+   and **Log Session** (the retrospective log), the task detail's
+   journal entries gain a link to the entry's own page and an **add a
+   journal entry** action, the dashboard gains the daily briefing, the
+   focus page gains the post-session completion prompt, the statistics
+   page gains the retrospective log and the editable recent sessions,
+   the series table gains the current occurrence, and the calendar's
+   week list is the shared task table again.
+2. The Streamlit surface is **frozen**, not retired: it is marked
+   deprecated in the README, in `genesis.ui`'s package docstring and
+   in `genesis.ui.app`'s module docstring, and nothing is added to it.
+3. The API documentation: the OpenAPI descriptions of the routes the
+   port added, and the shared convention texts reach the document
+   (they were placeholders in the docstrings and the framework does
+   not interpolate them).
+4. `docs/adr/adr-037-*.md` and `docs/adr/adr-038-*.md` move from
+   Proposed to Accepted, after every statement was checked against the
+   code.
+5. This file: the record of what landed and the open follow-ons.
+
+## What landed
+
+| Phase | What | Commit |
+|---|---|---|
+| 0 | The toolchain, the docs, the shell, the static mount, the CSP | `f27b328` |
+| 1 | The API conventions and the version prefix | `19189b9` |
+| 2 | The session cookie, the CSRF check, the user config, the backup, the SPA's auth | `3040b77` |
+| 3 | The tasks page and the task detail, as the reference port | `181bd71` |
+| 4 | The dashboard and the projects | `ddb52f0` |
+| 5 | The journal, the entry and the markdown editor | `5a765a7` |
+| 6 | The focus page, the shell clock and the statistics | `736d8ca` |
+| 7 | The calendar, the contacts and the event list | `5a386b3` |
+| 8 | The settings, the profile, the life story, the character and the wizard | `42513e2` |
+| 9 | The parity gaps, the frozen Streamlit surface and the documentation | the phase 9 commit (the tip of this branch) |
+
+The SPA has eighteen routes: `/` (the dashboard), `/tasks`,
+`/tasks/:uid`, `/projects`, `/projects/:uid`, `/journal`,
+`/journal/:uid`, `/focus`, `/statistics`, `/calendar`, `/contacts`,
+`/contacts/:uid`, `/settings`, `/profile`, `/life-story`,
+`/character`, `/setup`, `/login` and the not-found page.
+
+## The open follow-ons
+
+None of these is in this repository's scope for the port. They are
+recorded here so they are not forgotten.
+
+| # | Repository | What it changes | When |
+|---|---|---|---|
+| 1 | `my-agent-skills` (the extension) | **The coordinated release's first half.** The `API_PREFIX` constant and its use in `api/client.py:164` and `auth.py:324,357`; the null fix in `commands/tasks.py:883`, `commands/task_bodies.py:199`, `commands/projects.py:235`, `commands/contacts.py:241`; the deliberate clear as an explicit `null`; the batch item construction at `commands/tasks.py:870`; the `models.py:3` docstring; the pinned paths in `tests/genesis/test_api_client.py` and the other test files that name a path | **Before** the API deploy |
+| 2 | `my-agent-skills` (the extension) | The overview's two fetches pass a limit or paginate (`overview.py:952`, `overview.py:972`), because the default page size becomes 50 (ADR-038, convention Q) | With or after #1 |
+| 3 | `my-agent-skills` (the extension) | The deep-link table (`links.py:44-60`) moves from the Streamlit convention (`/tasks?uid=`) to the SPA's path convention (`/tasks/:uid`), and `/life_story` becomes `/life-story`, `/dashboard` becomes `/` | After the SPA is accepted (phase 9) |
+| 4 | `genesis-productivity` (this repo) | The API deploy: the prefix, the uniform patch convention, the retired `clear_*` flags, the collection convention | The coordinated release, run by the human |
+| 5 | `genesis-agent-backend` | The declarative service spec `genesis_worker/services/_declarative/genesis-productivity.yaml`: the canonical name is repointed at the SPA (the API's port becomes the UI's port in the framework's model), and the UI port's probe is revisited. **The health check needs no change** | After the SPA is accepted (phase 9) |
+| 6 | `genesis-agent-backend` | ADR-018's planned health routes become `/api/v1/health/*` when that module is implemented (ADR-018 is Proposed and the module does not exist yet) | When ADR-018 is implemented |
+| 7 | `genesis-productivity` (this repo) | ADR-018's path list is amended in place at that point | With #6 |
+
+Follow-ons 3 and 5 live in other repositories and are not implemented
+here. Follow-on 4 is the coordinated release, which the human runs.
+
+## The retirement of the legacy surface
+
+The Streamlit surface is frozen, not retired. Retiring it is a small,
+separate change, taken once the SPA has been live for a while:
+
+- drop `streamlit` from the dependencies;
+- delete `src/genesis/ui/`, the `genesis-ui` script and
+  `.streamlit/config.toml`;
+- update the README and the Dockerfile's Streamlit stage.
+
+It is not taken here because the deployment that serves the Streamlit
+surface lives in another repository (follow-on 5) and because the
+coordinated release window is the riskiest moment to change anything.
 
 ## Status
 
-Phases 0 and 1 are implemented. Phase 2 has not started.
+All nine phases are implemented. ADR-037 and ADR-038 are Accepted.
+The Streamlit surface is frozen and deprecated. The follow-ons above
+are open.

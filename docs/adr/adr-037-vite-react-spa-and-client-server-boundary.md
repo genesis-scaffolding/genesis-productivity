@@ -212,7 +212,7 @@ walks `webui/src` and fails when a file imports from a layer above it.
 The files in `webui/src/components/ui/` are upstream shadcn/ui source.
 They are not hand-edited. A component that carries application
 behaviour does not live there: sorting and filtering live in
-`components/DataTable.tsx`, the empty state lives in
+`components/table/DataTable.tsx`, the empty state lives in
 `components/EmptyState.tsx`, the toast provider lives in
 `providers/toast-provider.tsx`, and the status badge lives in
 `components/StatusBadge.tsx`.
@@ -244,16 +244,26 @@ breadcrumb and a back link.
 The Streamlit convention of `?uid=<uid>` on the list page is retired
 with the Streamlit pages.
 
-### 8. Streamlit stays until the last page is ported
+### 8. The Streamlit surface is frozen, not retired
 
 Streamlit stays in the dependencies and `src/genesis/ui/` stays in
-the tree while any Streamlit page remains. It is the legacy surface.
-The port does not delete a page on the day its SPA counterpart lands;
-it deletes the page when the SPA surface is accepted.
+the tree. It is the legacy surface, and the port does not add to it:
+every page of it has an SPA counterpart, so a change to a Streamlit
+page would be a change to a surface nobody is meant to use any more.
+A change to the Streamlit code is a mechanical compatibility fix that
+the port requires, never an improvement.
 
-When the last Streamlit page is gone: drop `streamlit` from the
-dependencies, delete `src/genesis/ui/`, the `genesis-ui` script and
-`.streamlit/config.toml`, and update the README.
+The surface is marked deprecated where a reader meets it: in the
+README, in the package docstring of `genesis.ui` and in the module
+docstring of `genesis.ui.app`.
+
+Retiring the surface is a later decision, not this ADR's: dropping
+`streamlit` from the dependencies, deleting `src/genesis/ui/`, the
+`genesis-ui` script and `.streamlit/config.toml`, and updating the
+README are one small change, taken once the SPA has been live for a
+while. The deployment that serves the Streamlit surface lives in
+another repository (the `genesis-agent-backend` service spec), so the
+retirement is coordinated with that repository and not taken here.
 
 ### 9. Two gates
 
@@ -336,7 +346,7 @@ not forgeable.
 
 ## Status
 
-Proposed
+Accepted
 
 ## Consequences
 
@@ -352,8 +362,9 @@ Positive:
 - The markdown surfaces gain a preview.
 - The layout is phone first, which is the primary use case (ADR-021
   exists because of the phone).
-- The agent extension keeps its paths. The port does not force a
-  coordinated release of two consumers.
+- The extension needs one small patch, not a rewrite: the version
+  prefix is one constant in its client, and the null fix is one
+  construction site per command.
 
 Negative:
 
@@ -367,6 +378,9 @@ Negative:
   well as a frontend change.
 - The API now serves static files, so the FastAPI process owns a
   second kind of asset lifecycle.
+- The legacy Streamlit surface stays in the tree, in the dependencies
+  and in the deployment until it is retired. It is frozen, so it
+  costs nothing to keep and it is one small change to remove.
 - **The agent extension's paths change.** Every route moves under
   `/api/v1`, so the extension 404s until it is patched. The extension
   patch carries the prefix and the null fix together, and the two
@@ -390,7 +404,8 @@ Neutral:
 - ADR-004: module boundaries and the facade pattern. Extended by
   section 2.
 - ADR-013: the Streamlit multi-page UI. Superseded for the browser
-  surface by this ADR when the last Streamlit page is retired.
+  surface by this ADR; the surface itself is frozen (section 8) and
+  is retired later.
 - ADR-015: the agent-facing FastAPI server. The API stays the domain
   boundary.
 - ADR-019, ADR-021: multi-user auth and the session cookie. The SPA

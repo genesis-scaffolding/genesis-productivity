@@ -143,7 +143,7 @@ export function WeekNavigation({ week, onWeekChange, caption }: WeekNavigationPr
           size="sm"
           onClick={() => onWeekChange(addDaysIso(week, -7))}
         >
-          Previous
+          Previous week
         </Button>
         <Button
           type="button"
@@ -151,7 +151,7 @@ export function WeekNavigation({ week, onWeekChange, caption }: WeekNavigationPr
           size="sm"
           onClick={() => onWeekChange(addDaysIso(week, 7))}
         >
-          Next
+          Next week
         </Button>
       </div>
     </div>

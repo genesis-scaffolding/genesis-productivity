@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ToastProvider } from "@/providers/toast-provider";
+
 import { Calendar } from "./calendar";
 
 /**
@@ -107,7 +109,9 @@ function renderCalendar(entry = `/calendar?week=${MONDAY_ISO}`) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
-        <Calendar />
+        <ToastProvider>
+          <Calendar />
+        </ToastProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -183,7 +187,7 @@ describe("the calendar page", () => {
     renderCalendar();
 
     await waitFor(() => {
-      expect(screen.getByText("Write the report")).toBeInTheDocument();
+      expect(screen.getAllByText("Write the report").length).toBeGreaterThan(0);
     });
   });
 
@@ -192,12 +196,12 @@ describe("the calendar page", () => {
     renderCalendar();
 
     await waitFor(() => {
-      expect(screen.getByText("Write the report")).toBeInTheDocument();
+      expect(screen.getAllByText("Write the report").length).toBeGreaterThan(0);
     });
 
     await userEvent.click(screen.getByRole("button", { name: /this week in detail/i }));
 
-    expect(screen.queryByText("Write the report")).not.toBeInTheDocument();
+    expect(screen.queryAllByText("Write the report")).toHaveLength(0);
   });
 
   it("walks the weeks with the navigation", async () => {
@@ -208,12 +212,12 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/events"))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 8, 14)))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 8, 21)))).toBe(true);
     });
@@ -232,7 +236,7 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/events"))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await userEvent.click(screen.getByRole("button", { name: "Previous week" }));
 
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 7, 31)))).toBe(true);

@@ -70,6 +70,8 @@ from ..query import (
     sort_items,
 )
 from ..schemas import (
+    COLLECTION_DESCRIPTION,
+    PATCH_DESCRIPTION,
     PROJECT_STATUS_TO_WIRE,
     TASK_STATUS_TO_WIRE,
     ActiveSessionOut,
@@ -342,16 +344,17 @@ def _journal_to_wire(entry: Entry, project_names: dict[str, str]) -> JournalEntr
 # ---------------------------------------------------------------------------
 
 
-@router.get("/projects", response_model=ProjectListOut)
+@router.get(
+    "/projects",
+    response_model=ProjectListOut,
+    description=f"List the projects.\n\n{COLLECTION_DESCRIPTION}",
+)
 def list_projects(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
     project_status: Annotated[list[Status] | None, Query(alias="status")] = None,
 ) -> ProjectListOut:
-    """List the projects.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List the projects. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=PROJECT_SORT_FIELDS)
     facade = _facade(subject)
     statuses = [wire_to_project_status(s) for s in project_status] if project_status else None
@@ -377,6 +380,7 @@ def create_project(
     body: ProjectCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
+    """Create a project."""
     facade = _facade(subject)
     project = facade.caldav.create_project(
         ProjectCreate(
@@ -400,6 +404,7 @@ def read_project(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
+    """Read one project."""
     facade = _facade(subject)
     project = facade.caldav.get_project(uid)
     if project is None:
@@ -444,16 +449,17 @@ def read_project_summary(
     )
 
 
-@router.patch("/projects/{uid}", response_model=ProjectOut)
+@router.patch(
+    "/projects/{uid}",
+    response_model=ProjectOut,
+    description=f"Patch one project.\n\n{PATCH_DESCRIPTION}",
+)
 def update_project(
     uid: str,
     body: ProjectUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ProjectOut:
-    """Patch one project.
-
-    {PATCH_DESCRIPTION}
-    """
+    """Patch one project. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     values = body.patch()
     update_kwargs: dict[str, Any] = {}
@@ -482,6 +488,7 @@ def delete_project(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
+    """Delete one project. Its tasks are not deleted with it."""
     facade = _facade(subject)
     if not facade.caldav.delete_project(uid):
         raise HTTPException(status_code=404, detail="Project not found")
@@ -492,7 +499,16 @@ def delete_project(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/tasks", response_model=TaskListOut)
+@router.get(
+    "/tasks",
+    response_model=TaskListOut,
+    description=(
+        "List the tasks.\n\n"
+        "The default sort is the shared task table sort: `hard_deadline` ascending, "
+        "`priority` descending, `created` ascending.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_tasks(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
@@ -511,13 +527,7 @@ def list_tasks(
     completed_at_end: Annotated[datetime | None, Query()] = None,
     series_uid: Annotated[str | None, Query()] = None,
 ) -> TaskListOut:
-    """List the tasks.
-
-    The default sort is the shared task table sort: ``hard_deadline``
-    ascending, ``priority`` descending, ``created`` ascending.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List the tasks. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=TASK_SORT_FIELDS)
     facade = _facade(subject)
     statuses = [wire_to_task_status(s) for s in task_status] if task_status else None
@@ -635,6 +645,12 @@ def create_task(
     body: TaskCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
+    """Create a task, optionally as an occurrence of a recurrence series.
+
+    A task with a `recurrence` object becomes the current occurrence
+    of a new series, and the series materializes its future
+    occurrences (ADR-033).
+    """
     facade = _facade(subject)
     data = TaskCreate(
         title=body.title,
@@ -692,6 +708,7 @@ def read_task(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
+    """Read one task, with its recurrence block when it has one."""
     facade = _facade(subject)
     task = facade.caldav.get_task(uid)
     if task is None:
@@ -750,23 +767,27 @@ def _default_task_sort() -> tuple[SortLevel, ...]:
     )
 
 
-@router.patch("/tasks/batch", response_model=TaskBatchUpdateOut)
+@router.patch(
+    "/tasks/batch",
+    response_model=TaskBatchUpdateOut,
+    description=(
+        "Apply a batch of task updates in one request.\n\n"
+        "The items are applied in order. The first failing item stops the batch and is "
+        "reported in `errors`; the items applied before it stay applied. The batch is not "
+        "atomic.\n\n"
+        "A write that changes a series-owned field of an occurrence is refused with the "
+        "same message the single-item path returns in its 409.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def batch_update_tasks(
     body: TaskBatchUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskBatchUpdateOut:
     """Apply a batch of task updates in one request.
 
-    The items are applied in order. The first failing item stops the
-    batch and is reported in ``errors``; the items applied before it
-    stay applied. The batch is not atomic, exactly like the per-item
-    loop the CLI used before this endpoint existed.
-
-    A write that changes a series-owned field of an occurrence is
-    refused with the same message the single-item path returns in its
-    409.
-
-    {PATCH_DESCRIPTION}
+    The patch convention (ADR-038) applies to every item of the
+    batch, with no exception.
     """
     facade = _facade(subject)
     items: list[TaskOut] = []
@@ -839,16 +860,17 @@ def batch_delete_tasks(
     return JSONResponse(status_code=200, content=payload.model_dump(mode="json"))
 
 
-@router.patch("/tasks/{uid}", response_model=TaskOut)
+@router.patch(
+    "/tasks/{uid}",
+    response_model=TaskOut,
+    description=f"Patch one task.\n\n{PATCH_DESCRIPTION}",
+)
 def update_task(
     uid: str,
     body: TaskUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TaskOut:
-    """Patch one task.
-
-    {PATCH_DESCRIPTION}
-    """
+    """Patch one task. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     kwargs = _task_update_kwargs(body)
 
@@ -926,19 +948,22 @@ def _series_update_from_wire(body: RecurrenceSeriesUpdateIn) -> SeriesUpdate:
     return SeriesUpdate(**kwargs)
 
 
-@router.get("/recurrences", response_model=RecurrenceSeriesListOut)
+@router.get(
+    "/recurrences",
+    response_model=RecurrenceSeriesListOut,
+    description=(
+        "List every recurrence series.\n\n"
+        "The discovery path: an agent that knows nothing about the series finds them "
+        "here, with their rule, their dates, their horizon, their status, and their next "
+        "occurrence.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_recurrence_series(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
 ) -> RecurrenceSeriesListOut:
-    """List every recurrence series.
-
-    The discovery path: an agent that knows nothing about the series
-    finds them here, with their rule, their dates, their horizon,
-    their status, and their next occurrence.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List every recurrence series. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=SERIES_SORT_FIELDS)
     facade = _facade(subject)
     summaries = facade.caldav.list_series_summaries()
@@ -1021,7 +1046,19 @@ def read_recurrence_series(
     )
 
 
-@router.patch("/recurrences/{series_uid}", response_model=RecurrenceSeriesUpdateOut)
+@router.patch(
+    "/recurrences/{series_uid}",
+    response_model=RecurrenceSeriesUpdateOut,
+    description=(
+        "Apply a series edit.\n\n"
+        "The series edit is the only way to change the schedule of a recurrent task: it "
+        "re-derives the open occurrences of the series and never touches the completed "
+        "history.\n\n"
+        "A cancelled series is final (409). An invalid anchor or an end date before the "
+        "start date is a 422.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def update_recurrence_series(
     series_uid: str,
     body: RecurrenceSeriesUpdateIn,
@@ -1029,15 +1066,8 @@ def update_recurrence_series(
 ) -> RecurrenceSeriesUpdateOut:
     """Apply a series edit.
 
-    The series edit is the only way to change the schedule of a
-    recurrent task: it re-derives the open occurrences of the series
-    and never touches the completed history. Every field of the body
-    is optional; an unset field keeps the current value.
-
-    A cancelled series is final (409). An invalid anchor or an end
-    date before the start date is a 422.
-
-    {PATCH_DESCRIPTION}
+    The patch convention (ADR-038) applies: every field of the body
+    is optional and an unset field keeps the current value.
     """
     facade = _facade(subject)
     series = facade.caldav.get_series(series_uid)
@@ -1109,7 +1139,16 @@ def delete_task(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/journals", response_model=JournalListOut)
+@router.get(
+    "/journals",
+    response_model=JournalListOut,
+    description=(
+        "List the journal entries.\n\n"
+        "The `type` filter is repeatable: `?type=daily&type=weekly` answers with the "
+        "entries of either type.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_journals(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
@@ -1119,13 +1158,7 @@ def list_journals(
     reference_date_start: Annotated[str | None, Query(alias="date_start")] = None,
     reference_date_end: Annotated[str | None, Query(alias="date_end")] = None,
 ) -> JournalListOut:
-    """List the journal entries.
-
-    {COLLECTION_DESCRIPTION}
-
-    The ``type`` filter is repeatable: ``?type=daily&type=weekly``
-    answers with the entries of either type.
-    """
+    """List the journal entries. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=JOURNAL_SORT_FIELDS, default_order="desc")
     facade = _facade(subject)
     project_names = _project_name_lookup(facade)
@@ -1188,6 +1221,12 @@ def create_journal(
     body: JournalEntryCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
+    """Create a journal entry.
+
+    The date is the entry's creation date and is not editable
+    afterwards. A `task_id` or a `project_id` links the entry to that
+    task or project.
+    """
     facade = _facade(subject)
     project_names = _project_name_lookup(facade)
     content = body.content
@@ -1267,6 +1306,7 @@ def read_journal(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
+    """Read one journal entry."""
     facade = _facade(subject)
     entry = facade.journal.get_entry(uid)
     if entry is None:
@@ -1274,16 +1314,17 @@ def read_journal(
     return _journal_to_wire(entry, _project_name_lookup(facade))
 
 
-@router.patch("/journals/{uid}", response_model=JournalEntryOut)
+@router.patch(
+    "/journals/{uid}",
+    response_model=JournalEntryOut,
+    description=f"Patch one journal entry.\n\n{PATCH_DESCRIPTION}",
+)
 def update_journal(
     uid: str,
     body: JournalEntryUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> JournalEntryOut:
-    """Patch one journal entry.
-
-    {PATCH_DESCRIPTION}
-    """
+    """Patch one journal entry. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     existing = facade.journal.get_entry(uid)
     if existing is None:
@@ -1344,6 +1385,7 @@ def delete_journal(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
+    """Delete one journal entry."""
     facade = _facade(subject)
     if not facade.journal.delete_entry(uid):
         raise HTTPException(status_code=404, detail="Journal entry not found")
@@ -1358,7 +1400,19 @@ def _time_log_to_wire(entry) -> TimeLogEntryOut:
     return TimeLogEntryOut.model_validate(entry)
 
 
-@router.get("/time_log", response_model=TimeLogListOut)
+@router.get(
+    "/time_log",
+    response_model=TimeLogListOut,
+    description=(
+        "List the time log entries.\n\n"
+        "With no filters the endpoint returns every entry, completed and in-progress "
+        "alike. `active_only=true` narrows the result to in-progress sessions, and "
+        "`status=X` exact-matches one status value. Sending no filter is therefore not "
+        "the same as asking for completed records only: pass `status=completed` for "
+        "that.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_time_log(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
@@ -1366,16 +1420,7 @@ def list_time_log(
     time_log_status: Annotated[list[Status] | None, Query(alias="status")] = None,
     active_only: Annotated[bool, Query()] = False,
 ) -> TimeLogListOut:
-    """List time log entries.
-
-    With no filters the endpoint returns every entry, completed and
-    in-progress alike. ``active_only=true`` narrows the result to
-    in-progress sessions, and ``status=X`` exact-matches one status
-    value. Sending no filter is therefore not the same as asking for
-    completed records only: pass ``status=completed`` for that.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List the time log entries. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=TIME_LOG_SORT_FIELDS)
     facade = _facade(subject)
     statuses = [wire_to_task_status(s) for s in time_log_status] if time_log_status else None
@@ -1462,6 +1507,7 @@ def read_time_log(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TimeLogEntryOut:
+    """Read one time log entry: a logged session, running or finished."""
     facade = _facade(subject)
     entry = facade.caldav.get_time_log_entry(uid)
     if entry is None:
@@ -1469,19 +1515,21 @@ def read_time_log(
     return _time_log_to_wire(entry)
 
 
-@router.patch("/time_log/{uid}", response_model=TimeLogEntryOut)
+@router.patch(
+    "/time_log/{uid}",
+    response_model=TimeLogEntryOut,
+    description=(
+        "Edit a logged focus session.\n\n"
+        "The label, the start, the status, the mode and the category cannot be emptied.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def update_time_log(
     uid: str,
     body: TimeLogEntryUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> TimeLogEntryOut:
-    """Edit a logged focus session.
-
-    The patch convention (ADR-038): an absent field is not patched,
-    an explicit ``null`` clears the field, a value sets it and an
-    unknown key is a 422. The label, the start, the status, the mode
-    and the category cannot be emptied.
-    """
+    """Edit a logged focus session. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     if facade.caldav.get_time_log_entry(uid) is None:
         raise HTTPException(status_code=404, detail="Time log entry not found")
@@ -1768,7 +1816,22 @@ def _event_overlaps(event, start: datetime | None, end: datetime | None) -> bool
     return True
 
 
-@router.get("/events", response_model=EventListOut)
+@router.get(
+    "/events",
+    response_model=EventListOut,
+    description=(
+        "List the calendar events of a window.\n\n"
+        "The window is the `start` and `end` pair; both are optional and an absent window "
+        "means every event. The window is half-open, so an event that starts exactly at "
+        "`end` is outside it.\n\n"
+        "The two bounds are the window of the collection itself, not a filter on one field "
+        "of an event, so they are named `start` and `end` and not `start_start` and "
+        "`start_end`.\n\n"
+        "The free-text filter matches the summary and the description. The default sort is "
+        "the start, then the uid.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_events(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
@@ -1785,21 +1848,7 @@ def list_events(
         Query(description="The event statuses. Repeatable. Every status when absent."),
     ] = None,
 ) -> EventListOut:
-    """List the calendar events of a window.
-
-    The window is the ``start`` and ``end`` pair; both are optional
-    and an absent window means every event. The window is half-open,
-    so an event that starts exactly at ``end`` is outside it.
-
-    The two bounds are the window of the collection itself, not a
-    filter on one field of an event, so they are named ``start`` and
-    ``end`` and not ``start_start`` and ``start_end``.
-
-    The free-text filter matches the summary and the description. The
-    default sort is the start, then the uid.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List the calendar events of a window. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=EVENT_SORT_FIELDS)
     facade = _facade(subject)
     events = facade.caldav.list_events(start=start, end=end)

@@ -25,6 +25,8 @@ from ..query import (
     sort_items,
 )
 from ..schemas import (
+    COLLECTION_DESCRIPTION,
+    PATCH_DESCRIPTION,
     ContactCreateIn,
     ContactListOut,
     ContactOut,
@@ -63,18 +65,21 @@ def _contact_to_wire(contact) -> ContactOut:
     )
 
 
-@router.get("", response_model=ContactListOut)
+@router.get(
+    "",
+    response_model=ContactListOut,
+    description=(
+        "List the contacts.\n\n"
+        "The free-text filter is a case-insensitive substring match across name, "
+        "organization, nickname, and emails.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
 def list_contacts(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
 ) -> ContactListOut:
-    """List contacts.
-
-    The free-text filter is a case-insensitive substring match
-    across name, organization, nickname, and emails.
-
-    {COLLECTION_DESCRIPTION}
-    """
+    """List the contacts. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=CONTACT_SORT_FIELDS)
     facade = _facade(subject)
     all_contacts = facade.carddav.list_contacts(search=query.q)
@@ -89,6 +94,7 @@ def create_contact(
     body: ContactCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
+    """Create a contact."""
     facade = _facade(subject)
     contact = facade.carddav.create_contact(
         ContactCreate(
@@ -117,6 +123,7 @@ def read_contact(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
+    """Read one contact."""
     facade = _facade(subject)
     contact = facade.carddav.get_contact(uid)
     if contact is None:
@@ -124,16 +131,17 @@ def read_contact(
     return _contact_to_wire(contact)
 
 
-@router.patch("/{uid}", response_model=ContactOut)
+@router.patch(
+    "/{uid}",
+    response_model=ContactOut,
+    description=f"Patch one contact.\n\n{PATCH_DESCRIPTION}",
+)
 def update_contact(
     uid: str,
     body: ContactUpdateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> ContactOut:
-    """Patch one contact.
-
-    {PATCH_DESCRIPTION}
-    """
+    """Patch one contact. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
     existing = facade.carddav.get_contact(uid)
     if existing is None:
@@ -180,6 +188,7 @@ def delete_contact(
     uid: str,
     subject: Annotated[str, Depends(current_subject)],
 ) -> None:
+    """Delete one contact."""
     facade = _facade(subject)
     if not facade.carddav.delete_contact(uid):
         raise HTTPException(status_code=404, detail="Contact not found")

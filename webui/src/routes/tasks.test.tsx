@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { ToastProvider } from "@/providers/toast-provider";
@@ -79,6 +80,13 @@ function renderTasks() {
   );
 }
 
+/** The row actions button of the first task row. */
+function rowActions(): HTMLElement {
+  const [button] = screen.getAllByLabelText("The actions of Pay the rent");
+  if (!button) throw new Error("The row actions button is missing.");
+  return button;
+}
+
 describe("the tasks page", () => {
   it("lists the tasks the API returns", async () => {
     stubFetch();
@@ -87,6 +95,56 @@ describe("the tasks page", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
     });
+  });
+
+  it("offers the five row actions of the task table", async () => {
+    stubFetch();
+    renderTasks();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    await userEvent.click(rowActions());
+
+    for (const label of ["Open", "Focus", "Log session", "Edit", "Delete"]) {
+      expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("aligns a focus session to the task of the row", async () => {
+    stubFetch();
+    renderTasks();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    await userEvent.click(rowActions());
+    await userEvent.click(screen.getByRole("menuitem", { name: "Focus" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Session label")).toHaveValue("Pay the rent");
+    });
+  });
+
+  it("logs a past session from the row", async () => {
+    stubFetch();
+    renderTasks();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    await userEvent.click(rowActions());
+    await userEvent.click(screen.getByRole("menuitem", { name: "Log session" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText("Log a past session")).toBeInTheDocument();
   });
 
   it("asks the API under the version prefix, with the default sort", async () => {

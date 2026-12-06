@@ -77,6 +77,7 @@ export function SeriesTable() {
             <TableHead>End</TableHead>
             <TableHead>Ready</TableHead>
             <TableHead>Next</TableHead>
+            <TableHead>Current</TableHead>
             <TableHead>Status</TableHead>
             <TableHead />
           </TableRow>
@@ -93,6 +94,9 @@ export function SeriesTable() {
               <TableCell>{summary.end_date ?? "no end"}</TableCell>
               <TableCell>{summary.materialized_future_count}</TableCell>
               <TableCell>{summary.next_occurrence_date ?? "—"}</TableCell>
+              <TableCell className="font-mono text-xs text-ink-muted">
+                {summary.current_task_uid ?? "—"}
+              </TableCell>
               <TableCell>{summary.status}</TableCell>
               <TableCell>
                 <DropdownMenu>

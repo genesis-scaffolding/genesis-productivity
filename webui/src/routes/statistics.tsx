@@ -1,19 +1,16 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useStatistics } from "@/api/queries";
 import type { StatisticsPeriod } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
+import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { PageHeader } from "@/components/PageHeader";
+import { RecentSessionsTable } from "@/components/RecentSessionsTable";
 import { StatCard } from "@/components/StatCard";
 import { StatChart } from "@/components/StatChart";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -22,7 +19,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDateTime, formatDuration } from "@/lib/format";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatDuration } from "@/lib/format";
 import { categoryLabel } from "@/lib/focus";
 
 /**
@@ -63,10 +67,19 @@ export function Statistics() {
   const [searchParams, setSearchParams] = useSearchParams();
   const period = periodFromSearchParams(searchParams);
   const query = useStatistics(period);
+  const [logging, setLogging] = useState(false);
 
   const stats = query.data;
   const kpis = stats?.kpis;
   const hasSessions = (kpis?.session_count ?? 0) > 0;
+
+  // The sessions that are not aligned to a task: the total minus the
+  // aligned ones. The gym, the reading and the other activities that
+  // belong to no task.
+  const alignedCount = (stats?.by_task ?? []).reduce((sum, row) => sum + row.count, 0);
+  const alignedSeconds = (stats?.by_task ?? []).reduce((sum, row) => sum + row.total_seconds, 0);
+  const unalignedCount = (kpis?.session_count ?? 0) - alignedCount;
+  const unalignedSeconds = (kpis?.total_minutes ?? 0) * 60 - alignedSeconds;
 
   return (
     <div className="space-y-6">
@@ -197,38 +210,30 @@ export function Statistics() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Recent sessions</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Recent sessions</h3>
+          <Button type="button" variant="outline" size="sm" onClick={() => setLogging(true)}>
+            Log past session
+          </Button>
+        </div>
         {!stats || stats.recent.length === 0 ? (
           <EmptyState title="No completed sessions in this period." />
         ) : (
           <Card>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Started</TableHead>
-                    <TableHead>Label</TableHead>
-                    <TableHead>Task</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead className="text-right">Duration</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {stats.recent.map((row) => (
-                    <TableRow key={row.uid}>
-                      <TableCell className="whitespace-nowrap">{formatDateTime(row.start)}</TableCell>
-                      <TableCell className="max-w-48 truncate">{row.label}</TableCell>
-                      <TableCell className="max-w-48 truncate">{row.task_title || "—"}</TableCell>
-                      <TableCell>{categoryLabel(row.category)}</TableCell>
-                      <TableCell className="text-right">{formatDuration(row.duration_seconds)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <RecentSessionsTable sessions={stats.recent} />
             </CardContent>
           </Card>
         )}
+        {unalignedCount > 0 ? (
+          <p className="text-sm text-ink-muted">
+            Unaligned: {unalignedCount} sessions, {formatDuration(unalignedSeconds)} (the gym, the reading, and
+            the other activities that are not tied to a task).
+          </p>
+        ) : null}
       </section>
+
+      {logging ? <LogSessionDialog key="log-past" open onOpenChange={setLogging} /> : null}
     </div>
   );
 }

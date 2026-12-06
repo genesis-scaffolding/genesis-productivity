@@ -62,6 +62,12 @@ def create_app() -> FastAPI:
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
+        """The liveness probe.
+
+        The one unversioned path of the API: it is an infrastructure
+        endpoint read by the container health check and by the ingress
+        probe, not part of the resource contract (ADR-037 section 3a).
+        """
         return {"status": "online"}
 
     app.include_router(auth_router, prefix=API_PREFIX)

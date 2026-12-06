@@ -1,10 +1,20 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { useProjectList, useTaskList, type TaskListQuery } from "@/api/queries";
+import { useJournalPeriod, useProjectList, useTaskList, type TaskListQuery } from "@/api/queries";
+import { JournalEditor } from "@/components/JournalEditor";
+import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
 import { TaskTable } from "@/components/tasks/TaskTable";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EMPTY_TASK_FILTERS } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT } from "@/lib/task-sort";
@@ -145,6 +155,84 @@ function TaskSection({ title, description, emptyState, section, onOpen }: TaskSe
 }
 
 /**
+ * The daily briefing.
+ *
+ * The briefing is the agent-written morning summary. It is a journal
+ * entry of the type `briefing`, and the period rule is the API's: the
+ * day itself owns the briefing of that day.
+ *
+ * The entry is read-only here. The Edit button opens the entry's own
+ * page in its edit mode, and the "Write briefing" button creates the
+ * entry through the shared editor.
+ */
+function DailyBriefing() {
+  const navigate = useNavigate();
+  const period = useJournalPeriod("briefing");
+  const [writing, setWriting] = useState(false);
+
+  const entry = period.data?.entry ?? null;
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+        Daily briefing — {period.data?.date ?? ""}
+      </h3>
+      {period.isPending ? (
+        <p className="text-sm text-ink-muted">Looking for today's briefing...</p>
+      ) : entry ? (
+        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-ink">{entry.title ?? entry.date}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/journal/${encodeURIComponent(entry.uid)}?mode=edit`)}
+            >
+              Edit
+            </Button>
+          </div>
+          <Markdown content={entry.content} />
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm text-ink-muted">No briefing yet for today.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setWriting(true)}>
+            Write briefing
+          </Button>
+        </div>
+      )}
+
+      <Dialog
+        open={writing}
+        onOpenChange={(open) => {
+          if (!open) setWriting(false);
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Write the briefing</DialogTitle>
+            <DialogDescription>
+              The briefing is a journal entry of the type briefing. The content is markdown.
+            </DialogDescription>
+          </DialogHeader>
+          <JournalEditor
+            key="dashboard-briefing"
+            defaultType="briefing"
+            onSaved={(saved) => {
+              setWriting(false);
+              void period.refetch();
+              navigate(`/journal/${encodeURIComponent(saved.uid)}`);
+            }}
+            onCancel={() => setWriting(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+/**
  * The dashboard.
  *
  * The landing page: what is on your plate.
@@ -255,6 +343,8 @@ export function Dashboard() {
       <p className="text-xs text-ink-muted">
         Every number and every table above is a separate query against the API, with the API's own filters.
       </p>
+
+      <DailyBriefing />
     </div>
   );
 }

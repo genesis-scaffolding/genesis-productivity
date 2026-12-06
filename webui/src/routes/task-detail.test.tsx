@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -59,6 +60,40 @@ function renderDetail(path: string) {
   );
 }
 
+const ENTRY = {
+  uid: "j-1",
+  type: "task",
+  date: "2026-09-05",
+  reference_date: null,
+  title: "The rent is paid",
+  content: "Paid it.",
+  project_id: null,
+  task_id: "t-1",
+  created: "2026-09-05T00:00:00.000Z",
+  modified: "2026-09-05T00:00:00.000Z",
+};
+
+/** Stub the API of the detail: the task, its projects and its entries. */
+function stubDetail(entries: unknown[] = []) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url === "/api/v1/productivity/tasks/t-1") return jsonResponse(TASK);
+      if (url.startsWith("/api/v1/productivity/journals")) {
+        return jsonResponse({ items: entries, total: entries.length, offset: 0, limit: 50 });
+      }
+      if (url.startsWith("/api/v1/productivity/projects")) {
+        return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
+      }
+      return jsonResponse({ detail: "Not Found" }, 404);
+    }),
+  );
+  return calls;
+}
+
 describe("the task detail", () => {
   it("shows the task of the path", async () => {
     const calls: string[] = [];
@@ -84,6 +119,33 @@ describe("the task detail", () => {
       expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
     });
     expect(calls).toContain("/api/v1/productivity/tasks/t-1");
+  });
+
+  it("links a journal entry to its own page", async () => {
+    stubDetail([ENTRY]);
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("The rent is paid").length).toBeGreaterThan(0);
+    });
+
+    const link = screen.getAllByRole("link", { name: "The rent is paid" })[0];
+    expect(link).toHaveAttribute("href", "/journal/j-1");
+  });
+
+  it("offers to add a journal entry", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /add journal entry/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText("New journal entry")).toBeInTheDocument();
   });
 
   it("says so when the task does not exist", async () => {

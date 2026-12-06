@@ -215,6 +215,13 @@ root is the repository root: `package.json`, `package-lock.json`,
 The SPA never imports Python. Every datum it shows comes from the HTTP
 API, and the API is the single implementation of the domain rules.
 
+The Streamlit surface in `src/genesis/ui/` is the legacy surface. It
+is **frozen and deprecated**: nothing is to be added to it. Any change
+to the Streamlit code is a mechanical compatibility fix that the port
+requires, never an improvement. It still runs and it still has its
+dependency, because the deployment that serves it lives in another
+repository; retiring it is a later, separate decision.
+
 The toolchain:
 
 ```
@@ -250,8 +257,9 @@ The rules:
   hand-edit it and do not put application logic in it.
 - The import direction is one-way, downwards.
   `webui/src/boundaries.test.ts` is the test.
-- The API owns its path prefixes and the health probe; the SPA owns
-  every other path. `webui/src/api-paths.test.ts` is the test.
+- The API owns its path prefixes (`/api/v1/*`) and the health probe
+  (`/health`); the SPA owns every other path.
+  `webui/src/api-paths.test.ts` is the test.
 - FastAPI serves the built SPA from `webui/dist` and every response it
   serves carries a strict Content-Security-Policy. There is no inline
   script in the bundle: `script-src 'self'` has no `unsafe-inline`.

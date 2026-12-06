@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useInferCategory, useStartFocusSession } from "@/api/mutations";
-import { useTaskList } from "@/api/queries";
+import { useTask, useTaskList } from "@/api/queries";
 import type { TimeLogCategory, TimeLogMode } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,7 +65,8 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const start = useStartFocusSession();
   const toast = useToast();
 
-  const [label, setLabel] = useState("");
+  const [labelText, setLabelText] = useState("");
+  const [labelTouched, setLabelTouched] = useState(false);
   const [mode, setMode] = useState<TimeLogMode>("countdown");
   const [duration, setDuration] = useState(String(DEFAULT_DURATION));
   const [task, setTask] = useState<string>(taskId ?? NO_TASK);
@@ -81,6 +82,26 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   });
 
   const openTasks = useMemo(() => tasks.data?.items ?? [], [tasks.data]);
+
+  // The task the caller aligned the session to. It is fetched on its
+  // own, because it may be a closed task: the alignment targets of
+  // the dropdown are the open ones, but the caller's task is always
+  // a valid target.
+  const preset = useTask(taskId ?? undefined);
+  const presetTask = preset.data ?? null;
+
+  const taskOptions = useMemo(() => {
+    if (!presetTask) return openTasks;
+    if (openTasks.some((candidate) => candidate.uid === presetTask.uid)) return openTasks;
+    return [...openTasks, presetTask];
+  }, [openTasks, presetTask]);
+
+  // The label follows the selected task until the user types one of
+  // their own: a label the user typed is never overwritten by a task
+  // change. The task the caller aligned the session to names the
+  // session, so the label starts as the task's title.
+  const selectedTitle = taskOptions.find((candidate) => candidate.uid === task)?.title ?? "";
+  const label = labelTouched ? labelText : selectedTitle;
 
   const [debouncedLabel] = useDebouncedValue(label, 300);
   const infer = useInferCategory();
@@ -150,8 +171,6 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
               value={task}
               onValueChange={(value) => {
                 setTask(value);
-                const picked = openTasks.find((candidate) => candidate.uid === value);
-                if (picked) setLabel(picked.title);
               }}
             >
               <SelectTrigger id="focus-task">
@@ -159,7 +178,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_TASK}>Not aligned to a task</SelectItem>
-                {openTasks.map((candidate) => (
+                {taskOptions.map((candidate) => (
                   <SelectItem key={candidate.uid} value={candidate.uid}>
                     {candidate.title}
                   </SelectItem>
@@ -174,7 +193,10 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
               id="focus-label"
               value={label}
               autoFocus
-              onChange={(event) => setLabel(event.target.value)}
+              onChange={(event) => {
+                setLabelText(event.target.value);
+                setLabelTouched(true);
+              }}
             />
           </div>
 

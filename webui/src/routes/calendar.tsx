@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useEventList, useTaskList } from "@/api/queries";
-import type { TaskOut } from "@/api/types";
 import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
+import { TaskTable } from "@/components/tasks/TaskTable";
 import { WeekGrid, WeekNavigation } from "@/components/WeekGrid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { currentMondayIso, mondayIsoOf, weekDays, weekWindow } from "@/lib/calendar";
-import { formatDateTime } from "@/lib/format";
-import { statusLabel, statusTone } from "@/lib/status";
+import { EMPTY_TASK_FILTERS } from "@/lib/filters";
+import type { SortSpec } from "@/lib/query-params";
 
 /**
  * The calendar.
@@ -31,12 +30,18 @@ const EVENT_LIMIT = 500;
 /** The page size of the week's task list. */
 const TASK_LIMIT = 200;
 
+/** The default sort of the week's task list. */
+const WEEK_TASK_SORT: SortSpec[] = [{ field: "scheduled_start", direction: "asc" }];
+
 /**
  * The calendar page.
  */
 export function Calendar() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [expanded, setExpanded] = useState(true);
+  const [taskPage, setTaskPage] = useState(1);
+  const [taskSort, setTaskSort] = useState<SortSpec[]>(WEEK_TASK_SORT);
 
   const rawWeek = searchParams.get("week");
 
@@ -67,14 +72,15 @@ export function Calendar() {
   // the API's day-granular filter matches the week the user sees.
   const tasksQuery = useTaskList({
     limit: TASK_LIMIT,
-    offset: 0,
-    sort: [{ field: "scheduled_start", direction: "asc" }],
+    offset: (taskPage - 1) * TASK_LIMIT,
+    sort: taskSort,
     scheduled_start_start: `${range.startDateUtc}T00:00:00Z`,
     scheduled_start_end: `${range.endDateUtc}T00:00:00Z`,
   });
 
   const events = useMemo(() => eventsQuery.data?.items ?? [], [eventsQuery.data]);
   const tasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data]);
+  const taskTotal = tasksQuery.data?.total ?? 0;
 
   function setWeek(next: string) {
     const params = new URLSearchParams(searchParams);
@@ -121,35 +127,29 @@ export function Calendar() {
           <div className="space-y-2">
             {tasksQuery.isPending ? (
               <Skeleton className="h-24 w-full" />
-            ) : tasks.length === 0 ? (
-              <p className="text-sm text-ink-muted">No tasks are scheduled in this week.</p>
             ) : (
-              <ul className="divide-y divide-line rounded-[var(--radius)] border border-line">
-                {tasks.map((task) => (
-                  <WeekTask key={task.uid} task={task} />
-                ))}
-              </ul>
+              <TaskTable
+                rows={tasks}
+                loading={tasksQuery.isPending}
+                total={taskTotal}
+                page={taskPage}
+                pageSize={TASK_LIMIT}
+                onPageChange={setTaskPage}
+                filters={EMPTY_TASK_FILTERS}
+                onFiltersChange={() => undefined}
+                status={{ statuses: [], all: true }}
+                onStatusChange={() => undefined}
+                sort={taskSort}
+                onSortChange={setTaskSort}
+                defaultSort={WEEK_TASK_SORT}
+                hiddenFilters={["status", "project", "q", "from", "to"]}
+                onOpen={(task) => navigate(`/tasks/${encodeURIComponent(task.uid)}`)}
+                emptyState="No tasks are scheduled in this week."
+              />
             )}
           </div>
         ) : null}
       </section>
     </div>
-  );
-}
-
-/** One task of the week's detail list. */
-function WeekTask({ task }: { task: TaskOut }) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-      <Link to={`/tasks/${encodeURIComponent(task.uid)}`} className="min-w-0 truncate hover:underline">
-        {task.title}
-      </Link>
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-ink-muted">
-          {task.scheduled_start ? formatDateTime(task.scheduled_start) : "—"}
-        </span>
-        <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>
-      </div>
-    </li>
   );
 }

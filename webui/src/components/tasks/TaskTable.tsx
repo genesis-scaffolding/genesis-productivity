@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
 import { useProjects } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FocusStartDialog } from "@/components/FocusStartDialog";
+import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { DataTable, type Column } from "@/components/table/DataTable";
 import { Button } from "@/components/ui/button";
 import {
@@ -160,6 +162,8 @@ export function TaskTable({
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
   const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
+  const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
+  const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
 
   const activeColumns = columns ?? internalColumns;
 
@@ -236,6 +240,14 @@ export function TaskTable({
             }}
           >
             Open
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
+            <Play aria-hidden="true" className="size-4" />
+            Focus
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setLoggingTask(task)}>
+            <SquarePen aria-hidden="true" className="size-4" />
+            Log session
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setEditingTask(task)}>
             <Pencil aria-hidden="true" className="size-4" />
@@ -335,6 +347,28 @@ export function TaskTable({
         task={editingTask}
         projects={projects}
       />
+
+      {focusingTask ? (
+        <FocusStartDialog
+          key={`focus-${focusingTask.uid}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setFocusingTask(null);
+          }}
+          taskId={focusingTask.uid}
+        />
+      ) : null}
+
+      {loggingTask ? (
+        <LogSessionDialog
+          key={`log-${loggingTask.uid}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setLoggingTask(null);
+          }}
+          taskId={loggingTask.uid}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={deletingTask !== null}

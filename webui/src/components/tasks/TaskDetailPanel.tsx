@@ -1,12 +1,22 @@
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useDeleteJournal } from "@/api/mutations";
-import { useJournalsForTask, useProjects } from "@/api/queries";
+import { useJournalsForTask, useProjects, useRecurrenceSeries } from "@/api/queries";
 import type { TaskOut } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { JournalEditor } from "@/components/JournalEditor";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/providers/toast-provider";
 import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/status";
@@ -36,9 +46,16 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<string | null>(null);
+  const [writingEntry, setWritingEntry] = useState(false);
 
   const projects = projectsQuery.data?.items ?? [];
   const entries = journalsQuery.data?.items ?? [];
+
+  // The series of the task, for the current occurrence of the
+  // series. The task's own block carries the rule; the series
+  // carries the occurrence that is current now.
+  const seriesUid = task.recurrence?.series_uid;
+  const seriesQuery = useRecurrenceSeries(seriesUid);
 
   const metadata: Array<[string, string]> = [
     ["Project", projectLabel(projects, task.project_id)],
@@ -97,12 +114,21 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
           <p className="text-sm text-ink-muted">
             This occurrence: {task.recurrence.occurrence_date ?? "—"} (index {task.recurrence.recurrence_index ?? "—"})
           </p>
+          <p className="text-sm text-ink-muted">
+            Current occurrence: {seriesQuery.data?.current_task_uid ?? "—"}
+          </p>
           <p className="text-sm text-ink-muted">Series: {task.recurrence.series_uid}</p>
         </section>
       ) : null}
 
       <section>
-        <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Journal entries</h3>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Journal entries</h3>
+          <Button type="button" variant="outline" size="sm" onClick={() => setWritingEntry(true)}>
+            <Plus aria-hidden="true" className="size-4" />
+            Add journal entry
+          </Button>
+        </div>
         {journalsQuery.isPending ? (
           <p className="text-sm text-ink-muted">Loading the entries...</p>
         ) : entries.length === 0 ? (
@@ -115,7 +141,12 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-line bg-panel px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-ink">{entry.title || entry.date}</p>
+                  <Link
+                    to={`/journal/${encodeURIComponent(entry.uid)}`}
+                    className="block truncate text-sm text-ink hover:underline"
+                  >
+                    {entry.title || entry.date}
+                  </Link>
                   <p className="text-xs text-ink-muted">
                     {entry.date}
                     {entry.type ? ` · ${entry.type}` : ""}
@@ -135,6 +166,32 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
           </ul>
         )}
       </section>
+
+      <Dialog
+        open={writingEntry}
+        onOpenChange={(open) => {
+          if (!open) setWritingEntry(false);
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>New journal entry</DialogTitle>
+            <DialogDescription>
+              The entry is linked to this task. The content is markdown.
+            </DialogDescription>
+          </DialogHeader>
+          <JournalEditor
+            key={`task-journal-${task.uid}`}
+            defaultType="task"
+            defaultTaskId={task.uid}
+            onSaved={() => {
+              setWritingEntry(false);
+              void journalsQuery.refetch();
+            }}
+            onCancel={() => setWritingEntry(false)}
+          />
+        </DialogContent>
+      </Dialog>
 
       <TaskFormDialog
         open={editing}

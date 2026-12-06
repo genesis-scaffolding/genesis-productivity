@@ -91,6 +91,11 @@ def get_game_status(
 def get_character(
     subject: Annotated[str, Depends(current_subject)],
 ) -> CharacterStateOut:
+    """The character's state: the stat progress and the recent XP events.
+
+    The life-gamification layer is a deliberate user choice
+    (`configs.game.enabled`); the layer is off, the state is empty.
+    """
     facade = _facade(subject)
     state = facade.game.get_character()
     return CharacterStateOut(
@@ -167,6 +172,7 @@ def create_xp_event(
     body: XpEventCreateIn,
     subject: Annotated[str, Depends(current_subject)],
 ) -> XpEventOut:
+    """Record an XP event by hand."""
     facade = _facade(subject)
     try:
         event = facade.record_xp_event(
@@ -198,6 +204,7 @@ def create_xp_event(
 def list_stats(
     subject: Annotated[str, Depends(current_subject)],
 ) -> StatListOut:
+    """The stats of the character sheet."""
     facade = _facade(subject)
     return StatListOut(
         items=[StatOut(id=s.id, name=s.name) for s in facade.game.list_stats()],
@@ -243,6 +250,11 @@ def update_stat(
 def get_curve(
     subject: Annotated[str, Depends(current_subject)],
 ) -> XpCurveOut:
+    """The XP curve: the cumulative XP of every level.
+
+    The client reads it to draw the level bands of the character
+    sheet, so the numbers it shows are the server's.
+    """
     facade = _facade(subject)
     return XpCurveOut(
         items=[XpCurvePointOut(level=level, cumulative_xp=cumulative) for level, cumulative in facade.game.get_curve()],

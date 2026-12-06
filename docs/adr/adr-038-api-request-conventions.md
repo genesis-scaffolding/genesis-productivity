@@ -112,7 +112,11 @@ derived endpoints (`/api/v1/productivity/statistics`,
 endpoints (`/api/v1/backup`).
 
 **Convention P (the patch convention)** applies to every `PATCH`
-endpoint, **with no exceptions**:
+endpoint, **with no exceptions in the rules**: there is no route that
+ignores an explicit `null` and no route that treats an unknown key as
+anything but a `422`. (The *mechanism* is the shared applier
+everywhere except the user-config document patch, whose clearability
+is the settings facade's registry to decide; section 5.)
 
 - `PATCH /api/v1/productivity/tasks/{uid}`
 - `PATCH /api/v1/productivity/tasks/batch`
@@ -332,14 +336,20 @@ applier: the "a null is ignored" mode is gone.
 4. The legacy pair `sort_by` + `order` produces the same order as the
    equivalent `sort` entries, and `search_query` produces the same
    result as `q`.
-5. Every patch body model is a subclass of `PatchBody` and forbids
-   extra fields.
+5. Every resource patch body model is a subclass of `PatchBody` and
+   forbids extra fields. The user-config document patch is the one
+   body that is not a `PatchBody`: its fields are checked against the
+   settings facade's registry, and the tests pin that it forbids
+   extra sections and rejects an unknown one.
 6. `merge_patch` implements the three cases, the nested merge and the
    unknown-key rejection.
 7. A patch that omits a field leaves it unchanged, a patch that sends
    `null` clears it, and a patch that sends an unknown field is a
-   `422`, exercised against **every** patch endpoint in the scope
-   list.
+   `422`, exercised against **every resource** patch endpoint in the
+   scope list. The user-config document patch is exercised in
+   `tests/test_user_config_unit.py` (its rules are the same, its
+   registry is the settings facade's) and the profile patch is a text
+   surgery, out of scope.
 8. **No route reintroduces the old behaviour.** The test walks the
    patch endpoints and asserts the null-clears semantics on each one;
    a route that ignores an explicit `null` fails the test.
@@ -386,7 +396,7 @@ The onboarding decision is one field of that configuration
 
 ## Status
 
-Proposed
+Accepted
 
 ## Consequences
 

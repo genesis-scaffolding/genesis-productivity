@@ -41,6 +41,7 @@ from genesis.api.schemas import (
     TaskBatchUpdateIn,
     TaskUpdateIn,
     TimeLogEntryUpdateIn,
+    UserConfigPatch,
 )
 
 # The collection endpoints the convention covers.
@@ -172,6 +173,24 @@ def test_every_collection_endpoint_declares_the_convention() -> None:
         # working as documented aliases.
         assert {"limit", "offset", "sort", "q"} <= names, path
         assert LEGACY_ALIASES <= names, path
+
+
+def test_every_collection_endpoint_states_the_convention() -> None:
+    """The shared text reaches the OpenAPI document.
+
+    The shared text lives in one constant so the rules cannot drift
+    from one endpoint to the next. The regression this pins: a
+    placeholder written in a docstring is not interpolated by the
+    framework, so the document shipped the placeholder instead of the
+    rules.
+    """
+    document = app.openapi()
+    for path in COLLECTION_PATHS:
+        description = document["paths"][path]["get"].get("description") or ""
+
+        assert "{" not in description, path
+        for rule in ("`items`", "`total`", "`offset`", "`limit`", "`sort`"):
+            assert rule in description, (path, rule)
 
 
 def test_the_default_page_size_is_the_same_everywhere() -> None:
@@ -397,6 +416,26 @@ def test_every_patch_body_model_is_a_patch_body() -> None:
         assert model.model_config.get("extra") == "forbid", model
 
 
+def test_the_user_config_patch_forbids_an_unknown_section(api_server: TestClient) -> None:
+    """The document patch is checked by the settings facade's registry.
+
+    The user-config body is the one patch body that is not a
+    ``PatchBody``: its fields are checked against the settings
+    facade's registry, which knows which field may be cleared. The
+    rules are the convention's all the same.
+    """
+    assert UserConfigPatch.model_config.get("extra") == "forbid"
+
+    token = _login(api_server)
+    response = api_server.patch(
+        "/api/v1/user-config",
+        json={"nope": {"key": 1}},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 422
+
+
 def test_no_request_model_declares_a_clear_flag() -> None:
     """The retired spelling cannot come back quietly."""
     document = app.openapi()
@@ -438,6 +477,23 @@ def test_merge_patch_merges_a_nested_object() -> None:
     assert merged["ntfy"]["url"] == "http://p3:8092"
     assert merged["ntfy"]["topic"] is None
     assert cleared == ["ntfy.topic"]
+
+
+def test_every_patch_endpoint_states_the_patch_rules() -> None:
+    """The shared patch text reaches the OpenAPI document.
+
+    The regression this pins: a placeholder written in a docstring is
+    not interpolated by the framework, so the document shipped the
+    placeholder instead of the rules.
+    """
+    document = app.openapi()
+    for path, _model in PATCH_MODELS:
+        description = document["paths"][path]["patch"].get("description") or ""
+
+        assert "{" not in description, path
+        assert "absent" in description, path
+        assert "null" in description, path
+        assert "422" in description, path
 
 
 def test_a_patch_that_omits_a_field_leaves_it_alone(api_server: TestClient) -> None:

@@ -24,7 +24,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from ...configs import Configs, resolve_config_path
 from ...settings.facade import ConfigFieldError, SettingsFacade
 from ..auth import current_subject
-from ..schemas import ConfigFieldOut, UserConfigOut, UserConfigPatch
+from ..schemas import PATCH_DESCRIPTION, ConfigFieldOut, UserConfigOut, UserConfigPatch
 
 router = APIRouter(tags=["configuration"])
 
@@ -72,16 +72,21 @@ def read_user_config(subject: Annotated[str, Depends(current_subject)]) -> UserC
     return _document(_settings(subject))
 
 
-@router.patch("/user-config", response_model=UserConfigOut)
+@router.patch(
+    "/user-config",
+    response_model=UserConfigOut,
+    description=(
+        "Patch the user's configuration and return the new document.\n\n"
+        "The response is the whole document after the patch, so the client never has to "
+        "re-fetch it.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
 def patch_user_config(
     body: Annotated[UserConfigPatch, Body()],
     subject: Annotated[str, Depends(current_subject)],
 ) -> UserConfigOut:
-    """Patch the user's configuration and return the new document.
-
-    The response is the whole document after the patch, so the client
-    never has to re-fetch it.
-    """
+    """Patch the user's configuration. The patch convention (ADR-038) applies."""
     facade = _settings(subject)
     patch = dict(body.model_dump(exclude_unset=True))
     try:

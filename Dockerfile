@@ -24,6 +24,12 @@ RUN npm ci
 
 COPY tsconfig.json vite.config.ts eslint.config.js components.json ./
 COPY webui ./webui
+# The onboarding wizard's copy. The SPA imports it through the
+# "@onboarding-copy" alias (vite.config.ts), which resolves to
+# ./src/genesis/onboarding/copy.json at the repo root, so the node
+# stage needs that one file. The rest of src/ is the Python package
+# and is copied into the python stage below.
+COPY src/genesis/onboarding/copy.json ./src/genesis/onboarding/copy.json
 RUN npm run build
 
 FROM python:3.12-slim

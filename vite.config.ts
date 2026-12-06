@@ -14,6 +14,11 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./webui/src", import.meta.url)),
+      // The onboarding wizard's copy: one JSON file, read by Python
+      // and by the SPA (ADR-032).
+      "@onboarding-copy": fileURLToPath(
+        new URL("./src/genesis/onboarding/copy.json", import.meta.url),
+      ),
     },
   },
   server: {

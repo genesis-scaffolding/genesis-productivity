@@ -1,6 +1,8 @@
-import { Menu, Monitor, Moon, Sun } from "lucide-react";
+import { LogOut, Menu, Monitor, Moon, Sun } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
-import { useHealth } from "../api/queries";
+import { useLogout } from "../api/mutations";
+import { useHealth, useSession } from "../api/queries";
 import { cn } from "@/lib/utils";
 import { useLayout } from "../providers/layout-provider";
 import { useTheme, type Theme } from "../providers/theme-provider";
@@ -9,8 +11,11 @@ import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
@@ -25,6 +30,9 @@ export function TopBar() {
   const { theme, setTheme } = useTheme();
   const { setMobileNavOpen } = useLayout();
   const health = useHealth();
+  const session = useSession();
+  const logout = useLogout();
+  const navigate = useNavigate();
 
   const tone = health.isError ? "danger" : health.isPending ? "neutral" : "success";
   const label = health.isError ? "API unreachable" : health.isPending ? "Checking API" : health.data?.status ?? "unknown";
@@ -96,6 +104,28 @@ export function TopBar() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="Account">
+              {session.data?.username ?? "Account"}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>{session.data?.username ?? "Not signed in"}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                logout.mutate(undefined, {
+                  onSuccess: () => navigate("/login", { replace: true }),
+                });
+              }}
+            >
+              <LogOut aria-hidden="true" className="size-4" />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

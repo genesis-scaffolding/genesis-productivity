@@ -1,8 +1,13 @@
+import { redirect, type LoaderFunctionArgs } from "react-router-dom";
 import { createBrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
+import { ApiError, apiFetch } from "./api/client";
+import type { SessionUser, UserConfigDocument } from "./api/types";
 import { Dashboard } from "./routes/dashboard";
+import { Login } from "./routes/login";
 import { NotFound } from "./routes/notfound";
+import { Setup } from "./routes/setup";
 
 /**
  * The route table.
@@ -14,10 +19,61 @@ import { NotFound } from "./routes/notfound";
  * `/health` (ADR-037 section 3a), so no route here may start with one of
  * those. `webui/src/api-paths.test.ts` is the test.
  */
+
+/**
+ * The route guard.
+ *
+ * It asks two questions:
+ *
+ * 1. is there a session? (`GET /api/v1/auth/me`). No session means a
+ *    redirect to `/login`, with a `next` parameter that returns the
+ *    user to where they were.
+ * 2. has the onboarding decision been made? (`GET /api/v1/user-config`).
+ *    A decision that is not made means a redirect to `/setup`.
+ *
+ * The session and the decision are server state, so they are read from
+ * the API. There is no session provider and no onboarding provider:
+ * a context would duplicate the query cache and add a second staleness
+ * rule.
+ */
+export async function guardLoader({ request }: LoaderFunctionArgs) {
+  let session: SessionUser;
+  try {
+    session = await apiFetch<SessionUser>("/auth/me");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      const url = new URL(request.url);
+      const next = `${url.pathname}${url.search}`;
+      throw redirect(`/login?next=${encodeURIComponent(next)}`);
+    }
+    throw error;
+  }
+
+  let config: UserConfigDocument;
+  try {
+    config = await apiFetch<UserConfigDocument>("/user-config");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      throw redirect("/login");
+    }
+    throw error;
+  }
+
+  const decision = config.fields.find((field) => field.path === "onboarding.completed");
+  if (decision && decision.value !== true) {
+    throw redirect("/setup");
+  }
+
+  return { username: session.username };
+}
+
 export const router = createBrowserRouter([
+  { path: "/login", element: <Login /> },
+  { path: "/setup", element: <Setup /> },
   {
     path: "/",
     element: <App />,
+    loader: guardLoader,
     children: [
       { index: true, element: <Dashboard /> },
       { path: "*", element: <NotFound /> },

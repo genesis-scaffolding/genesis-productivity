@@ -20,7 +20,8 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
-      "@/*": ["./webui/src/*"]
+      "@/*": ["./webui/src/*"],
+      "@onboarding-copy": ["./src/genesis/onboarding/copy.json"]
     }
   },
   "include": ["webui/src", "vite.config.ts"]

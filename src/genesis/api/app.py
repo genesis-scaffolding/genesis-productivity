@@ -17,11 +17,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import router as auth_router
+from .csrf import csrf_dependencies
 from .paths import API_PREFIX
+from .routers.backup import router as backup_router
 from .routers.contacts import router as contacts_router
 from .routers.game import router as game_router
 from .routers.productivity import router as productivity_router
 from .routers.profile import router as profile_router
+from .routers.user_config import router as user_config_router
 from .static import register_spa
 
 logger = logging.getLogger(__name__)
@@ -62,10 +65,16 @@ def create_app() -> FastAPI:
         return {"status": "online"}
 
     app.include_router(auth_router, prefix=API_PREFIX)
-    app.include_router(productivity_router, prefix=API_PREFIX)
-    app.include_router(profile_router, prefix=API_PREFIX)
-    app.include_router(game_router, prefix=API_PREFIX)
-    app.include_router(contacts_router, prefix=API_PREFIX)
+    app.include_router(productivity_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+    app.include_router(profile_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+    app.include_router(game_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+    app.include_router(contacts_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+    app.include_router(user_config_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+    app.include_router(backup_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+
+    # The auth router is not in the list above: the CLI's token routes
+    # are not a browser's requests, and the session routes establish
+    # the credential rather than use an ambient one (ADR-037 section 3a).
 
     # The SPA mount goes last: it is a catch-all, so a router registered
     # after it would be shadowed (ADR-037 section 3).

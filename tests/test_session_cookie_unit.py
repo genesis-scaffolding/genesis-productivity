@@ -1,15 +1,18 @@
-"""Unit tests for ``genesis.ui._session_cookie``.
+"""Unit tests for ``genesis.session.cookie``.
 
 Covers the HMAC sign / verify round-trip, expiry and TTL bound
 rejection, tampered-signature rejection, malformed-input
 handling, secret rotation, and the Set-Cookie header shape on
 the response helpers.
 
-The module imports ``streamlit`` at module load time, which is
-safe outside a script run. The functions that touch
-``st.session_state`` / ``st.context`` (:func:`rehydrate_from_cookie`)
-are not exercised here — they need a Streamlit script run context
-and are covered by the manual smoke test in the ADR plan.
+The pure part of the old ``genesis.ui._session_cookie`` module moved
+here when the SPA became the API's client (ADR-037): the API may not
+import the UI package. ``genesis.ui._session_cookie`` re-exports the
+same names, and one test here pins that.
+
+The Streamlit-dependent half (:func:`rehydrate_from_cookie`) is not
+exercised here — it needs a Streamlit script run context and is
+covered by the manual smoke test in the ADR plan.
 """
 
 from __future__ import annotations
@@ -20,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-import genesis.ui._session_cookie as cookie
-from genesis.ui._session_cookie import (
+import genesis.session.cookie as cookie
+from genesis.session.cookie import (
     INTENT_TTL_SECONDS,
     SESSION_COOKIE_NAME,
     SESSION_MAX_AGE_SECONDS,
@@ -223,3 +226,23 @@ def test_signature_uses_hmac_sha256() -> None:
     assert sig == expected
     # Hex HMAC-SHA256 is 64 chars.
     assert len(sig) == 64
+
+
+def test_the_ui_module_re_exports_the_same_names() -> None:
+    """``genesis.ui._session_cookie`` re-exports the moved names.
+
+    The Streamlit app keeps its call sites; the API imports the
+    moved module directly.
+    """
+    import genesis.ui._session_cookie as ui_cookie
+
+    for name in (
+        "SESSION_COOKIE_NAME",
+        "SESSION_MAX_AGE_SECONDS",
+        "INTENT_TTL_SECONDS",
+        "clear_session_cookie_response",
+        "set_session_cookie_response",
+        "sign_intent",
+        "verify_intent",
+    ):
+        assert getattr(ui_cookie, name) is getattr(cookie, name)

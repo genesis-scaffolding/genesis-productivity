@@ -186,17 +186,22 @@ class Facade:
 
     @property
     def onboarding(self) -> OnboardingFacade:
-        """Return the Onboarding facade for the bootstrap state.
+        """Return the Onboarding facade for the bootstrap decision.
 
-        ADR-032: the wizard's state is one JSON file per user,
-        under ``<state_home>/genesis/<user>/onboarding.json``. The
-        facade is constructed lazily so callers that never touch
-        the onboarding state don't pay for it.
+        ADR-032: the decision is the ``onboarding`` section of the
+        user's ``configs.yaml``. The legacy JSON state file is read
+        once, to seed that section. The facade is constructed lazily
+        so callers that never touch the onboarding state don't pay
+        for it.
         """
         if self._onboarding is None:
             from ..onboarding import STATE_FILENAME, OnboardingFacade
 
-            self._onboarding = OnboardingFacade(self._configs.paths.state / STATE_FILENAME)
+            self._onboarding = OnboardingFacade(
+                self._configs.paths.state / STATE_FILENAME,
+                self._configs.yaml_path,
+                writer=self.settings.write_onboarding_section,
+            )
         return self._onboarding
 
     @property
@@ -248,7 +253,7 @@ class Facade:
         if self._settings is None:
             from ..settings.facade import SettingsFacade
 
-            self._settings = SettingsFacade(self)
+            self._settings = SettingsFacade(self._configs)
         return self._settings
 
     @property

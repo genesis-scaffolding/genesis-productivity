@@ -184,7 +184,10 @@ _STEP_RENDERERS: dict[OnboardingStep, Callable[[OnboardingState], Callable[[], N
 def _render_wizard(state: OnboardingState) -> None:
     """Render the wizard: the current step and the footer."""
     if state.status is OnboardingStatus.NOT_STARTED:
-        state = onboarding.start()
+        # The decision lives in the configuration now; ``start()``
+        # reports the decision and ``state()`` the legacy shape.
+        onboarding.start()
+        state = onboarding.state()
 
     step = _current_step(state)
     index = STEP_ORDER.index(step)

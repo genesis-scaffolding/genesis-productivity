@@ -10,29 +10,53 @@ same name keeps winning while it is set; the caller is told which
 layer owns every value, so the user knows what an edit overrides
 and what still wins after a restart.
 
+The facade also owns the **user configuration document**: the flat
+list of field descriptors that ``GET /api/v1/user-config`` returns
+and that ``PATCH /api/v1/user-config`` patches (ADR-037 section 3a,
+ADR-038 convention P). Every field of the user's configuration is
+one descriptor, so the settings page can render itself generically
+and a new field needs no new frontend code.
+
 Reached via ``Facade.settings`` on the parent
 :class:`genesis.core.facade.Facade`. See ADR-035.
 """
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Any
 
 from ..configs import (
+    DEFAULT_MATERIALIZED_FUTURE_COUNT,
     NTFY_TOPIC_ENV_VAR,
     NTFY_URL_ENV_VAR,
+    Configs,
     ConfigSource,
     default_ntfy_topic,
     read_config_yaml,
     resolve_ntfy_layers,
     write_config_yaml,
 )
+from ..onboarding.state import (
+    STATE_FILENAME,
+    OnboardingDecision,
+    read_state,
+    resolve_decision,
+    section_from_decision,
+)
 from .validation import validate_ntfy_topic, validate_ntfy_url
 
-if TYPE_CHECKING:
-    from ..core.facade import Facade
+RECURRENCE_COUNT_ENV_VAR = "GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT"
+
+
+class ConfigFieldError(ValueError):
+    """Raised when a patch names an unknown field or an invalid value.
+
+    The API turns it into a 422.
+    """
 
 
 @dataclass(frozen=True)
@@ -62,22 +86,160 @@ class NtfySettings:
     config_path: Path
 
 
+@dataclass(frozen=True)
+class ConfigField:
+    """One field of the user's configuration.
+
+    Attributes:
+        path: The dotted path of the field, e.g. ``ntfy.url``.
+        section: The section the field belongs to, e.g. ``ntfy``.
+        key: The key inside the section, e.g. ``url``.
+        label: The human-readable name of the field.
+        type: ``string``, ``integer`` or ``boolean``.
+        value: The effective value: what the app uses right now,
+            after the layers are resolved.
+        stored: The value in the user's configuration file, or
+            ``None`` when the file does not set it.
+        source: The layer the effective value came from.
+        env_var: The environment variable that overrides the field,
+            or ``None``.
+        clearable: Whether an explicit ``null`` in a patch clears
+            the field (ADR-038 convention P).
+    """
+
+    path: str
+    section: str
+    key: str
+    label: str
+    type: str
+    value: Any
+    stored: Any
+    source: ConfigSource
+    env_var: str | None
+    clearable: bool
+
+
+@dataclass(frozen=True)
+class UserConfig:
+    """The user's configuration document.
+
+    One flat list of field descriptors. The settings page renders
+    itself from it.
+    """
+
+    fields: tuple[ConfigField, ...]
+
+    def field(self, path: str) -> ConfigField | None:
+        """Return the descriptor of a field, or ``None``."""
+        for entry in self.fields:
+            if entry.path == path:
+                return entry
+        return None
+
+
+# The fields the configuration document carries, and the rules the
+# patch applier enforces for them.
+_FIELD_SPECS: dict[str, dict[str, Any]] = {
+    "ntfy.url": {
+        "section": "ntfy",
+        "key": "url",
+        "label": "ntfy server URL",
+        "type": "string",
+        "env_var": NTFY_URL_ENV_VAR,
+        "clearable": True,
+    },
+    "ntfy.topic": {
+        "section": "ntfy",
+        "key": "topic",
+        "label": "ntfy topic",
+        "type": "string",
+        "env_var": NTFY_TOPIC_ENV_VAR,
+        "clearable": True,
+    },
+    "recurrence.default_materialized_future_count": {
+        "section": "recurrence",
+        "key": "default_materialized_future_count",
+        "label": "Future occurrences kept per series",
+        "type": "integer",
+        "env_var": RECURRENCE_COUNT_ENV_VAR,
+        "clearable": True,
+    },
+    "game.enabled": {
+        "section": "game",
+        "key": "enabled",
+        "label": "Game layer",
+        "type": "boolean",
+        "env_var": None,
+        "clearable": True,
+    },
+    "onboarding.completed": {
+        "section": "onboarding",
+        "key": "completed",
+        "label": "Onboarding completed",
+        "type": "boolean",
+        "env_var": None,
+        # The decision is not a setting: it is set, never cleared.
+        "clearable": False,
+    },
+    "onboarding.skipped": {
+        "section": "onboarding",
+        "key": "skipped",
+        "label": "Onboarding skipped",
+        "type": "boolean",
+        "env_var": None,
+        "clearable": False,
+    },
+    "onboarding.started_at": {
+        "section": "onboarding",
+        "key": "started_at",
+        "label": "Onboarding started at",
+        "type": "string",
+        "env_var": None,
+        "clearable": True,
+    },
+    "onboarding.completed_at": {
+        "section": "onboarding",
+        "key": "completed_at",
+        "label": "Onboarding completed at",
+        "type": "string",
+        "env_var": None,
+        "clearable": True,
+    },
+}
+
+SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding")
+"""The sections the configuration document carries."""
+
+
 class SettingsFacade:
     """Read and edit the settings the Settings page exposes.
 
     Args:
-        facade: The parent facade. It owns the configuration, and
-            with it the path of the ``configs.yaml`` file this
-            facade reads and writes.
+        configs: The configuration of the account. It owns the path of
+            the ``configs.yaml`` file this facade reads and writes,
+            the user name, and the state directory that holds the
+            legacy onboarding state file.
     """
 
-    def __init__(self, facade: Facade) -> None:
-        self._facade = facade
+    def __init__(self, configs: Configs) -> None:
+        self._configs = configs
+
+    @property
+    def configs(self) -> Configs:
+        """The configuration this facade edits."""
+        return self._configs
 
     @property
     def config_path(self) -> Path:
         """The configs.yaml file this facade edits."""
-        return self._facade.configs.yaml_path
+        return self._configs.yaml_path
+
+    @property
+    def user(self) -> str:
+        """The account this configuration belongs to."""
+        return self._configs.user
+
+    # ----- The ntfy settings (ADR-035) -----------------------------------
 
     def ntfy_state(self) -> NtfySettings:
         """Return the effective ntfy settings and their layers.
@@ -92,7 +254,7 @@ class SettingsFacade:
         stored = raw.get("ntfy") or {}
         if not isinstance(stored, dict):
             stored = {}
-        default_topic = default_ntfy_topic(self._facade.configs.user)
+        default_topic = default_ntfy_topic(self._configs.user)
         return NtfySettings(
             url=layers.url,
             url_source=layers.url_source,
@@ -163,3 +325,267 @@ class SettingsFacade:
             ntfy = {}
         raw["ntfy"] = {**ntfy, **values}
         write_config_yaml(path, raw)
+
+    # ----- The user configuration document (ADR-037) ---------------------
+
+    def _legacy_onboarding_state(self):
+        """Return the legacy onboarding state file's contents."""
+        return read_state(self._configs.paths.state / STATE_FILENAME)
+
+    def onboarding_decision(self) -> OnboardingDecision:
+        """Return the onboarding decision, seeding the configuration once.
+
+        The configuration's ``onboarding`` section is the source of
+        truth. When it is missing, the legacy state file is read
+        **once**: a pending legacy wizard seeds the configuration,
+        and an account without either predates the wizard and is
+        never interrupted.
+        """
+        raw = read_config_yaml(self.config_path)
+        section = raw.get("onboarding")
+        if not isinstance(section, Mapping):
+            section = None
+        decision, needs_seed = resolve_decision(section, self._legacy_onboarding_state())
+        if needs_seed:
+            self.write_onboarding_section(section_from_decision(decision))
+        return decision
+
+    def write_onboarding_section(self, section: Mapping[str, Any]) -> None:
+        """Write the ``onboarding`` section into the configuration file.
+
+        The section is replaced, not merged: it is the whole
+        decision.
+        """
+        path = self.config_path
+        raw = read_config_yaml(path)
+        raw["onboarding"] = dict(section)
+        write_config_yaml(path, raw)
+
+    def user_config(self) -> UserConfig:
+        """Return the user's configuration document.
+
+        Every field of the configuration is one descriptor, with its
+        effective value, its stored value and the layer it came
+        from.
+        """
+        raw = read_config_yaml(self.config_path)
+        layers = resolve_ntfy_layers(raw)
+        stored_ntfy = raw.get("ntfy") or {}
+        if not isinstance(stored_ntfy, dict):
+            stored_ntfy = {}
+        stored_recurrence = raw.get("recurrence") or {}
+        if not isinstance(stored_recurrence, dict):
+            stored_recurrence = {}
+        stored_game = raw.get("game") or {}
+        if not isinstance(stored_game, dict):
+            stored_game = {}
+
+        decision = self.onboarding_decision()
+        stored_onboarding = raw.get("onboarding") or {}
+        if not isinstance(stored_onboarding, dict):
+            stored_onboarding = {}
+
+        default_topic = default_ntfy_topic(self.user)
+        count_value, count_source = self._recurrence_count(stored_recurrence)
+
+        values: dict[str, ConfigField] = {
+            "ntfy.url": ConfigField(
+                path="ntfy.url",
+                section="ntfy",
+                key="url",
+                label="ntfy server URL",
+                type="string",
+                value=layers.url,
+                stored=stored_ntfy.get("url"),
+                source=layers.url_source,
+                env_var=NTFY_URL_ENV_VAR,
+                clearable=True,
+            ),
+            "ntfy.topic": ConfigField(
+                path="ntfy.topic",
+                section="ntfy",
+                key="topic",
+                label="ntfy topic",
+                type="string",
+                value=layers.topic or default_topic,
+                stored=stored_ntfy.get("topic"),
+                source=layers.topic_source,
+                env_var=NTFY_TOPIC_ENV_VAR,
+                clearable=True,
+            ),
+            "recurrence.default_materialized_future_count": ConfigField(
+                path="recurrence.default_materialized_future_count",
+                section="recurrence",
+                key="default_materialized_future_count",
+                label="Future occurrences kept per series",
+                type="integer",
+                value=count_value,
+                stored=stored_recurrence.get("default_materialized_future_count"),
+                source=count_source,
+                env_var=RECURRENCE_COUNT_ENV_VAR,
+                clearable=True,
+            ),
+            "game.enabled": ConfigField(
+                path="game.enabled",
+                section="game",
+                key="enabled",
+                label="Game layer",
+                type="boolean",
+                value=bool(stored_game.get("enabled", True)),
+                stored=stored_game.get("enabled"),
+                source=ConfigSource.YAML if "enabled" in stored_game else ConfigSource.DEFAULT,
+                env_var=None,
+                clearable=True,
+            ),
+            "onboarding.completed": ConfigField(
+                path="onboarding.completed",
+                section="onboarding",
+                key="completed",
+                label="Onboarding completed",
+                type="boolean",
+                value=decision.completed,
+                stored=stored_onboarding.get("completed"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=False,
+            ),
+            "onboarding.skipped": ConfigField(
+                path="onboarding.skipped",
+                section="onboarding",
+                key="skipped",
+                label="Onboarding skipped",
+                type="boolean",
+                value=decision.skipped,
+                stored=stored_onboarding.get("skipped"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=False,
+            ),
+            "onboarding.started_at": ConfigField(
+                path="onboarding.started_at",
+                section="onboarding",
+                key="started_at",
+                label="Onboarding started at",
+                type="string",
+                value=decision.started_at.isoformat() if decision.started_at else None,
+                stored=stored_onboarding.get("started_at"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=True,
+            ),
+            "onboarding.completed_at": ConfigField(
+                path="onboarding.completed_at",
+                section="onboarding",
+                key="completed_at",
+                label="Onboarding completed at",
+                type="string",
+                value=decision.completed_at.isoformat() if decision.completed_at else None,
+                stored=stored_onboarding.get("completed_at"),
+                source=self._onboarding_source(stored_onboarding),
+                env_var=None,
+                clearable=True,
+            ),
+        }
+        return UserConfig(fields=tuple(values[path] for path in _FIELD_SPECS))
+
+    @staticmethod
+    def _onboarding_source(stored_onboarding: Mapping[str, Any]) -> ConfigSource:
+        """The layer the onboarding decision came from."""
+        return ConfigSource.YAML if stored_onboarding else ConfigSource.DEFAULT
+
+    @staticmethod
+    def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
+        """Return the effective recurrence count and its layer."""
+        env_count = os.environ.get(RECURRENCE_COUNT_ENV_VAR)
+        if env_count is not None and env_count != "":
+            try:
+                return int(env_count), ConfigSource.ENVIRONMENT
+            except ValueError:
+                pass
+        if "default_materialized_future_count" in stored_recurrence:
+            try:
+                return int(stored_recurrence["default_materialized_future_count"]), ConfigSource.YAML
+            except (TypeError, ValueError):
+                pass
+        return DEFAULT_MATERIALIZED_FUTURE_COUNT, ConfigSource.DEFAULT
+
+    # ----- The patch (ADR-038 convention P) -----------------------------
+
+    def patch_config(self, patch: Mapping[str, Mapping[str, Any] | None]) -> UserConfig:
+        """Apply a patch to the user's configuration.
+
+        The patch is a nested mapping of sections to keys. The rules
+        are the convention's:
+
+        - a section that is absent is untouched;
+        - a section that is present is merged, key by key;
+        - a key that is absent inside a section is untouched;
+        - an explicit ``null`` clears the field, when the field is
+          clearable;
+        - an explicit ``null`` for a section clears the whole section;
+        - an unknown section or key is a 422;
+        - a ``null`` for a field that is not clearable is a 422.
+
+        Args:
+            patch: The sections to patch.
+
+        Returns:
+            The configuration document after the patch.
+
+        Raises:
+            ConfigFieldError: When the patch names an unknown field,
+                clears a field that cannot be cleared, or carries a
+                value the field's validator rejects. Nothing is
+                written in that case.
+        """
+        raw = read_config_yaml(self.config_path)
+        for section, values in patch.items():
+            if section not in SECTIONS:
+                raise ConfigFieldError(f"unknown section: {section}")
+            if values is None:
+                # An explicit null for a section clears the section.
+                raw.pop(section, None)
+                continue
+            if not isinstance(values, Mapping):
+                raise ConfigFieldError(f"{section} must be an object")
+            stored = raw.get(section)
+            if not isinstance(stored, dict):
+                stored = {}
+            for key, value in values.items():
+                path = f"{section}.{key}"
+                spec = _FIELD_SPECS.get(path)
+                if spec is None:
+                    raise ConfigFieldError(f"unknown field: {path}")
+                if value is None:
+                    if not spec["clearable"]:
+                        raise ConfigFieldError(f"{path} cannot be empty")
+                    stored.pop(key, None)
+                    continue
+                stored[key] = self._validate_value(path, spec, value)
+            raw[section] = stored
+        write_config_yaml(self.config_path, raw)
+        return self.user_config()
+
+    @staticmethod
+    def _validate_value(path: str, spec: Mapping[str, Any], value: Any) -> Any:
+        """Return the validated value of a patched field."""
+        kind = spec["type"]
+        if kind == "string":
+            if not isinstance(value, str):
+                raise ConfigFieldError(f"{path} must be a string")
+            if path == "ntfy.url":
+                return validate_ntfy_url(value)
+            if path == "ntfy.topic":
+                return validate_ntfy_topic(value)
+            return value
+        if kind == "integer":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ConfigFieldError(f"{path} must be an integer")
+            if path == "recurrence.default_materialized_future_count" and not (1 <= value <= 100):
+                raise ConfigFieldError(f"{path} must be between 1 and 100")
+            return value
+        if kind == "boolean":
+            if not isinstance(value, bool):
+                raise ConfigFieldError(f"{path} must be a boolean")
+            return value
+        raise ConfigFieldError(f"unknown field: {path}")

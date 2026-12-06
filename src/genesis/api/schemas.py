@@ -27,7 +27,7 @@ import datetime
 from datetime import UTC
 from datetime import datetime as _datetime
 from enum import StrEnum
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
@@ -984,3 +984,54 @@ class ContactListOut(BaseModel):
     total: int
     offset: int
     limit: int
+
+
+# ---------------------------------------------------------------------------
+# The user configuration (ADR-037 section 3a, ADR-038 convention P)
+# ---------------------------------------------------------------------------
+
+
+class ConfigFieldOut(BaseModel):
+    """One field of the user's configuration.
+
+    The document is a flat list of these, so the settings page can
+    render itself generically and a new field needs no new frontend
+    code.
+    """
+
+    path: str
+    section: str
+    key: str
+    label: str
+    type: str
+    value: Any | None
+    stored: Any | None
+    source: str
+    env_var: str | None
+    clearable: bool
+
+
+class UserConfigOut(BaseModel):
+    """The user's configuration document."""
+
+    fields: list[ConfigFieldOut]
+
+
+class UserConfigPatch(BaseModel):
+    """The body of ``PATCH /api/v1/user-config``.
+
+    A section that is absent is untouched; a section that is present
+    is merged, key by key. The keys inside a section follow the
+    absent / null / set rules of ADR-038 convention P.
+
+    Extra sections are forbidden, so an unknown section is a 422.
+    The keys inside a section are checked by the settings facade,
+    which knows the field registry.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ntfy: dict[str, Any] | None = None
+    recurrence: dict[str, Any] | None = None
+    game: dict[str, Any] | None = None
+    onboarding: dict[str, Any] | None = None

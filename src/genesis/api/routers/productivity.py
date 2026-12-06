@@ -20,15 +20,12 @@ endpoints: ``GET /recurrences``, ``GET /recurrences/{uid}``,
 
 from __future__ import annotations
 
-import atexit
 import re
-import threading
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ...configs import resolve_config_path
 from ...core.facade import Facade
 from ...core.sorting import TASK_TABLE_DEFAULT_SORT
 from ...entities import (
@@ -49,6 +46,8 @@ from ...journal.facade import Entry, EntryType
 from ...stats import Period as StatsPeriod
 from ...stats import compute_rollup
 from ..auth import current_subject
+from ..facades import _facade as _shared_facade
+from ..facades import _facade_cache_clear as _clear_facade_cache
 from ..query import (
     JOURNAL_SORT_FIELDS,
     PROJECT_SORT_FIELDS,
@@ -119,85 +118,15 @@ _PROJECT_FOOTER_RE = re.compile(r"^> Project: (.+)$", re.MULTILINE)
 # Per-subject facade cache
 # ---------------------------------------------------------------------------
 #
-# Building a Facade is expensive: the first CalDAV call re-runs the
-# principal PROPFIND discovery (~700 ms) plus calendar listing on a fresh
-# caldav client / TCP connection. Doing that on *every* request is the
-# dominant cost of the API — the actual data REPORT is a fraction of it.
-# The facade is stateless with respect to request data (it only holds the
-# config, the lazy caldav/carddav clients, and the server handle), so one
-# instance per subject is safe to share across requests and workers
-# threads. The Radicale liveness probe is kept per call (a sub-millisecond
-# localhost socket connect) so a dead Radicale self-heals on the next
-# request: Facade.__init__ re-runs ServerManager.start() when the port is
-# down.
-#
-# The cached facade is SHARED: a request must not shut it down. Shutting
-# it down would stop the Radicale server and the focus scheduler that the
-# next request depends on (ADR-036). The facade is closed when it leaves
-# the cache, and the cache is closed when the process exits.
+# The cache itself lives in ``genesis.api.facades``, so that every
+# router shares one cache: the configuration router drops the cached
+# facade of a subject after it writes the configuration file, so the
+# new values take effect on the next request (ADR-035's staleness).
+# The helpers stay module attributes because the routers and the
+# tests reach for them by name.
 
-_facade_cache: dict[str, Facade] = {}
-_facade_cache_lock = threading.Lock()
-
-
-def _facade(subject: str) -> Facade:
-    """Return the cached :class:`Facade` for ``subject``.
-
-    The subject is the username embedded in the JWT. Each user's
-    Facade points at their own config + data directory, so a
-    valid token for ``alice`` reads ``alice``'s data, never
-    anyone else's.
-
-    The facade is built once per subject (first request pays the
-    CalDAV discovery cost; later requests reuse the live client).
-    """
-    facade = _facade_cache.get(subject)
-    if facade is None:
-        with _facade_cache_lock:
-            facade = _facade_cache.get(subject)
-            if facade is None:
-                facade = Facade(resolve_config_path(subject))
-                _facade_cache[subject] = facade
-    # Cheap localhost socket probe; re-triggers Radicale startup if the
-    # server died since the facade was cached.
-    facade.ensure_server_running()
-    return facade
-
-
-def _facade_cache_clear() -> None:
-    """Drop all cached facades (tests, config reload).
-
-    A facade that leaves the cache is closed: it stops the DAV server
-    it started and the focus scheduler it registered.
-    """
-    with _facade_cache_lock:
-        facades = list(_facade_cache.values())
-        _facade_cache.clear()
-    for facade in facades:
-        _close_facade(facade)
-
-
-def _close_facade(facade: Facade) -> None:
-    """Close one facade: stop its scheduler and the DAV server it started."""
-    try:
-        facade.stop_focus_scheduler()
-    except Exception:
-        pass
-    try:
-        facade.shutdown()
-    except Exception:
-        pass
-
-
-@atexit.register
-def _shutdown_cached_facades() -> None:
-    """Close every cached facade when the process exits.
-
-    The API process owns the Radicale server it started and the focus
-    scheduler it registered; both must be released on exit, not after
-    every request.
-    """
-    _facade_cache_clear()
+_facade = _shared_facade
+_facade_cache_clear = _clear_facade_cache
 
 
 def _server_range(

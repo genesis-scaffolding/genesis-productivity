@@ -57,6 +57,15 @@ NTFY_TOPIC_ENV_VAR = "GENESIS__NTFY__TOPIC"
 DEFAULT_MATERIALIZED_FUTURE_COUNT = 1
 """Default number of future occurrences kept materialized per series."""
 
+# Session settings. ADR-037 section 3a.
+#
+# The signed session cookie is the SPA's credential, so the two
+# deployment-level knobs of the session live here: whether the
+# cookie carries ``Secure``, and the origins that are allowed to
+# send a cookie-authenticated mutating request.
+SESSION_SECURE_COOKIE_ENV_VAR = "GENESIS__SESSION__SECURE_COOKIE"
+SESSION_ALLOWED_ORIGINS_ENV_VAR = "GENESIS__SESSION__ALLOWED_ORIGINS"
+
 
 # -----------------------------------------------------------------------------
 # Configuration layers
@@ -209,6 +218,34 @@ class RecurrenceConfig(BaseModel):
     )
 
 
+class SessionConfig(BaseModel):
+    """The session cookie's settings. ADR-037 section 3a.
+
+    ``secure_cookie`` decides whether the session cookie carries the
+    ``Secure`` attribute. It is **off by default** and it is an
+    explicit configuration value, never derived from
+    ``request.url.scheme``: uvicorn only honours ``X-Forwarded-Proto``
+    from a trusted peer, so a derived value fails silently towards
+    ``http`` exactly when TLS is terminated at the ingress. A
+    ``Secure`` cookie is also rejected by the browser when it arrives
+    over plain HTTP, which is the LAN path (``http://p3:8765``).
+
+    ``allowed_origins`` is the escape hatch for a deployment where
+    the SPA and the API are on different origins: an origin listed
+    here may send a cookie-authenticated mutating request even when
+    it does not match the request's ``Host`` header.
+    """
+
+    secure_cookie: bool = Field(
+        default=False,
+        description="Set the Secure attribute on the session cookie. Off by default.",
+    )
+    allowed_origins: list[str] = Field(
+        default_factory=list,
+        description="Origins allowed to send a cookie-authenticated mutating request.",
+    )
+
+
 class NtfyConfig(BaseModel):
     """ntfy notification server settings. ADR-027.
 
@@ -291,6 +328,7 @@ class Configs(BaseSettings):
     game: GameConfig = Field(default_factory=GameConfig)
     ntfy: NtfyConfig = Field(default_factory=NtfyConfig)
     recurrence: RecurrenceConfig = Field(default_factory=RecurrenceConfig)
+    session: SessionConfig = Field(default_factory=SessionConfig)
 
     model_config = {
         "extra": "ignore",
@@ -327,6 +365,9 @@ class Configs(BaseSettings):
 
         # Build recurrence config
         yaml_data["recurrence"] = _build_recurrence(yaml_data)
+
+        # Build session config
+        yaml_data["session"] = _build_session(yaml_data)
 
         # Merge: yaml_data < env_vars < explicit kwargs
         merged = {**yaml_data, **kwargs}
@@ -571,6 +612,73 @@ def write_config_yaml(path: str | Path, data: dict) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def _build_session(raw: dict) -> dict:
+    """Build the session config dict from YAML or the environment. ADR-037.
+
+    The environment variables win over the YAML section: they are
+    deployment settings, and a deployment sets them in the
+    environment, not in a per-user file.
+
+    ``GENESIS__SESSION__SECURE_COOKIE`` is a boolean ("true", "1",
+    "yes", "on"); anything else is false. ``GENESIS__SESSION__ALLOWED_ORIGINS``
+    is a comma-separated list of origins.
+    """
+    yaml_session = raw.get("session") or {}
+    if not isinstance(yaml_session, dict):
+        yaml_session = {}
+
+    secure = yaml_session.get("secure_cookie", False)
+    env_secure = os.environ.get(SESSION_SECURE_COOKIE_ENV_VAR)
+    if env_secure is not None and env_secure != "":
+        secure = parse_bool(env_secure, default=bool(secure))
+
+    origins = yaml_session.get("allowed_origins") or []
+    if isinstance(origins, str):
+        origins = [origins]
+    env_origins = os.environ.get(SESSION_ALLOWED_ORIGINS_ENV_VAR)
+    if env_origins is not None and env_origins != "":
+        origins = [item.strip() for item in env_origins.split(",") if item.strip()]
+
+    return {
+        "secure_cookie": bool(secure),
+        "allowed_origins": [str(item) for item in origins],
+    }
+
+
+def parse_bool(value: str, *, default: bool = False) -> bool:
+    """Parse a boolean environment variable.
+
+    "true", "1", "yes" and "on" (in any case) are true; "false",
+    "0", "no" and "off" are false. Anything else returns
+    ``default``.
+    """
+    normalised = value.strip().lower()
+    if normalised in ("true", "1", "yes", "on"):
+        return True
+    if normalised in ("false", "0", "no", "off"):
+        return False
+    return default
+
+
+def load_session_config(config_path: str | Path | None = None) -> SessionConfig:
+    """Return the session settings, environment variables winning.
+
+    ``config_path`` is the user's ``configs.yaml``. When it is
+    given, the file's ``session`` section is read too; the
+    environment variables still win. This is the entry point the
+    API uses: the login route needs ``secure_cookie`` and the CSRF
+    check needs ``allowed_origins``.
+    """
+    raw: dict = {}
+    if config_path is not None:
+        try:
+            raw = read_config_yaml(config_path)
+        except (OSError, ValueError):
+            raw = {}
+    values = _build_session(raw)
+    return SessionConfig(**values)
 
 
 def _build_recurrence(raw: dict) -> dict:

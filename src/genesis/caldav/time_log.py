@@ -18,6 +18,7 @@ from caldav.lib import error as caldav_error
 from caldav.lib.error import NotFoundError
 
 from ..category.enums import TimeLogCategory
+from ..core.focus import session_end
 from ..entities import (
     TimeLogEntry,
     TimeLogEntryCreate,
@@ -204,7 +205,6 @@ def stop_time_log_entry(
     facade: CalDAVFacade,
     uid: str,
     *,
-    actual_due: datetime | None,
     completed_at: datetime | None,
     category: TimeLogCategory | None = None,
 ) -> TimeLogEntry | None:
@@ -216,11 +216,12 @@ def stop_time_log_entry(
     ``ETagMismatchError``; this function returns None in that case.
     The losing device's caller should refetch.
 
-    ``actual_due`` is the value written to DUE: ``start + duration`` for
-    countdown auto-stop, ``now`` for manual stop. ``completed_at`` is
-    written to COMPLETED (usually ``now``). ``category``, when given,
-    overrides whatever the entry currently has (the focus page sends
-    the resolved category the user accepted).
+    DUE is the session's end, by ADR-014's rule: the stop moment, or
+    the countdown's target when the target came first
+    (``genesis.core.focus.session_end``). COMPLETED is the stop
+    moment (usually ``now``). ``category``, when given, overrides
+    whatever the entry currently has (the focus page sends the
+    resolved category the user accepted).
 
     Returns the updated entry, or None on 404 (already gone) or 412
     (concurrent stop won).
@@ -234,7 +235,7 @@ def stop_time_log_entry(
     except Exception:
         return None
 
-    entry.due = to_utc_optional(actual_due)
+    entry.due = session_end(entry.start, entry.due, completed_at)
     entry.completed_at = to_utc_optional(completed_at)
     entry.status = TimeLogStatus.COMPLETED
     if category is not None:

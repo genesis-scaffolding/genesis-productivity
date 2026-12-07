@@ -209,7 +209,6 @@ def _render_session_card(s, now: datetime) -> None:
                 category = _resolve_category(s)
                 facade.stop_session(
                     s.uid,
-                    actual_due=now,
                     completed_at=now,
                     category=category,
                 )

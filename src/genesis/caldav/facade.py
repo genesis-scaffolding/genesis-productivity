@@ -335,14 +335,12 @@ class CalDAVFacade:
         self,
         uid: str,
         *,
-        actual_due: datetime | None,
         completed_at: datetime | None,
         category: TimeLogCategory | None = None,
     ):
         return time_log.stop_time_log_entry(
             self,
             uid,
-            actual_due=actual_due,
             completed_at=completed_at,
             category=category,
         )

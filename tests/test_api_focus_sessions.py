@@ -6,6 +6,8 @@ backed by the in-memory mock facade (fast, no Radicale).
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -127,6 +129,35 @@ def test_stop_session_accepts_category_override(api_server: TestClient, token: s
     )
     assert stop.status_code == 200
     assert stop.json()["category"] == "workout"
+
+
+def test_a_stopped_countdown_records_the_elapsed_time(api_server: TestClient, token: str) -> None:
+    """The recorded duration is the elapsed time, not the planned one.
+
+    A 25 minute countdown stopped after 3 minutes recorded 25
+    minutes: the route wrote the planned end as the actual end.
+    """
+    start = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "deep work", "mode": "countdown", "duration_minutes": 25},
+        headers=_auth(token),
+    )
+    assert start.status_code == 201, start.text
+    uid = start.json()["uid"]
+    started_at = datetime.fromisoformat(start.json()["start"])
+    stopped_at = started_at + timedelta(minutes=3)
+
+    stop = api_server.post(
+        f"/api/v1/productivity/time_log/{uid}/stop",
+        json={"completed_at": stopped_at.isoformat()},
+        headers=_auth(token),
+    )
+
+    assert stop.status_code == 200, stop.text
+    body = stop.json()
+    due = datetime.fromisoformat(body["due"])
+    assert due - started_at == timedelta(minutes=3)
+    assert datetime.fromisoformat(body["completed_at"]) == stopped_at
 
 
 def test_stop_completed_session_conflicts(api_server: TestClient, token: str) -> None:

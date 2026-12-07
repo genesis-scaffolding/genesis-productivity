@@ -280,10 +280,8 @@ def _build_mock_facade() -> object:
 
             return self.caldav.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
 
-        def stop_session(self, uid, *, actual_due, completed_at, category=None):
-            updated = self.caldav.stop_time_log_entry(
-                uid, actual_due=actual_due, completed_at=completed_at, category=category
-            )
+        def stop_session(self, uid, *, completed_at, category=None):
+            updated = self.caldav.stop_time_log_entry(uid, completed_at=completed_at, category=category)
             if updated is not None:
                 self._fire_xp_safely(
                     self.record_xp_event,

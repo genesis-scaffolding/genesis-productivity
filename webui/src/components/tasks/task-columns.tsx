@@ -43,6 +43,27 @@ export function recurrenceLabel(task: TaskOut): string {
 /** The marker of "no project". A select item cannot carry an empty value. */
 const NO_PROJECT = "none";
 
+/**
+ * The weights of the task columns.
+ *
+ * They are shares of the table's width, not percentages: the generic
+ * table normalises the weights of the columns it was given, so the
+ * visible columns always fill the table, whatever the user has
+ * switched on and off.
+ *
+ * The status and the dates carry enough to hold their own text, and
+ * the title, the project and the recurrence truncate: a long value
+ * never moves a column.
+ */
+const TITLE_WEIGHT = 26;
+const STATUS_WEIGHT = 16;
+const PRIORITY_WEIGHT = 6;
+const PROJECT_WEIGHT = 12;
+const DEADLINE_WEIGHT = 13;
+const ASSIGNED_WEIGHT = 13;
+const SCHEDULED_WEIGHT = 14;
+const RECURRENCE_WEIGHT = 8;
+
 function statusEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
   return (
     <Select
@@ -124,12 +145,16 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "title",
       header: "Title",
       sortKey: "title",
-      width: "32%",
+      width: TITLE_WEIGHT,
       // The card's heading: the title names the task, so it is the
       // heading of the card and the link to the task (plan 7.7).
       cardHeading: true,
       cardHref: openHref ? (task) => openHref(task) : undefined,
-      render: (task) => <span className="font-medium text-ink">{task.title}</span>,
+      render: (task) => (
+        <span className="block truncate font-medium text-ink" title={task.title}>
+          {task.title}
+        </span>
+      ),
       edit: editable("title")
         ? {
             value: (task) => task.title,
@@ -146,7 +171,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "status",
       header: "Status",
       sortKey: "status",
-      width: "12%",
+      width: STATUS_WEIGHT,
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => (
@@ -171,7 +196,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Priority",
       sortKey: "priority",
       align: "right",
-      width: "8%",
+      width: PRIORITY_WEIGHT,
       render: (task) => String(task.priority ?? 5),
       edit: editable("priority")
         ? {
@@ -194,8 +219,15 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "project",
       header: "Project",
       sortKey: "project_id",
-      width: "16%",
-      render: (task) => projectLabel(projects, task.project_id),
+      width: PROJECT_WEIGHT,
+      render: (task) => {
+        const label = projectLabel(projects, task.project_id);
+        return (
+          <span className="block truncate" title={label}>
+            {label}
+          </span>
+        );
+      },
       edit: editable("project")
         ? {
             value: (task) => task.project_id ?? "",
@@ -212,7 +244,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "deadline",
       header: "Deadline",
       sortKey: "hard_deadline",
-      width: "12%",
+      width: DEADLINE_WEIGHT,
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => formatDay(task.hard_deadline),
@@ -221,17 +253,17 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "assigned",
       header: "Assigned",
       sortKey: "assigned_date",
-      width: "12%",
+      width: ASSIGNED_WEIGHT,
       render: (task) => task.assigned_date ?? "—",
     },
     {
       id: "scheduled",
       header: "Scheduled",
       sortKey: "scheduled_start",
-      width: "16%",
+      width: SCHEDULED_WEIGHT,
       render: (task) =>
         task.scheduled_start ? (
-          <span>
+          <span className="block truncate">
             {formatDateTime(task.scheduled_start)}
             {task.duration_minutes ? (
               <span className="text-ink-muted"> · {formatMinutes(task.duration_minutes)}</span>
@@ -244,8 +276,16 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     {
       id: "recurrence",
       header: "Recurrence",
-      width: "14%",
-      render: (task) => recurrenceLabel(task) || "—",
+      width: RECURRENCE_WEIGHT,
+      render: (task) => {
+        const label = recurrenceLabel(task);
+        if (!label) return "—";
+        return (
+          <span className="block truncate" title={label}>
+            {label}
+          </span>
+        );
+      },
     },
   );
 

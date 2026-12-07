@@ -192,6 +192,83 @@ describe("the generic table", () => {
 });
 
 /**
+ * The column widths.
+ *
+ * The widths are weights: the table normalises the weights of the
+ * columns it was given, so the visible columns always fill the table.
+ * The layout is then fixed, so the content of a cell cannot move a
+ * column.
+ */
+describe("the column widths", () => {
+  const WEIGHTED_COLUMNS: Array<Column<Row>> = [
+    { id: "title", header: "Title", width: 32, render: (row) => row.title },
+    { id: "status", header: "Status", width: 12, render: () => "Needs action" },
+    { id: "priority", header: "Priority", width: 8, render: () => "5" },
+  ];
+
+  function renderTable(columns: Array<Column<Row>>, selectable = false) {
+    render(
+      <DataTable<Row>
+        columns={columns}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable={selectable}
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("renders the widths of the columns it was given, normalised to 100%", () => {
+    const heads = renderTable(WEIGHTED_COLUMNS);
+
+    // 32 + 12 + 8 = 52: the shares of the weights.
+    expect(heads.map((head) => head.style.width)).toEqual([
+      "61.5385%",
+      "23.0769%",
+      "15.3846%",
+    ]);
+
+    const total = heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0);
+    expect(total).toBeCloseTo(100);
+  });
+
+  it("uses the fixed layout when every column declares a weight", () => {
+    renderTable(WEIGHTED_COLUMNS);
+
+    // The content of a cell cannot move a column: the widths are the
+    // same on every page.
+    expect(screen.getByRole("table")).toHaveClass("table-fixed");
+  });
+
+  it("keeps the automatic layout when a column declares no weight", () => {
+    const heads = renderTable(COLUMNS);
+
+    expect(screen.getByRole("table")).not.toHaveClass("table-fixed");
+    expect(heads[0]?.style.width).toBe("");
+  });
+
+  it("takes the selection column out of the width the columns share", () => {
+    const heads = renderTable(WEIGHTED_COLUMNS, true);
+
+    // The selection column is a fixed strip, not a share.
+    expect(heads[0]?.style.width).toBe("");
+
+    // The other columns share what is left of the table.
+    const shares = heads
+      .slice(1)
+      .map((head) => Number.parseFloat(/([0-9]*\.[0-9]+)/.exec(head.style.width)?.[1] ?? "0"));
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1);
+    expect(heads[1]?.style.width).toContain("100% - 2.5rem");
+  });
+});
+
+/**
  * The card layout, below md.
  *
  * The card is a different view of the row, not a narrower table: the

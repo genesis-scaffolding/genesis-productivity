@@ -73,8 +73,16 @@ export interface Column<T> {
   render: (row: T, ctx: { selected: boolean }) => ReactNode;
   /** The column is editable in the cell. */
   edit?: ColumnEdit<T>;
-  /** The width of the column, as a CSS width. */
-  width?: string;
+  /**
+   * The width of the column, as a weight.
+   *
+   * The weight is a share of the table's width, not a CSS width: the
+   * table normalises the weights of the columns it was given, so the
+   * visible columns always fill the table, whatever the user has
+   * switched on and off. A column without a weight keeps the
+   * automatic layout.
+   */
+  width?: number;
   /** The alignment of the cell. */
   align?: "left" | "right" | "center";
   /** The column is hidden below this breakpoint on the card layout. */
@@ -151,6 +159,37 @@ const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
 };
 
 /**
+ * The width of the selection column.
+ *
+ * It is a fixed strip at the left of the table, not a share of it.
+ * The weighted columns share the width the table has left.
+ */
+const SELECTION_COLUMN_WIDTH = "2.5rem";
+
+/**
+ * The CSS width of every column.
+ *
+ * The weights the columns declare are shares, not percentages: they
+ * are normalised over the width the table has left after the
+ * selection column, so the visible columns always fill the table and
+ * the table never overflows. A table with a column that declares no
+ * weight keeps the automatic layout, and then no column has a width.
+ */
+function columnWidths<T>(columns: Array<Column<T>>, selectable: boolean): Array<string | undefined> {
+  const weights = columns.map((column) => column.width);
+  if (weights.length === 0 || weights.some((weight) => weight === undefined)) {
+    return columns.map(() => undefined);
+  }
+  const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0);
+  if (total <= 0) return columns.map(() => undefined);
+  const shares = weights.map((weight) => (weight ?? 0) / total);
+  if (selectable) {
+    return shares.map((share) => `calc((100% - ${SELECTION_COLUMN_WIDTH}) * ${share.toFixed(6)})`);
+  }
+  return shares.map((share) => `${(share * 100).toFixed(4)}%`);
+}
+
+/**
  * The generic, server-driven table.
  *
  * It knows about rows, columns, sorting, pagination, selection and
@@ -206,6 +245,12 @@ export function DataTable<T>({
   // header carries the sort buttons from md up; below md the sort
   // moves into a sub-header of its own.
   const sortableColumns = columns.filter((column) => column.sortKey);
+
+  // The width of every column, and the layout they ask for. The
+  // fixed layout is the point of the widths: the content of a cell
+  // cannot move a column, so the columns are the same on every page.
+  const widths = columnWidths(columns, selectable);
+  const fixed = widths.length > 0 && widths.every((width) => width !== undefined);
 
   // The card layout (below md) splits the columns in three: the
   // heading, the fields that are always shown and the rest. The
@@ -279,7 +324,7 @@ export function DataTable<T>({
     <div className="space-y-3">
       {/* The table: from md up. */}
       <div className="hidden md:block">
-        <Table>
+        <Table className={fixed ? "table-fixed" : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
             <TableRow>
@@ -292,8 +337,8 @@ export function DataTable<T>({
                   />
                 </TableHead>
               ) : null}
-              {columns.map((column) => (
-                <TableHead key={column.id} style={column.width ? { width: column.width } : undefined}>
+              {columns.map((column, index) => (
+                <TableHead key={column.id} style={widths[index] ? { width: widths[index] } : undefined}>
                   {column.sortKey ? (
                     <button
                       type="button"

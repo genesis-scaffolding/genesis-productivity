@@ -36,6 +36,15 @@ import type { TaskBulkActionId } from "./task-bulk";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 
+/**
+ * The weight of the actions column.
+ *
+ * It is a share of the table's width, like every other column's. It
+ * carries the row's button, so it is wide enough for the button and
+ * the cell's padding.
+ */
+const ACTIONS_WEIGHT = 10;
+
 function readStoredColumns(): TaskColumnId[] {
   try {
     const raw = window.localStorage.getItem(COLUMN_STORAGE_KEY);
@@ -233,7 +242,7 @@ export function TaskTable({
   const actionsColumn: Column<TaskOut> = {
     id: "actions",
     header: "",
-    width: "4%",
+    width: ACTIONS_WEIGHT,
     render: (task) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

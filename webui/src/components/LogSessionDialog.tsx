@@ -145,7 +145,9 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      {/* One column, pinned to the dialog's width: a child can never
+          widen the dialog. */}
+      <DialogContent className="grid-cols-1 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Log a past session</DialogTitle>
           <DialogDescription>
@@ -153,12 +155,19 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
           </DialogDescription>
         </DialogHeader>
 
-        <form className="space-y-4" onSubmit={handleLog}>
+        <form className="min-w-0 space-y-4" onSubmit={handleLog}>
           <div className="space-y-1.5">
             <Label htmlFor="log-session-task">Linked task</Label>
             <Select value={task} onValueChange={setTask}>
-              <SelectTrigger id="log-session-task">
-                <SelectValue placeholder="Not aligned to a task" />
+              {/* The trigger fills the column, and the value truncates:
+                  a long task title is ellipsised, not a wider dialog.
+                  The value is wrapped because Radix drops the class of
+                  the value itself: the box that holds the text is the
+                  one that shrinks. */}
+              <SelectTrigger id="log-session-task" className="w-full">
+                <span className="min-w-0 truncate">
+                  <SelectValue placeholder="Not aligned to a task" />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_TASK}>Not aligned to a task</SelectItem>
@@ -196,7 +205,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="log-session-start">Starting time</Label>
               <Input
                 id="log-session-start"
@@ -205,7 +214,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
                 onChange={(event) => setStart(event.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="log-session-duration">Duration (minutes)</Label>
               <Input
                 id="log-session-duration"
@@ -221,8 +230,10 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
           <div className="space-y-1.5">
             <Label htmlFor="log-session-category">Category</Label>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger id="log-session-category">
-                <SelectValue />
+              <SelectTrigger id="log-session-category" className="w-full">
+                <span className="min-w-0 truncate">
+                  <SelectValue />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 {TIME_LOG_CATEGORIES.map((value) => (

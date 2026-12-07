@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ActiveSession } from "@/api/types";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { Focus } from "./focus";
@@ -23,7 +24,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-const RUNNING_SESSION = {
+const RUNNING_SESSION: ActiveSession = {
   uid: "l-1",
   label: "Reading",
   start: new Date(Date.now() - 90_000).toISOString(),
@@ -37,13 +38,24 @@ const RUNNING_SESSION = {
   last_milestone_minutes: 0,
 };
 
-function stubFetch(sessions: Array<typeof RUNNING_SESSION> = []) {
+/** A running session that is aligned to a task. */
+const TASK_SESSION: ActiveSession = {
+  ...RUNNING_SESSION,
+  task_id: "t-1",
+  task_title: "Write the report",
+};
+
+function stubFetch(sessions: ActiveSession[] = []) {
   const calls: Array<{ url: string; body: unknown }> = [];
+  // The session is gone from the active list once it is stopped: the
+  // card of the session is unmounted with it.
+  let stopped = false;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url.startsWith("/api/v1/productivity/time_log/active")) {
-      return jsonResponse({ sessions, count: sessions.length });
+      const running = stopped ? [] : sessions;
+      return jsonResponse({ sessions: running, count: running.length });
     }
     if (url.startsWith("/api/v1/productivity/statistics")) {
       return jsonResponse({
@@ -63,9 +75,13 @@ function stubFetch(sessions: Array<typeof RUNNING_SESSION> = []) {
       });
     }
     if (url.startsWith("/api/v1/productivity/tasks")) {
+      if (init?.method === "PATCH") {
+        return jsonResponse({ uid: "t-1", status: "completed" });
+      }
       return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
     }
     if (url.startsWith("/api/v1/productivity/time_log") && init?.method === "POST") {
+      if (url.includes("/stop")) stopped = true;
       return jsonResponse({ ...RUNNING_SESSION, uid: "l-new" }, 201);
     }
     if (url.includes("/categories/infer")) {
@@ -133,5 +149,92 @@ describe("the focus page", () => {
       expect(started).toBeDefined();
       expect(started?.body).toMatchObject({ label: "Break", mode: "countdown", duration_minutes: 5 });
     });
+  });
+
+  /**
+   * The completion prompt.
+   *
+   * The prompt is asked after a session that was aligned to a task has
+   * been stopped. Stopping the session removes its card, so the
+   * prompt cannot live in the card: it lives in the page.
+   */
+  it("keeps the completion prompt open after the session is stopped", async () => {
+    const user = userEvent.setup();
+    stubFetch([TASK_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+
+    // The session is stopped: the card is unmounted with it.
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+
+    // The prompt is not in the card: it is still on the screen.
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent('Mark "Write the report" as completed?');
+    expect(screen.getByRole("button", { name: "Yes, complete" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not yet" })).toBeInTheDocument();
+  });
+
+  it("completes the task when the prompt is confirmed", async () => {
+    const calls = stubFetch([TASK_SESSION]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => {
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Yes, complete" }));
+
+    await waitFor(() => {
+      const patched = calls.find(
+        (call) => call.url.includes("/productivity/tasks/t-1") && call.body,
+      );
+      expect(patched).toBeDefined();
+      expect(patched?.body).toEqual({ status: "completed" });
+    });
+
+    // The prompt is gone once the answer is given.
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("closes the prompt without touching the task when it is declined", async () => {
+    const calls = stubFetch([TASK_SESSION]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => {
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Not yet" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(
+      calls.some((call) => call.url.includes("/productivity/tasks/t-1") && call.body),
+    ).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ApiError } from "@/api/client";
-import { useDiscardFocusSession, useStopFocusSession, useUpdateTask } from "@/api/mutations";
+import { useDiscardFocusSession, useStopFocusSession } from "@/api/mutations";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,14 @@ import { useToast } from "@/providers/toast-provider";
 export interface FocusSessionCardProps {
   /** The running session. */
   session: ActiveSession;
+  /**
+   * The session was stopped and it was aligned to a task.
+   *
+   * The card asks the question; the owner of the card asks it. The
+   * card is unmounted when the session is stopped, so a prompt the
+   * card owned would disappear with it, before the user could answer.
+   */
+  onStopped?: (session: ActiveSession) => void;
 }
 
 /**
@@ -39,16 +47,14 @@ export interface FocusSessionCardProps {
  * `start` and `due` and the local clock, so the card ticks once a
  * second without asking the API.
  */
-export function FocusSessionCard({ session }: FocusSessionCardProps) {
+export function FocusSessionCard({ session, onStopped }: FocusSessionCardProps) {
   const now = useTicker(1_000);
   const stop = useStopFocusSession();
   const discard = useDiscardFocusSession();
-  const updateTask = useUpdateTask();
   const toast = useToast();
 
   const [category, setCategory] = useState<string>(session.category);
   const [discarding, setDiscarding] = useState(false);
-  const [completing, setCompleting] = useState(false);
 
   const elapsed = elapsedSeconds(session, now);
   const remaining = remainingSeconds(session, now);
@@ -59,9 +65,10 @@ export function FocusSessionCard({ session }: FocusSessionCardProps) {
       await stop.mutateAsync({ uid: session.uid, body: { category: category as TimeLogCategory } });
       toast.push(`Stopped: ${session.label}`, "success");
       // A session that was aligned to a task may have finished it.
-      // The question is asked once, here: the task is not completed
-      // behind the user's back.
-      if (session.task_id) setCompleting(true);
+      // The question is asked once, and it is asked by the owner of
+      // the card: stopping the session unmounts the card, so a prompt
+      // the card owned would vanish before the user could answer.
+      if (session.task_id) onStopped?.(session);
     } catch (error) {
       toast.push(error instanceof ApiError ? error.message : "The session was not stopped.", "danger");
     }
@@ -147,37 +154,6 @@ export function FocusSessionCard({ session }: FocusSessionCardProps) {
           busy={discard.isPending}
           onConfirm={() => void handleDiscard()}
           onOpenChange={setDiscarding}
-        />
-
-        <ConfirmDialog
-          open={completing}
-          title={`Mark "${session.task_title ?? "the task"}" as completed?`}
-          description="The focus session on the task has ended. Marking it completes the task."
-          confirmLabel="Yes, complete"
-          cancelLabel="Not yet"
-          destructive={false}
-          busy={updateTask.isPending}
-          onConfirm={() => {
-            if (!session.task_id) return;
-            updateTask.mutate(
-              { uid: session.task_id, body: { status: "completed" } },
-              {
-                onSuccess: () => {
-                  toast.push(`Completed: ${session.task_title ?? "the task"}`, "success");
-                  setCompleting(false);
-                },
-                onError: (error) => {
-                  toast.push(
-                    error instanceof ApiError ? error.message : "The task was not completed.",
-                    "danger",
-                  );
-                },
-              },
-            );
-          }}
-          onOpenChange={(open) => {
-            if (!open) setCompleting(false);
-          }}
         />
       </CardContent>
     </Card>

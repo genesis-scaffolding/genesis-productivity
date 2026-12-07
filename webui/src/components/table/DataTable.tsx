@@ -168,12 +168,52 @@ const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
 };
 
 /**
- * The width of the selection column.
+ * The width of the table the widths are designed for.
  *
- * It is a fixed strip at the left of the table, not a share of it.
- * The weighted columns share the width the table has left.
+ * It is the widest table the app renders: the content column is
+ * capped at 1280px and the gutters take 32px on each side. The
+ * columns' widths are exact at this width, and they scale with the
+ * table above it.
  */
-const SELECTION_COLUMN_WIDTH = "2.5rem";
+export const TABLE_DESIGN_WIDTH = 1216;
+
+/**
+ * The width of the selection column, in pixels.
+ *
+ * The root's font size is 16px, so 2.5rem is 40px.
+ */
+const SELECTION_COLUMN_WIDTH_PX = 40;
+
+/**
+ * The width of the selection column, as a share of the table.
+ *
+ * The strip is 2.5rem wide on a table of the design width, and the
+ * weighted columns share the width it leaves.
+ *
+ * It is a share and not a length, because a length and percentage
+ * columns cannot add up to 100%: a fixed-layout table that is wider
+ * than its container scrolls sideways, and one that is narrower gives
+ * the extra space to the last column. A percentage column is what a
+ * browser honours: a `calc()` width is ignored in a fixed-layout
+ * table, so the columns would all be the same width.
+ */
+const SELECTION_COLUMN_SHARE = Number(
+  ((SELECTION_COLUMN_WIDTH_PX / TABLE_DESIGN_WIDTH) * 100).toFixed(4),
+);
+
+/**
+ * The classes every cell carries.
+ *
+ * A fixed-layout table confines a cell's content to the column's
+ * width, but the content is still painted beyond it, so it lands on
+ * the neighbouring column. The cells clip: `overflow-hidden` keeps
+ * the paint inside the cell and the ellipsis says that the content
+ * is longer than the cell.
+ *
+ * The vendored table layer is not ours to change (ADR-037 section 5),
+ * so the classes come in through the `className` prop.
+ */
+const CELL_CLIP = "overflow-hidden text-ellipsis";
 
 /**
  * The CSS width of every column.
@@ -183,6 +223,12 @@ const SELECTION_COLUMN_WIDTH = "2.5rem";
  * selection column, so the visible columns always fill the table and
  * the table never overflows. A table with a column that declares no
  * weight keeps the automatic layout, and then no column has a width.
+ *
+ * The widths are plain percentages that add up to 100%: a
+ * fixed-layout table hands the space it has left to the last column,
+ * and a table whose columns are wider than the table scrolls
+ * sideways. A `calc()` width is not honoured by a fixed-layout
+ * table, so it cannot be used here.
  */
 function columnWidths<T>(columns: Array<Column<T>>, selectable: boolean): Array<string | undefined> {
   const weights = columns.map((column) => column.width);
@@ -191,11 +237,15 @@ function columnWidths<T>(columns: Array<Column<T>>, selectable: boolean): Array<
   }
   const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0);
   if (total <= 0) return columns.map(() => undefined);
-  const shares = weights.map((weight) => (weight ?? 0) / total);
-  if (selectable) {
-    return shares.map((share) => `calc((100% - ${SELECTION_COLUMN_WIDTH}) * ${share.toFixed(6)})`);
-  }
-  return shares.map((share) => `${(share * 100).toFixed(4)}%`);
+  const strip = selectable ? SELECTION_COLUMN_SHARE : 0;
+  const shares = weights.map((weight) => ((weight ?? 0) / total) * (100 - strip));
+  // The last column takes the rounding error, so the widths add up
+  // to 100% exactly.
+  const rounded = shares.map((share) => Number(share.toFixed(4)));
+  const last = rounded.length - 1;
+  const used = strip + rounded.slice(0, last).reduce((sum, share) => sum + share, 0);
+  rounded[last] = Number((100 - used).toFixed(4));
+  return rounded.map((share) => `${share}%`);
 }
 
 /**
@@ -251,8 +301,8 @@ export function DataTable<T>({
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
   // The sortable columns, for the mobile sort control. The table's
-  // header carries the sort buttons from md up; below md the sort
-  // moves into a sub-header of its own.
+  // header carries the sort buttons from the table breakpoint up;
+  // below it the sort moves into a sub-header of its own.
   const sortableColumns = columns.filter((column) => column.sortKey);
 
   // The width of every column, and the layout they ask for. The
@@ -261,10 +311,10 @@ export function DataTable<T>({
   const widths = columnWidths(columns, selectable);
   const fixed = widths.length > 0 && widths.every((width) => width !== undefined);
 
-  // The card layout (below md) splits the columns in three: the
-  // heading, the fields that are always shown and the rest. The
-  // split is opt-in: a table with no heading column keeps the plain
-  // label/value cards.
+  // The card layout (below the table breakpoint) splits the columns
+  // in three: the heading, the fields that are always shown and the
+  // rest. The split is opt-in: a table with no heading column keeps
+  // the plain label/value cards.
   const headingColumn = columns.find((column) => column.cardHeading);
   const alwaysColumns = columns.filter((column) => column.cardAlways && !column.cardHeading);
   const fieldColumns = columns.filter((column) => !column.cardHeading && !column.cardAlways);
@@ -331,14 +381,17 @@ export function DataTable<T>({
 
   return (
     <div className="space-y-3">
-      {/* The table: from md up. */}
-      <div className="hidden md:block">
+      {/* The table: from the table breakpoint up. */}
+      <div className="hidden table:block">
         <Table className={fixed ? "table-fixed" : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
             <TableRow>
               {selectable ? (
-                <TableHead className="w-10">
+                <TableHead
+                  className={CELL_CLIP}
+                  style={{ width: `${SELECTION_COLUMN_SHARE}%` }}
+                >
                   <Checkbox
                     checked={allOnPageSelected}
                     onCheckedChange={(checked) => togglePage(checked === true)}
@@ -347,26 +400,37 @@ export function DataTable<T>({
                 </TableHead>
               ) : null}
               {columns.map((column, index) => (
-                <TableHead key={column.id} style={widths[index] ? { width: widths[index] } : undefined}>
+                <TableHead
+                  key={column.id}
+                  className={CELL_CLIP}
+                  style={widths[index] ? { width: widths[index] } : undefined}
+                >
                   {column.sortKey ? (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
+                      className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
                       onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
                     >
-                      {column.header}
+                      {/* The label truncates: a header never grows a
+                          column and never paints over the next one.
+                          The chevron is 10px, so the label and the
+                          chevron fit a column that is exactly as
+                          wide as its header needs. */}
+                      <span className="min-w-0 truncate">{column.header}</span>
                       {sort[0]?.field === column.sortKey ? (
                         sort[0].direction === "asc" ? (
-                          <ArrowUp aria-hidden="true" className="size-3" />
+                          <ArrowUp aria-hidden="true" className="size-2.5 shrink-0" />
                         ) : (
-                          <ArrowDown aria-hidden="true" className="size-3" />
+                          <ArrowDown aria-hidden="true" className="size-2.5 shrink-0" />
                         )
                       ) : (
-                        <ChevronsUpDown aria-hidden="true" className="size-3 opacity-40" />
+                        <ChevronsUpDown aria-hidden="true" className="size-2.5 shrink-0 opacity-40" />
                       )}
                     </button>
                   ) : (
-                    <span className="text-xs font-semibold tracking-wide uppercase">{column.header}</span>
+                    <span className="block truncate text-xs font-semibold tracking-wide uppercase">
+                      {column.header}
+                    </span>
                   )}
                 </TableHead>
               ))}
@@ -376,7 +440,7 @@ export function DataTable<T>({
             {loading
               ? Array.from({ length: 5 }, (_, index) => (
                   <TableRow key={`skeleton-${index}`}>
-                    <TableCell colSpan={columns.length + (selectable ? 1 : 0)}>
+                    <TableCell className={CELL_CLIP} colSpan={columns.length + (selectable ? 1 : 0)}>
                       <Skeleton className="h-5 w-full" />
                     </TableCell>
                   </TableRow>
@@ -387,7 +451,7 @@ export function DataTable<T>({
                   return (
                     <TableRow key={rowId} data-state={isSelected ? "selected" : undefined}>
                       {selectable ? (
-                        <TableCell>
+                        <TableCell className={CELL_CLIP}>
                           <Checkbox
                             checked={isSelected}
                             onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
@@ -398,7 +462,7 @@ export function DataTable<T>({
                       {columns.map((column) => (
                         <TableCell
                           key={column.id}
-                          className={cn(cellPadding, ALIGNMENT[column.align ?? "left"])}
+                          className={cn(cellPadding, ALIGNMENT[column.align ?? "left"], CELL_CLIP)}
                         >
                           {editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
                             column.edit.editor ? (
@@ -430,7 +494,7 @@ export function DataTable<T>({
                           ) : column.edit ? (
                             <button
                               type="button"
-                              className="w-full rounded-[var(--radius-sm)] px-1 py-0.5 text-left hover:bg-panel-muted"
+                              className="w-full rounded-[var(--radius-sm)] py-0.5 text-left hover:bg-panel-muted"
                               onClick={() => startEdit(row, column)}
                             >
                               {column.render(row, { selected: isSelected })}
@@ -447,11 +511,11 @@ export function DataTable<T>({
         </Table>
       </div>
 
-      {/* The cards: below md. */}
-      <div className="space-y-2 md:hidden" role="list">
+      {/* The cards: below the table breakpoint. */}
+      <div className="space-y-2 table:hidden" role="list">
         {/* The sort control: a sticky sub-header above the cards.
-            Below md the header row of the table is not rendered, so
-            the sort would be unreachable without it. */}
+            Below the table breakpoint the header row of the table is
+            not rendered, so the sort would be unreachable without it. */}
         {sortableColumns.length > 0 ? (
           <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur">
             <div className="flex items-center gap-2">

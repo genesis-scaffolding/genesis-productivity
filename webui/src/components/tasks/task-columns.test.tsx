@@ -2,10 +2,16 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { TaskOut, TaskUpdateBody } from "@/api/types";
+import type { ProjectOut, TaskOut, TaskUpdateBody } from "@/api/types";
 import { DataTable } from "@/components/table/DataTable";
 
-import { buildTaskColumns } from "./task-columns";
+import {
+  ACTIONS_WEIGHT,
+  buildTaskColumns,
+  splitProjectName,
+  TASK_COLUMN_WIDTHS,
+  TASK_TABLE_DESIGN_WIDTH,
+} from "./task-columns";
 
 /**
  * The task cell editors.
@@ -54,10 +60,14 @@ const DATED_TASK: TaskOut = {
 function renderColumn(
   columnId: string,
   onPatch: (uid: string, body: TaskUpdateBody) => void,
-  options: { task?: TaskOut; onEditError?: (message: string) => void } = {},
+  options: {
+    task?: TaskOut;
+    onEditError?: (message: string) => void;
+    projects?: ProjectOut[];
+  } = {},
 ) {
   const columns = buildTaskColumns({
-    projects: [],
+    projects: options.projects ?? [],
     showProject: true,
     onPatch,
   });
@@ -331,5 +341,139 @@ describe("the inline date editors", () => {
 
     expect(onPatch).not.toHaveBeenCalled();
     expect(onEditError).toHaveBeenCalledWith(expect.stringContaining("is not a date and a time"));
+  });
+});
+
+/**
+ * The column widths.
+ *
+ * The weights are the mechanism and the widths are the result. Every
+ * task column is as wide as its header needs, so the header always
+ * fits its cell and the content of a cell never spills into the
+ * neighbouring column. The title takes what the other columns leave.
+ */
+describe("the task column widths", () => {
+  const COLUMN_IDS = [
+    "title",
+    "status",
+    "priority",
+    "project",
+    "deadline",
+    "assigned",
+    "scheduled",
+    "recurrence",
+    "actions",
+  ];
+
+  function renderTaskTable() {
+    const columns = [
+      ...buildTaskColumns({ projects: [], showProject: true, onPatch: vi.fn() }),
+      { id: "actions", header: "", width: ACTIONS_WEIGHT, render: () => null },
+    ];
+
+    render(
+      <DataTable<TaskOut>
+        columns={columns}
+        rows={[TASK]}
+        getRowId={(task) => task.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={1}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("gives every column the width its header needs", () => {
+    const heads = renderTaskTable();
+
+    // The selection column is a strip at the left of the table.
+    expect(heads[0]?.style.width).toBe("3.2895%");
+
+    // The other columns have the width their header needs.
+    const widths = heads
+      .slice(1)
+      .map((head) => Math.round((Number.parseFloat(head.style.width) / 100) * TASK_TABLE_DESIGN_WIDTH));
+
+    expect(widths).toEqual(COLUMN_IDS.map((id) => TASK_COLUMN_WIDTHS[id]));
+  });
+
+  it("fills the table: the widths add up to the width it has", () => {
+    const heads = renderTaskTable();
+
+    const total = heads.reduce(
+      (sum, head) => sum + Number.parseFloat(head.style.width),
+      0,
+    );
+
+    expect(total).toBeCloseTo(100);
+  });
+});
+
+/**
+ * The project cell.
+ *
+ * A project name carries a bracket prefix as part of the name
+ * ("[backlog-se] Genesis Agent Web"). The prefix is a tag of its own
+ * and it never shrinks: a truncating cell would cut the name off
+ * after the tag and the reader would never see the name.
+ */
+describe("the project cell", () => {
+  const PROJECT: ProjectOut = {
+    uid: "p-1",
+    name: "[backlog-se] Genesis Agent Web",
+    description: null,
+    status: "in-progress",
+    start_date: null,
+    deadline: null,
+    created: null,
+    modified: null,
+  };
+
+  const PLAIN_PROJECT: ProjectOut = { ...PROJECT, uid: "p-2", name: "Genesis Agent Web" };
+
+  it("splits the bracket prefix from the name", () => {
+    expect(splitProjectName("[backlog-se] Genesis Agent Web")).toEqual({
+      prefix: "backlog-se",
+      label: "Genesis Agent Web",
+    });
+    expect(splitProjectName("Genesis Agent Web")).toEqual({
+      prefix: "",
+      label: "Genesis Agent Web",
+    });
+  });
+
+  it("renders the prefix as a tag that does not truncate", () => {
+    renderColumn("project", vi.fn(), {
+      projects: [PROJECT],
+      task: { ...TASK, project_id: PROJECT.uid },
+    });
+
+    const tag = screen.getAllByText("backlog-se")[0] as HTMLElement;
+    expect(tag).toHaveClass("shrink-0");
+    expect(tag).not.toHaveClass("truncate");
+
+    // The name after it is the text that truncates.
+    const name = screen.getAllByText("Genesis Agent Web")[0] as HTMLElement;
+    expect(name).toHaveClass("truncate");
+  });
+
+  it("renders a name without a prefix as one truncating text", () => {
+    renderColumn("project", vi.fn(), {
+      projects: [PLAIN_PROJECT],
+      task: { ...TASK, project_id: PLAIN_PROJECT.uid },
+    });
+
+    const name = screen.getAllByText("Genesis Agent Web")[0] as HTMLElement;
+    expect(name).toHaveClass("truncate");
+
+    // There is no tag: the name is the whole cell.
+    expect(name.parentElement).toHaveClass("flex");
+    expect(screen.queryByText("backlog-se")).toBeNull();
   });
 });

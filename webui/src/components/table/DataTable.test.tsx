@@ -92,9 +92,10 @@ describe("the generic table", () => {
     expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "asc" }]);
   });
 
-  it("carries the sort control in the card branch, below md", async () => {
-    // Below md the table is a list of cards and the header row is not
-    // rendered, so the sort moves into a sub-header of its own.
+  it("carries the sort control in the card branch, below the table breakpoint", async () => {
+    // Below the table breakpoint the table is a list of cards and the
+    // header row is not rendered, so the sort moves into a sub-header
+    // of its own.
     const user = userEvent.setup();
     const onSortChange = vi.fn();
     render(<Harness onSortChange={onSortChange} />);
@@ -256,20 +257,93 @@ describe("the column widths", () => {
   it("takes the selection column out of the width the columns share", () => {
     const heads = renderTable(WEIGHTED_COLUMNS, true);
 
-    // The selection column is a fixed strip, not a share.
-    expect(heads[0]?.style.width).toBe("");
+    // The selection column is a strip of its own.
+    expect(heads[0]?.style.width).toBe("3.2895%");
 
     // The other columns share what is left of the table.
     const shares = heads
       .slice(1)
-      .map((head) => Number.parseFloat(/([0-9]*\.[0-9]+)/.exec(head.style.width)?.[1] ?? "0"));
-    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1);
-    expect(heads[1]?.style.width).toContain("100% - 2.5rem");
+      .map((head) => Number.parseFloat(head.style.width) / 100);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1 - 0.032895);
+
+    // Every width is a plain percentage: a fixed-layout table does
+    // not honour a calc() width, so it would give every column the
+    // same width.
+    for (const head of heads) {
+      expect(head.style.width).toMatch(/^[0-9.]+%$/);
+    }
   });
 });
 
 /**
- * The card layout, below md.
+ * The cells clip.
+ *
+ * A fixed-layout table confines a cell's content to the column's
+ * width, but the content is still painted beyond it, so it lands on
+ * the neighbouring column. Every cell the table renders clips its
+ * content.
+ */
+describe("the cell clipping", () => {
+  it("clips the content of every header and every cell", () => {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+
+    for (const head of screen.getAllByRole("columnheader")) {
+      expect(head).toHaveClass("overflow-hidden");
+      expect(head).toHaveClass("text-ellipsis");
+    }
+
+    for (const cell of screen.getAllByRole("cell")) {
+      expect(cell).toHaveClass("overflow-hidden");
+      expect(cell).toHaveClass("text-ellipsis");
+    }
+  });
+});
+
+/**
+ * The layout branches.
+ *
+ * The table is a table from the table breakpoint up (1200px, the
+ * `table:` theme breakpoint): nine columns need about 1,040px of
+ * table width to be readable. Below it every row is a card.
+ */
+describe("the layout branches", () => {
+  it("is a table from the table breakpoint up, and cards below it", () => {
+    render(<Harness />);
+
+    const tableBranch = screen.getByRole("table").parentElement?.parentElement;
+    expect(tableBranch).toHaveClass("hidden");
+    expect(tableBranch).toHaveClass("table:block");
+    expect(tableBranch?.className).not.toContain("md:");
+
+    const cardBranch = screen.getByRole("list");
+    expect(cardBranch).toHaveClass("space-y-2");
+    expect(cardBranch).toHaveClass("table:hidden");
+    expect(cardBranch.className).not.toContain("md:");
+  });
+
+  it("keeps the sort control in the card branch", () => {
+    render(<Harness />);
+
+    const cardBranch = screen.getByRole("list");
+    expect(within(cardBranch).getByLabelText("Sort the rows by")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The card layout, below the table breakpoint.
  *
  * The card is a different view of the row, not a narrower table: the
  * heading column names the row and links to it, the always-shown

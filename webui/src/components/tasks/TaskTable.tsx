@@ -31,20 +31,10 @@ import {
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
 import { TaskFormDialog } from "./TaskFormDialog";
-import { buildTaskColumns } from "./task-columns";
+import { buildTaskColumns, ACTIONS_WEIGHT } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
-
-/**
- * The weight of the actions column.
- *
- * It is a share of the table's width, like every other column's. It
- * carries the row's button, so it is wide enough for the button and
- * the cell's padding. It is deliberately small: the column holds one
- * icon, and the room is worth more to the title.
- */
-const ACTIONS_WEIGHT = 6;
 
 function readStoredColumns(): TaskColumnId[] {
   try {

@@ -1,7 +1,6 @@
 import { X } from "lucide-react";
 
-import type { Column, EditorProps } from "@/components/table/DataTable";
-import { StatusBadge } from "@/components/StatusBadge";
+import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/table/DataTable";import { StatusBadge } from "@/components/StatusBadge";
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
@@ -35,6 +34,24 @@ export function projectLabel(projects: ProjectOut[], projectId: string | null): 
   return project ? project.name : "(missing)";
 }
 
+/**
+ * The prefix of a project name, and the rest of the name.
+ *
+ * A project name carries a bracket prefix as part of the name
+ * ("[backlog-se] Genesis Agent Web"). The prefix is a tag: it is
+ * short and it is the part the reader scans for, so it is rendered on
+ * its own and it never shrinks. The rest of the name is the text, and
+ * the text truncates.
+ *
+ * A name without a prefix has no tag, and it renders as it always
+ * did.
+ */
+export function splitProjectName(name: string): { prefix: string; label: string } {
+  const match = /^\[([^\]]+)\]\s*(.*)$/.exec(name);
+  if (!match) return { prefix: "", label: name };
+  return { prefix: match[1] ?? "", label: match[2] ?? "" };
+}
+
 /** The summary of the recurrence of a task. */
 export function recurrenceLabel(task: TaskOut): string {
   const recurrence = task.recurrence;
@@ -54,25 +71,61 @@ const NO_PROJECT = "none";
  * visible columns always fill the table, whatever the user has
  * switched on and off.
  *
- * The status and the dates carry enough to hold their own text, and
- * the title, the project and the recurrence truncate: a long value
- * never moves a column.
+ * A weight is the width the column needs, in pixels, divided by four.
+ * The four is the design width's divisor: at the design width the
+ * table has 1176px left after the selection column, and 1176 / 4 is
+ * 294, the sum of the weights.
  *
- * The title gets the largest share, deliberately: a task title is the
- * one column a reader has to read, and a truncated title makes the
- * row hard to tell apart from its neighbours. The human asked for
- * more room there, so the title's share went up and the two columns
- * that carry the least text (the status badge and the priority
- * number) gave a little back.
+ * The narrow columns are sized to their header: the header of a
+ * column plus the cell's padding is the width the column needs, so
+ * the header always fits and the content never spills into the next
+ * column. The title takes what is left: a task title is the one
+ * column a reader has to read, and a truncated title makes the row
+ * hard to tell apart from its neighbours.
  */
-const TITLE_WEIGHT = 40;
-const STATUS_WEIGHT = 14;
-const PRIORITY_WEIGHT = 5;
-const PROJECT_WEIGHT = 12;
-const DEADLINE_WEIGHT = 13;
-const ASSIGNED_WEIGHT = 13;
-const SCHEDULED_WEIGHT = 14;
-const RECURRENCE_WEIGHT = 8;
+const TITLE_WEIGHT = 77;
+const STATUS_WEIGHT = 26;
+const PRIORITY_WEIGHT = 23;
+const PROJECT_WEIGHT = 50;
+const DEADLINE_WEIGHT = 24;
+const ASSIGNED_WEIGHT = 24;
+const SCHEDULED_WEIGHT = 28;
+const RECURRENCE_WEIGHT = 30;
+
+/**
+ * The weight of the actions column.
+ *
+ * It carries the row's button, so it is wide enough for the button
+ * and the cell's padding. It is deliberately small: the column holds
+ * one icon, and the room is worth more to the title.
+ */
+export const ACTIONS_WEIGHT = 12;
+
+/**
+ * The width of the table the weights are designed for.
+ *
+ * The weights are shares, so the columns are this wide at this table
+ * width and scale with the table above it.
+ */
+export const TASK_TABLE_DESIGN_WIDTH = TABLE_DESIGN_WIDTH;
+
+/**
+ * The width of every task column at the design width, in pixels.
+ *
+ * They are the widths the columns need: the header of a column, plus
+ * the cell's padding. The title takes what the other columns leave.
+ */
+export const TASK_COLUMN_WIDTHS: Record<string, number> = {
+  title: 308,
+  status: 104,
+  priority: 92,
+  project: 200,
+  deadline: 96,
+  assigned: 96,
+  scheduled: 112,
+  recurrence: 120,
+  actions: 48,
+};
 
 function statusEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
   return (
@@ -246,7 +299,14 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => (
-        <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>
+        // The badge is wider than its text and it cannot be broken
+        // over two lines. It shrinks to its cell and its label
+        // truncates, so a narrow cell shortens the badge instead of
+        // cutting it in half. At the design width the badge shows in
+        // full: it is 88px wide and the cell is 104px wide.
+        <StatusBadge tone={statusTone(task.status)} className="max-w-full">
+          <span className="min-w-0 flex-1 truncate">{statusLabel(task.status)}</span>
+        </StatusBadge>
       ),
       edit: editable("status")
         ? {
@@ -293,9 +353,18 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       width: PROJECT_WEIGHT,
       render: (task) => {
         const label = projectLabel(projects, task.project_id);
+        const { prefix, label: name } = splitProjectName(label);
+        // The prefix is a tag and it never shrinks: a truncating cell
+        // would otherwise cut the name off after the tag, and the
+        // reader would never see the name of the project.
         return (
-          <span className="block truncate" title={label}>
-            {label}
+          <span className="flex min-w-0 items-center gap-1" title={label}>
+            {prefix ? (
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+                {prefix}
+              </span>
+            ) : null}
+            <span className="min-w-0 truncate">{name}</span>
           </span>
         );
       },

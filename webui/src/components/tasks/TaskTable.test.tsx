@@ -58,7 +58,7 @@ const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 
-function renderTable(rows: TaskOut[], columns?: TaskColumnId[]) {
+function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
     const url = String(args[0]);
@@ -91,7 +91,7 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[]) {
         onSortChange={vi.fn()}
         openHref={(row) => `/tasks/${encodeURIComponent(row.uid)}`}
         columns={columns}
-        selectable
+        selectable={selectable}
       />
     );
   }
@@ -191,6 +191,41 @@ describe("the task table's selection", () => {
     expect(link.tagName).toBe("A");
   });
 
+  it("has no checkbox on the card: the card is the touch surface", () => {
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+
+    const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
+    const checkbox = card.querySelector("[role='checkbox']");
+
+    // The keyboard's way in: it is out of the way for a finger.
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.className).toContain("sr-only");
+  });
+
+  it("selects the card when a part of it that does nothing is tapped", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+
+    const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
+    expect(card.getAttribute("data-selected")).toBeNull();
+
+    // The status label: it does nothing, so the tap is on the card.
+    await user.click(within(card).getByText("Status"));
+
+    expect(card.getAttribute("data-selected")).toBe("true");
+  });
+
+  it("does not select the card when its title is tapped", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+
+    const heading = screen.getByRole("heading", { name: "One" });
+    const card = heading.closest("[role='listitem']") as HTMLElement;
+    await user.click(within(heading).getByRole("link", { name: "One" }));
+
+    expect(card.getAttribute("data-selected")).toBeNull();
+  });
+
   it("shows the status badge and the deadline on the card", () => {
     renderTable([TASKS["t-3"] as TaskOut]);
 
@@ -201,6 +236,39 @@ describe("the task table's selection", () => {
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
     expect(within(card).getByText("Deadline")).toBeInTheDocument();
     expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The title.
+ *
+ * The title is a link, not an editable cell: the human reaches for
+ * the task far more often than he renames one, and the title is the
+ * row's identity. The title is renamed on the task's own page.
+ */
+describe("the task table's title", () => {
+  it("is a link to the task", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const table = screen.getByRole("table");
+    const link = within(table).getByRole("link", { name: "One" });
+    expect(link).toHaveAttribute("href", "/tasks/t-1");
+  });
+
+  it("has no underline", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const table = screen.getByRole("table");
+    const link = within(table).getByRole("link", { name: "One" });
+    expect(link.className).toContain("no-underline");
+  });
+
+  it("is not an editable cell", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    const table = screen.getByRole("table");
+    // An editable cell is a button that opens an input.
+    expect(within(table).queryByRole("button", { name: "One" })).toBeNull();
   });
 });
 

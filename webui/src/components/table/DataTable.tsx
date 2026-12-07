@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
@@ -102,6 +102,16 @@ export interface Column<T> {
    * is the one thing in a row that can be any length.
    */
   flexible?: boolean;
+  /**
+   * The column stays at the edge of the table when it scrolls.
+   *
+   * A table whose columns are as wide as they need to be is wider
+   * than the space it has, and it scrolls sideways. The columns that
+   * carry the row's identity and the row's actions stay put: a
+   * reader who scrolls to see a date still sees which task the date
+   * belongs to, and can still reach the row's menu.
+   */
+  sticky?: "left" | "right";
   /**
    * The least this column is worth, in pixels.
    *
@@ -224,6 +234,17 @@ const SELECTION_COLUMN_WIDTH_PX = 40;
 const CELL_CLIP = "overflow-hidden text-ellipsis";
 
 /**
+ * The classes of a cell that stays at the edge of the table.
+ *
+ * The background is opaque, so the columns scrolling under it do
+ * not show through, and it follows the row: a sticky cell that kept
+ * its own colour while the row was hovered or selected would look
+ * like a hole in the row.
+ */
+const CELL_STICKY =
+  "bg-canvas group-hover/row:bg-muted/50 group-data-[state=selected]/row:bg-muted";
+
+/**
  * The CSS width of every column.
  *
  * The widths are pixel widths: a badge, a date and an icon have a
@@ -323,6 +344,42 @@ export function DataTable<T>({
   const minWidth = tableMinWidth(columns, selectable);
   const fixed = widths.some((width) => width !== undefined);
 
+  // Where the sticky columns sit when the table scrolls sideways.
+  // The selection strip is the first one, and a sticky column sits
+  // after every sticky column before it.
+  const stickyEdges = useMemo(() => {
+    const left = new Map<string, number>();
+    const right = new Map<string, number>();
+    let leftEdge = selectable ? SELECTION_COLUMN_WIDTH_PX : 0;
+    let rightEdge = 0;
+    for (const column of columns) {
+      if (column.sticky !== "left") continue;
+      left.set(column.id, leftEdge);
+      leftEdge += column.width ?? 0;
+    }
+    for (const column of [...columns].reverse()) {
+      if (column.sticky !== "right") continue;
+      right.set(column.id, rightEdge);
+      rightEdge += column.width ?? 0;
+    }
+    return { left, right };
+  }, [columns, selectable]);
+
+  /**
+   * The style of a sticky cell.
+   *
+   * The cell keeps its place when the table scrolls. Its background
+   * is opaque, so the columns scrolling under it do not show
+   * through, and it follows the row's hover and selection.
+   */
+  function stickyStyle(column: Column<T>): CSSProperties | undefined {
+    const left = stickyEdges.left.get(column.id);
+    if (left !== undefined) return { position: "sticky", left, zIndex: 10 };
+    const right = stickyEdges.right.get(column.id);
+    if (right !== undefined) return { position: "sticky", right, zIndex: 10 };
+    return undefined;
+  }
+
   // The card layout (below the table breakpoint) splits the columns
   // in three: the heading, the fields that are always shown and the
   // rest. The split is opt-in: a table with no heading column keeps
@@ -401,8 +458,8 @@ export function DataTable<T>({
             <TableRow>
               {selectable ? (
                 <TableHead
-                  className={CELL_CLIP}
-                  style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px` }}
+                  className={cn(CELL_CLIP, CELL_STICKY, "z-20")}
+                  style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px`, position: "sticky", left: 0, zIndex: 20 }}
                 >
                   <Checkbox
                     checked={allOnPageSelected}
@@ -414,21 +471,24 @@ export function DataTable<T>({
               {columns.map((column, index) => (
                 <TableHead
                   key={column.id}
-                  className={CELL_CLIP}
-                  style={widths[index] ? { width: widths[index] } : undefined}
+                  className={cn(CELL_CLIP, stickyStyle(column) && CELL_STICKY, stickyStyle(column) && "z-20")}
+                  style={{
+                    ...(widths[index] ? { width: widths[index] } : {}),
+                    ...(stickyStyle(column) ? { ...stickyStyle(column), zIndex: 20 } : {}),
+                  }}
                 >
                   {column.sortKey ? (
                     <button
                       type="button"
-                      className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
+                      className="flex w-full min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
                       onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
                     >
-                      {/* The label truncates: a header never grows a
-                          column and never paints over the next one.
-                          The chevron is 10px, so the label and the
-                          chevron fit a column that is exactly as
-                          wide as its header needs. */}
-                      <span className="min-w-0 truncate">{column.header}</span>
+                      {/* The button fills the cell, so it can never
+                          overflow it: a header that overflowed its
+                          cell was painted as a stray "..." at the
+                          cell's edge. The label truncates inside the
+                          button, and the chevron never shrinks. */}
+                      <span className="min-w-0 flex-1 truncate">{column.header}</span>
                       {sort[0]?.field === column.sortKey ? (
                         sort[0].direction === "asc" ? (
                           <ArrowUp aria-hidden="true" className="size-2.5 shrink-0" />
@@ -461,9 +521,16 @@ export function DataTable<T>({
                   const rowId = getRowId(row);
                   const isSelected = selected.has(rowId);
                   return (
-                    <TableRow key={rowId} data-state={isSelected ? "selected" : undefined}>
+                    <TableRow
+                      key={rowId}
+                      className="group/row"
+                      data-state={isSelected ? "selected" : undefined}
+                    >
                       {selectable ? (
-                        <TableCell className={CELL_CLIP}>
+                        <TableCell
+                          className={cn(CELL_CLIP, CELL_STICKY)}
+                          style={{ position: "sticky", left: 0, zIndex: 10 }}
+                        >
                           <Checkbox
                             checked={isSelected}
                             onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
@@ -474,7 +541,13 @@ export function DataTable<T>({
                       {columns.map((column) => (
                         <TableCell
                           key={column.id}
-                          className={cn(cellPadding, ALIGNMENT[column.align ?? "left"], CELL_CLIP)}
+                          className={cn(
+                            cellPadding,
+                            ALIGNMENT[column.align ?? "left"],
+                            CELL_CLIP,
+                            stickyStyle(column) && CELL_STICKY,
+                          )}
+                          style={stickyStyle(column)}
                         >
                           {editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
                             column.edit.editor ? (
@@ -571,18 +644,58 @@ export function DataTable<T>({
             <div
               key={rowId}
               role="listitem"
-              className="rounded-[var(--radius)] border border-line bg-panel p-3"
+              data-selected={isSelected ? "true" : undefined}
+              className={cn(
+                "relative rounded-[var(--radius)] border border-line bg-panel p-3",
+                // The card is the touch surface: a tap on anything
+                // that does nothing selects the row, and a tap on a
+                // link or a button does what it says.
+                selectable && "cursor-pointer",
+                isSelected && "border-brand bg-brand/5",
+              )}
+              onClick={
+                selectable
+                  ? (event) => {
+                      // A tap on something that does something is
+                      // not a tap on the card.
+                      const target = event.target as HTMLElement;
+                      if (
+                        target.closest(
+                          "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']",
+                        )
+                      ) {
+                        return;
+                      }
+                      toggleRow(rowId, !isSelected);
+                    }
+                  : undefined
+              }
             >
               <div className="flex items-start gap-2">
+                {/* The keyboard's way in. It is out of the way for
+                    a finger - the card is the touch surface - and it
+                    appears when it is focused, so the card is still
+                    reachable without a mouse. */}
                 {selectable ? (
                   <Checkbox
-                    className="mt-1"
+                    className="absolute bottom-3 left-3 sr-only focus-visible:not-sr-only"
                     checked={isSelected}
                     onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
                     aria-label={`Select ${rowId}`}
                   />
                 ) : null}
-                <div className="min-w-0 flex-1 space-y-1.5">
+                {/* The mark of a selected row. The card tints and the
+                    mark says so, so the selection is visible at a
+                    glance and not only in the bulk bar. */}
+                {isSelected ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
+                  >
+                    <Check aria-hidden="true" className="size-3" />
+                  </span>
+                ) : null}
+                <div className={cn("min-w-0 flex-1 space-y-1.5", selectable && "pr-7")}>
                   {/* The heading: the row's identity. It is a link to
                       the row itself, so the card is openable with a
                       middle click (ADR-037 section 6.5 A). It is not

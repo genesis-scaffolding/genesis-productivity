@@ -206,7 +206,9 @@ export function TaskTable({
   selectable = false,
   bulkActions,
   openHref,
-  editableColumns = ["title", "status", "priority", "project", "deadline", "assigned", "scheduled"],
+  // The title is not in the list: it is a link to the task, not a
+  // cell that opens an editor.
+  editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
 }: TaskTableProps) {
@@ -289,6 +291,9 @@ export function TaskTable({
     id: "actions",
     header: "",
     width: ACTIONS_WIDTH,
+    // The row's menu stays at the right edge: it is the row's most
+    // used affordance and it must not scroll out of reach.
+    sticky: "right",
     render: (task) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/table/DataTable";
@@ -65,32 +66,33 @@ export function recurrenceLabel(task: TaskOut): string {
 const NO_PROJECT = "none";
 
 /**
- * The weights of the task columns.
+ * The widths of the task columns, in pixels.
  *
- * They are shares of the table's width, not percentages: the generic
- * table normalises the weights of the columns it was given, so the
- * visible columns always fill the table, whatever the user has
- * switched on and off.
+ * They are absolute, not shares of the table's width. A share
+ * squeezes a column when the table is narrow, and squeezing is what
+ * produced the stray "..." on the headers: a column one pixel
+ * narrower than its header has the header painted as an ellipsis at
+ * the cell's edge.
  *
- * A weight is the width the column needs, in pixels, divided by four.
- * The four is the design width's divisor: at the design width the
- * table has 1176px left after the selection column, and 1176 / 4 is
- * 294, the sum of the weights.
+ * Each width is the width the column needs: its header - the label,
+ * the sort chevron and the cell's padding - or its content, whichever
+ * is wider. A column that is wider than it needs to be shows more of
+ * its content; a column that is narrower truncates it.
  *
- * The narrow columns are sized to their header: the header of a
- * column plus the cell's padding is the width the column needs, so
- * the header always fits and the content never spills into the next
- * column. The title takes what is left: a task title is the one
- * column a reader has to read, and a truncated title makes the row
- * hard to tell apart from its neighbours.
+ * The title is the one flexible column: it takes the width the other
+ * columns leave, because a task title is the one thing in a row a
+ * reader has to read, and a truncated title makes the row hard to
+ * tell from its neighbours. It has a floor, so the table is never
+ * narrower than the columns need: past that the table scrolls
+ * sideways inside its own frame, and the page never does.
  */
 const STATUS_WIDTH = 125;
-const PRIORITY_WIDTH = 84;
-const PROJECT_WIDTH = 140;
-const DEADLINE_WIDTH = 88;
-const ASSIGNED_WIDTH = 108;
-const SCHEDULED_WIDTH = 115;
-const RECURRENCE_WIDTH = 115;
+const PRIORITY_WIDTH = 88;
+const PROJECT_WIDTH = 160;
+const DEADLINE_WIDTH = 98;
+const ASSIGNED_WIDTH = 124;
+const SCHEDULED_WIDTH = 110;
+const RECURRENCE_WIDTH = 150;
 
 /**
  * The width of the actions column.
@@ -107,7 +109,7 @@ export const ACTIONS_WIDTH = 46;
  * columns leave. It has a floor, so a narrow table gives it a
  * scrollbar of its own rather than a title of nothing.
  */
-export const TITLE_MIN_WIDTH = 150;
+export const TITLE_MIN_WIDTH = 220;
 
 /**
  * The width of the table the widths are designed for.
@@ -116,16 +118,6 @@ export const TITLE_MIN_WIDTH = 150;
  * capped at 1280px and the gutters take 32px on each side.
  */
 export const TASK_TABLE_DESIGN_WIDTH = TABLE_DESIGN_WIDTH;
-
-/**
- * The narrowest table the app renders, in pixels.
- *
- * The table breakpoint is 1200px, the sidebar is 256px and the
- * gutters take 32px on each side, so the content column is 880px at
- * the narrowest table. A column whose width is a share has to fit its
- * content at this width, not at the design width.
- */
-export const TASK_TABLE_NARROWEST_WIDTH = 880;
 
 /**
  * The width the actions cell needs: the button and the cell's
@@ -277,15 +269,36 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       sortKey: "title",
       flexible: true,
       minWidth: TITLE_MIN_WIDTH,
+      // The table scrolls sideways when its columns need more room
+      // than it has. The title stays at the left edge, so a reader
+      // who scrolls to see a date still sees the task it belongs to.
+      sticky: "left",
       // The card's heading: the title names the task, so it is the
       // heading of the card and the link to the task (plan 7.7).
       cardHeading: true,
       cardHref: openHref ? (task) => openHref(task) : undefined,
-      render: (task) => (
-        <span className="block truncate font-medium text-ink" title={task.title}>
-          {task.title}
-        </span>
-      ),
+      // The title is a link, not an editable cell.
+      //
+      // It used to be an editable cell: clicking it opened an input
+      // in the row. The human asked for the opposite, because he
+      // reaches for the task itself far more often than he renames
+      // one, and the title is the row's identity. The link has no
+      // underline: it is a title, and the row already looks like a
+      // title. The title is renamed on the task's own page.
+      render: (task) =>
+        openHref ? (
+          <Link
+            to={openHref(task)}
+            className="block truncate font-medium text-ink no-underline hover:text-brand"
+            title={task.title}
+          >
+            {task.title}
+          </Link>
+        ) : (
+          <span className="block truncate font-medium text-ink" title={task.title}>
+            {task.title}
+          </span>
+        ),
       // The card's heading wraps instead of truncating. A card is a
       // different view of the row: on a phone the title has the whole
       // width, so there is no reason to cut it off, and a truncated
@@ -296,17 +309,6 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
           {task.title}
         </span>
       ),
-      edit: editable("title")
-        ? {
-            value: (task) => task.title,
-            parse: (raw) => {
-              const title = raw.trim();
-              if (!title) throw new Error("The title cannot be empty.");
-              return title;
-            },
-            commit: (task, value) => onPatch(task.uid, { title: value as string }),
-          }
-        : undefined,
     },
     {
       id: "status",

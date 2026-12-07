@@ -92,6 +92,29 @@ function renderDashboard() {
   );
 }
 
+describe("the dashboard's tables", () => {
+  it("offers the selection, so a task can be bulk edited where it is seen", async () => {
+    stubFetch();
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("draws no filter panel: the section's window is the filter", async () => {
+    stubFetch();
+    const view = renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+    });
+    // The panel was drawn empty, and an empty bordered box on the
+    // dashboard looked broken.
+    expect(view.container.querySelector("[data-filter-layout]")).toBeNull();
+  });
+});
+
 describe("the dashboard", () => {
   it("asks the API for every window on its own", async () => {
     const calls = stubFetch();

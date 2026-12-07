@@ -280,6 +280,41 @@ describe("the filter header's layouts", () => {
     expect(view.container.querySelector("[data-filter-layout='phone']")).toBeNull();
   });
 
+  it("draws nothing when the caller fixed every filter", () => {
+    // The dashboard hides every filter: the section's window is the
+    // filter. The panel was still drawn, so the dashboard showed an
+    // empty bordered box that looked broken.
+    stubDesktop();
+    stubFetch();
+    const { view } = renderFilters({
+      hiddenFilters: ["status", "project", "q", "from", "to"],
+      status: { statuses: ["needs-action"], all: false },
+    });
+
+    expect(view.container.querySelector("[data-filter-layout]")).toBeNull();
+    expect(view.container.firstChild).toBeNull();
+  });
+
+  it("draws nothing on a phone either, when the caller fixed every filter", () => {
+    stubFetch();
+    const { view } = renderFilters({
+      hiddenFilters: ["status", "project", "q", "from", "to"],
+      status: { statuses: ["needs-action"], all: false },
+    });
+
+    expect(view.container.querySelector("[data-filter-layout]")).toBeNull();
+  });
+
+  it("draws the panel when a filter is left", () => {
+    stubDesktop();
+    stubFetch();
+    const { view } = renderFilters({
+      hiddenFilters: ["status", "project", "from", "to"],
+    });
+
+    expect(view.container.querySelector("[data-filter-layout='desktop']")).not.toBeNull();
+  });
+
   it("is a panel of its own, and knows nothing about the sort", () => {
     stubFetch();
     const { view } = renderFilters();

@@ -150,6 +150,11 @@ function TaskSection({ title, description, emptyState, section, openHref }: Task
         defaultSort={section.sort}
         hiddenFilters={["status", "project", "q", "from", "to"]}
         openHref={(task) => openHref(task.uid)}
+        // The dashboard's tables are selectable: the human asked to be
+        // able to bulk edit a task where he sees it, and the dashboard
+        // is where the day's work is. Each section keeps its own
+        // selection, so two sections never fight over the bar.
+        selectable
         emptyState={emptyState}
       />
     </section>

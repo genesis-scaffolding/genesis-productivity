@@ -269,6 +269,110 @@ describe("the column widths", () => {
 });
 
 /**
+ * The header.
+ *
+ * The button of a sortable header fills its cell, so it can never
+ * overflow it. A header that overflowed its cell was painted as a
+ * stray "..." at the cell's edge, and the more columns the table had
+ * the more of them there were.
+ */
+describe("the header", () => {
+  const SORTABLE: Array<Column<Row>> = [
+    { id: "title", header: "Title", sortKey: "title", width: 200, render: (row) => row.title },
+    { id: "status", header: "Status", sortKey: "status", width: 125, render: () => "Needs action" },
+  ];
+
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={SORTABLE}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("fills the cell with the button of a sortable header", () => {
+    const heads = renderTable();
+
+    const button = heads[0]?.querySelector("button");
+    expect(button?.className).toContain("w-full");
+  });
+
+  it("lets the label of the header truncate, and keeps the chevron", () => {
+    const heads = renderTable();
+
+    const label = heads[0]?.querySelector("span");
+    expect(label?.className).toContain("truncate");
+    expect(heads[0]?.querySelector("svg")).not.toBeNull();
+  });
+});
+
+/**
+ * The sticky columns.
+ *
+ * A table whose columns are as wide as they need to be is wider than
+ * the space it has, and it scrolls sideways. The columns that carry
+ * the row's identity and the row's actions stay at the edges, so a
+ * reader who scrolls to see a date still sees the task it belongs to
+ * and can still reach the row's menu.
+ */
+describe("the sticky columns", () => {
+  const STICKY: Array<Column<Row>> = [
+    { id: "title", header: "Title", flexible: true, minWidth: 140, sticky: "left", render: (row) => row.title },
+    { id: "status", header: "Status", width: 125, render: () => "Needs action" },
+    { id: "actions", header: "", width: 46, sticky: "right", render: () => null },
+  ];
+
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={STICKY}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("pins the left column after the selection strip", () => {
+    const heads = renderTable();
+
+    // The selection strip is 40px wide, so the title sits at 40.
+    expect(heads[1]?.style.position).toBe("sticky");
+    expect(heads[1]?.style.left).toBe("40px");
+  });
+
+  it("pins the selection strip at the left edge", () => {
+    const heads = renderTable();
+
+    expect(heads[0]?.style.position).toBe("sticky");
+    expect(heads[0]?.style.left).toBe("0px");
+  });
+
+  it("pins the right column at the right edge", () => {
+    const heads = renderTable();
+
+    expect(heads[3]?.style.position).toBe("sticky");
+    expect(heads[3]?.style.right).toBe("0px");
+  });
+});
+
+/**
  * The cells clip.
  *
  * A fixed-layout table confines a cell's content to the column's

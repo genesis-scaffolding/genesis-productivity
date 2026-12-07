@@ -155,6 +155,21 @@ export function TaskFilters({
   const count = chips.length;
   const label = count > 0 ? `Filters (${count})` : "Filters";
 
+  /**
+   * Is there anything for this panel to show?
+   *
+   * The dashboard hides every filter: the section's window is the
+   * filter. The panel was still drawn, so the dashboard showed an
+   * empty bordered box that looked broken. A panel with nothing in
+   * it is not a panel.
+   */
+  const showsSearch = !hiddenFilters.includes("q");
+  const showsStatus = !hiddenFilters.includes("status");
+  const showsProject = !hiddenFilters.includes("project");
+  const showsWindow = !hiddenFilters.includes("from") || !hiddenFilters.includes("to");
+  const hasAnything =
+    showsSearch || showsStatus || showsProject || showsWindow || count > 0 || Boolean(fixedFilters?.project);
+
   /** The chips of the active filters. */
   const chipRow = (
     <div className="flex flex-wrap items-center gap-2" data-filter-chips="">
@@ -174,7 +189,7 @@ export function TaskFilters({
   );
 
   /** The search field. */
-  const search = hiddenFilters.includes("q") ? null : (
+  const search = showsSearch ? (
     <div className={isDesktop ? "min-w-[12rem] flex-1 space-y-1.5" : "min-w-0 flex-1"}>
       <Label htmlFor="task-search" className={isDesktop ? undefined : "sr-only"}>
         Search
@@ -191,7 +206,7 @@ export function TaskFilters({
         />
       </div>
     </div>
-  );
+  ) : null;
 
   /**
    * The phone: one row and a sheet.
@@ -202,6 +217,7 @@ export function TaskFilters({
    * field and a short row of chips.
    */
   if (!isDesktop) {
+    if (!hasAnything) return null;
     return (
       <div
         data-filter-layout="phone"
@@ -243,7 +259,7 @@ export function TaskFilters({
    * "Filters" button - whose popover has the deadline window - and the
    * chips of the active filters.
    */
-  const hasWindow = !hiddenFilters.includes("from") || !hiddenFilters.includes("to");
+  const hasWindow = showsWindow;
 
   const filtersButton = hasWindow ? (
     <Popover>
@@ -269,6 +285,8 @@ export function TaskFilters({
     </Popover>
   ) : null;
 
+  if (!hasAnything) return null;
+
   return (
     <div
       data-filter-layout="desktop"
@@ -276,17 +294,17 @@ export function TaskFilters({
     >
       <div className="flex flex-wrap items-end gap-3">
         {search}
-        {hiddenFilters.includes("status") ? null : (
+        {showsStatus ? (
           <TaskStatusControl status={status} onChange={onStatusChange} mode="menu" />
-        )}
-        {hiddenFilters.includes("project") ? null : (
+        ) : null}
+        {showsProject ? (
           <TaskProjectControl
             project={filters.project}
             projects={projects}
             onChange={(project) => setFilter({ project })}
             mode="menu"
           />
-        )}
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {filtersButton}

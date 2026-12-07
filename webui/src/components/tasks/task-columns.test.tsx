@@ -419,7 +419,7 @@ describe("the task column widths", () => {
 
     // The other columns have the width their content needs.
     const widths = heads.slice(2).map((head) => head.style.width);
-    expect(widths).toEqual(["125px", "84px", "140px", "108px", "88px", "115px", "115px", "46px"]);
+    expect(widths).toEqual(["125px", "88px", "160px", "124px", "98px", "110px", "150px", "46px"]);
   });
 
   it("is never narrower than its columns and the least the title is worth", () => {
@@ -427,7 +427,7 @@ describe("the task column widths", () => {
 
     // The fixed columns, the selection strip and the title's floor.
     expect(screen.getByRole("table").style.minWidth).toBe(
-      `${40 + 125 + 84 + 140 + 108 + 88 + 115 + 115 + 46 + TITLE_MIN_WIDTH}px`,
+      `${40 + 125 + 88 + 160 + 124 + 98 + 110 + 150 + 46 + TITLE_MIN_WIDTH}px`,
     );
   });
 
@@ -440,7 +440,7 @@ describe("the task column widths", () => {
       (sum, head) => sum + (head.style.width === "" ? 0 : Number.parseFloat(head.style.width)),
       0,
     );
-    expect(fixed).toBe(40 + 125 + 84 + 140 + 108 + 88 + 115 + 115 + 46);
+    expect(fixed).toBe(40 + 125 + 88 + 160 + 124 + 98 + 110 + 150 + 46);
   });
 });
 

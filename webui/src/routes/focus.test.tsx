@@ -38,9 +38,11 @@ const RUNNING_SESSION: ActiveSession = {
   last_milestone_minutes: 0,
 };
 
-/** A running session that is aligned to a task. */
+/** A countdown session that is aligned to a task. */
 const TASK_SESSION: ActiveSession = {
   ...RUNNING_SESSION,
+  mode: "countdown",
+  due: new Date(Date.now() + 600_000).toISOString(),
   task_id: "t-1",
   task_title: "Write the report",
 };

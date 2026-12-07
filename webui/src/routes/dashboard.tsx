@@ -18,6 +18,8 @@ import {
 import { EMPTY_TASK_FILTERS } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT } from "@/lib/task-sort";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 /**
  * The dashboard.
@@ -209,7 +211,7 @@ function DailyBriefing() {
           if (!open) setWriting(false);
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
           <DialogHeader>
             <DialogTitle>Write the briefing</DialogTitle>
             <DialogDescription>

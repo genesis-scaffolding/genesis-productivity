@@ -20,6 +20,8 @@ import {
 import { useToast } from "@/providers/toast-provider";
 import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/status";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 import { TaskFormDialog } from "./TaskFormDialog";
 import { projectLabel, recurrenceLabel } from "./task-columns";
 
@@ -173,7 +175,7 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
           if (!open) setWritingEntry(false);
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
           <DialogHeader>
             <DialogTitle>New journal entry</DialogTitle>
             <DialogDescription>

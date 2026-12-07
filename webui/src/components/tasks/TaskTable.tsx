@@ -31,7 +31,7 @@ import {
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
 import { TaskFormDialog } from "./TaskFormDialog";
-import { buildTaskColumns } from "./task-columns";
+import { buildTaskColumns, ACTIONS_WEIGHT } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
@@ -154,7 +154,7 @@ export function TaskTable({
   selectable = false,
   bulkActions,
   openHref,
-  editableColumns = ["title", "status", "priority", "project"],
+  editableColumns = ["title", "status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
 }: TaskTableProps) {
@@ -233,7 +233,7 @@ export function TaskTable({
   const actionsColumn: Column<TaskOut> = {
     id: "actions",
     header: "",
-    width: "4%",
+    width: ACTIONS_WEIGHT,
     render: (task) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

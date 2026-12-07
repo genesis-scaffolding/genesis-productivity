@@ -3,6 +3,8 @@ import { Coffee, Play } from "lucide-react";
 
 import { useStartFocusSession } from "@/api/mutations";
 import { useRunningSession, useStatistics } from "@/api/queries";
+import type { ActiveSession } from "@/api/types";
+import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FocusSessionCard } from "@/components/FocusSessionCard";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -34,6 +36,10 @@ export function Focus() {
   const toast = useToast();
 
   const [starting, setStarting] = useState(false);
+  // The session whose task may be completed. The prompt lives here,
+  // not in the card of the session: stopping the session unmounts the
+  // card, and the prompt would go with it.
+  const [completing, setCompleting] = useState<ActiveSession | null>(null);
 
   const sessions = running.data?.sessions ?? [];
 
@@ -107,13 +113,20 @@ export function Focus() {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {sessions.map((session) => (
-              <FocusSessionCard key={session.uid} session={session} />
+              <FocusSessionCard key={session.uid} session={session} onStopped={setCompleting} />
             ))}
           </div>
         )}
       </section>
 
       <FocusStartDialog open={starting} onOpenChange={setStarting} />
+
+      <CompleteTaskDialog
+        session={completing}
+        onOpenChange={(open) => {
+          if (!open) setCompleting(null);
+        }}
+      />
     </div>
   );
 }

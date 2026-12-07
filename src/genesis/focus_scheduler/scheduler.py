@@ -270,7 +270,6 @@ class FocusScheduler:
         try:
             result = self._facade.stop_session(
                 s.uid,
-                actual_due=s.due,
                 completed_at=now,
                 category=s.category,
             )

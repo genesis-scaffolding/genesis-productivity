@@ -450,7 +450,6 @@ class Facade:
         self,
         uid: str,
         *,
-        actual_due: datetime | None,
         completed_at: datetime | None,
         category: TimeLogCategory | None = None,
     ):
@@ -458,11 +457,11 @@ class Facade:
 
         Equivalent to ``caldav.stop_time_log_entry(uid, ...)`` plus
         ``record_xp_event(session_id=uid, ...)``. XP failure is
-        logged but does not propagate.
+        logged but does not propagate. The session's recorded end is
+        the domain's rule (ADR-014), not the caller's.
         """
         updated = self.caldav.stop_time_log_entry(
             uid,
-            actual_due=actual_due,
             completed_at=completed_at,
             category=category,
         )

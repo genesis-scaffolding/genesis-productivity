@@ -762,7 +762,11 @@ def _default_task_sort() -> tuple[SortLevel, ...]:
     (ADR-038).
     """
     return tuple(
-        SortLevel(field=level.field, direction=SortDirection.DESC if level.descending else SortDirection.ASC)
+        SortLevel(
+            field=level.field,
+            direction=SortDirection.DESC if level.descending else SortDirection.ASC,
+            missing_sorts_last=level.missing_sorts_last,
+        )
         for level in TASK_TABLE_DEFAULT_SORT
     )
 
@@ -1631,14 +1635,12 @@ def stop_focus_session(
     if existing.status == TimeLogStatus.COMPLETED:
         raise HTTPException(status_code=409, detail="Session already completed")
     completed_at = body.completed_at if body is not None and body.completed_at is not None else datetime.now(UTC)
-    actual_due = existing.due if existing.due is not None else completed_at
     # The category is passed as the enum, not as its string: the
     # domain writes it onto the entry, and the iCal layer reads
     # ``entry.category.value``.
     category = body.category if body is not None else None
     updated = facade.stop_session(
         uid,
-        actual_due=actual_due,
         completed_at=completed_at,
         category=category,
     )

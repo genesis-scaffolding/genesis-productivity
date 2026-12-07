@@ -21,4 +21,13 @@ export default tseslint.config(
       ...reactHooks.configs.flat.recommended.rules,
     },
   },
+  {
+    // The screenshot harness drives the app in a real browser: it is
+    // a Node script, not part of the bundle. The browser globals are
+    // for the code that runs inside the page.
+    files: ["tools/**/*.mjs"],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
 );

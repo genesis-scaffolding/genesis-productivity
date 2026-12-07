@@ -678,7 +678,7 @@ class TestTimeLogIntegration:
         )
 
         completed_at = datetime(2030, 3, 1, 9, 30, tzinfo=UTC)
-        stopped = facade.stop_time_log_entry(entry.uid, actual_due=due, completed_at=completed_at)
+        stopped = facade.stop_time_log_entry(entry.uid, completed_at=completed_at)
         assert stopped is not None
         assert stopped.status == TimeLogStatus.COMPLETED
         assert stopped.due == due
@@ -707,7 +707,6 @@ class TestTimeLogIntegration:
         completed_at = datetime(2030, 3, 1, 10, 20, tzinfo=UTC)
         stopped = facade.stop_time_log_entry(
             entry.uid,
-            actual_due=completed_at,
             completed_at=completed_at,
         )
         assert stopped is not None

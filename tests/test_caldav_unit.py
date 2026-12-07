@@ -770,7 +770,6 @@ class TestTimeLogCRUD:
         )
         facade.stop_time_log_entry(
             c.uid,
-            actual_due=due + timedelta(hours=2),
             completed_at=due + timedelta(hours=2),
         )
 
@@ -805,7 +804,6 @@ class TestTimeLogCRUD:
         )
         facade.stop_time_log_entry(
             completed.uid,
-            actual_due=due + timedelta(hours=1),
             completed_at=due + timedelta(hours=1),
         )
 
@@ -839,7 +837,6 @@ class TestTimeLogCRUD:
         )
         facade.stop_time_log_entry(
             completed.uid,
-            actual_due=due + timedelta(hours=1),
             completed_at=due + timedelta(hours=1),
         )
 
@@ -859,7 +856,7 @@ class TestTimeLogCRUD:
         )
 
         completed_at = datetime(2030, 3, 1, 9, 30, tzinfo=UTC)
-        stopped = facade.stop_time_log_entry(entry.uid, actual_due=due, completed_at=completed_at)
+        stopped = facade.stop_time_log_entry(entry.uid, completed_at=completed_at)
 
         assert stopped is not None
         assert stopped.status == TimeLogStatus.COMPLETED
@@ -868,7 +865,7 @@ class TestTimeLogCRUD:
 
     def test_stop_missing_entry_returns_none(self, facade: MockCalDAVFacade) -> None:
         now = datetime(2030, 3, 1, 9, 0, tzinfo=UTC)
-        result = facade.stop_time_log_entry("nonexistent-uid", actual_due=now, completed_at=now)
+        result = facade.stop_time_log_entry("nonexistent-uid", completed_at=now)
         assert result is None
 
     def test_list_time_log_filtered_by_task(self, facade: MockCalDAVFacade) -> None:

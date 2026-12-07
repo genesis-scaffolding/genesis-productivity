@@ -292,6 +292,50 @@ def test_a_mixed_direction_sort_is_applied_in_order(api_server: TestClient) -> N
     assert titles == ["High", "Low"]
 
 
+def test_a_descending_sort_puts_the_rows_without_a_value_last(api_server: TestClient) -> None:
+    """A missing value sorts last, in every direction.
+
+    A descending level used to reverse the "the missing value sorts
+    last" group, so the tasks without an assigned date came first.
+    """
+    token = _login(api_server)
+    _create_task(client=api_server, token=token, title="No date")
+    _create_task(client=api_server, token=token, title="Old", assigned_date="2026-01-01")
+    _create_task(client=api_server, token=token, title="New", assigned_date="2026-12-01")
+
+    response = api_server.get("/api/v1/productivity/tasks?sort=assigned_date:desc", headers=_auth(token))
+
+    assert response.status_code == 200
+    titles = [item["title"] for item in response.json()["items"]]
+    assert titles == ["New", "Old", "No date"]
+
+
+def test_the_default_sort_is_the_shared_task_table_sort(api_server: TestClient) -> None:
+    """The default sort's order is unchanged.
+
+    ``hard_deadline`` ascending (a missing deadline last),
+    ``priority`` descending (a missing priority sorts as 5), then
+    ``created`` ascending.
+    """
+    token = _login(api_server)
+    _create_task(client=api_server, token=token, title="No deadline")
+    _create_task(client=api_server, token=token, title="Soon", hard_deadline_date="2026-12-02")
+    _create_task(
+        client=api_server,
+        token=token,
+        title="Soon, high priority",
+        hard_deadline_date="2026-12-02",
+        priority=9,
+    )
+    _create_task(client=api_server, token=token, title="Later", hard_deadline_date="2026-12-09")
+
+    response = api_server.get("/api/v1/productivity/tasks", headers=_auth(token))
+
+    assert response.status_code == 200
+    titles = [item["title"] for item in response.json()["items"]]
+    assert titles == ["Soon, high priority", "Soon", "Later", "No deadline"]
+
+
 def test_the_legacy_sort_pair_matches_the_canonical_sort(api_server: TestClient) -> None:
     token = _login(api_server)
     _create_task(client=api_server, token=token, title="Low", priority=1)

@@ -495,7 +495,6 @@ class TestFacadeOrchestration:
         now = datetime.now(UTC)
         updated = facade.stop_session(
             entry.uid,
-            actual_due=now,
             completed_at=now,
             category=TimeLogCategory.WORK,
         )

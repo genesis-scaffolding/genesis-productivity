@@ -762,7 +762,11 @@ def _default_task_sort() -> tuple[SortLevel, ...]:
     (ADR-038).
     """
     return tuple(
-        SortLevel(field=level.field, direction=SortDirection.DESC if level.descending else SortDirection.ASC)
+        SortLevel(
+            field=level.field,
+            direction=SortDirection.DESC if level.descending else SortDirection.ASC,
+            missing_sorts_last=level.missing_sorts_last,
+        )
         for level in TASK_TABLE_DEFAULT_SORT
     )
 

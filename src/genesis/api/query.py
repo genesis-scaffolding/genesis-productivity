@@ -158,10 +158,17 @@ class SortDirection(StrEnum):
 
 @dataclass(frozen=True)
 class SortLevel:
-    """One sort level: the field and its direction."""
+    """One sort level: the field, its direction and how a missing
+    value sorts.
+
+    ``missing_sorts_last`` declares that the rows without a value go
+    last, in every direction. A field with a real default (the
+    priority's 5) keeps its missing value as that default.
+    """
 
     field: str
     direction: SortDirection = SortDirection.ASC
+    missing_sorts_last: bool = False
 
 
 @dataclass(frozen=True)
@@ -255,7 +262,13 @@ def parse_sort(entries: Sequence[str], allowed_fields: frozenset[str]) -> tuple[
                 status_code=422,
                 detail=f"unknown sort field: {raw_field}",
             )
-        levels.append(SortLevel(field=field, direction=SortDirection(direction)))
+        levels.append(
+            SortLevel(
+                field=field,
+                direction=SortDirection(direction),
+                missing_sorts_last=field not in SORT_NONE_DEFAULTS,
+            )
+        )
     return tuple(levels)
 
 
@@ -285,30 +298,48 @@ def sort_items[T](items: list[T], levels: Sequence[SortLevel]) -> list[T]:
 
     The levels are the sort levels of one request: the first is the
     primary sort, the second breaks its ties. A missing value sorts
-    last in an ascending level.
+    last in every direction; a field with a real default (the
+    priority's 5) sorts its missing value as that default.
     """
     ordered = list(items)
     for level in reversed(levels):
-        ordered.sort(
-            key=lambda item, field=level.field: _sort_key(getattr(item, field, None), field),
-            reverse=level.direction is SortDirection.DESC,
-        )
+        if level.missing_sorts_last or level.field not in SORT_NONE_DEFAULTS:
+            ordered = _sort_with_the_missing_last(ordered, level)
+        else:
+            ordered.sort(
+                key=lambda item, field=level.field: _sort_key(getattr(item, field, None), field),
+                reverse=level.direction is SortDirection.DESC,
+            )
     return ordered
+
+
+def _sort_with_the_missing_last[T](items: list[T], level: SortLevel) -> list[T]:
+    """Sort the rows of one level, the rows without a value last.
+
+    The rows that have a value are sorted by it in the level's
+    direction; the rows that have none are appended last, in the
+    order the less significant levels gave them.
+    """
+    with_value = [item for item in items if getattr(item, level.field, None) is not None]
+    without_value = [item for item in items if getattr(item, level.field, None) is None]
+    with_value.sort(
+        key=lambda item: getattr(item, level.field),
+        reverse=level.direction is SortDirection.DESC,
+    )
+    return with_value + without_value
 
 
 def _sort_key(value: Any, field: str) -> Any:
     """The sort key of one value.
 
-    A missing value sorts as the field's default (the shared one, so
-    the API and the Streamlit table agree); a field without a default
-    sorts last.
+    A missing value sorts as the field's real default (the shared
+    one, so the API and the Streamlit table agree). A field without
+    a real default never reaches this function: the caller
+    partitions those rows out.
     """
     if value is None:
-        default = SORT_NONE_DEFAULTS.get(field)
-        if default is None:
-            return (1, "")
-        return (0, default)
-    return (0, value)
+        return SORT_NONE_DEFAULTS.get(field)
+    return value
 
 
 def paginate[T](items: list[T], offset: int, limit: int) -> tuple[list[T], int, int, int]:

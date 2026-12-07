@@ -57,10 +57,17 @@ const NO_PROJECT = "none";
  * The status and the dates carry enough to hold their own text, and
  * the title, the project and the recurrence truncate: a long value
  * never moves a column.
+ *
+ * The title gets the largest share, deliberately: a task title is the
+ * one column a reader has to read, and a truncated title makes the
+ * row hard to tell apart from its neighbours. The human asked for
+ * more room there, so the title's share went up and the two columns
+ * that carry the least text (the status badge and the priority
+ * number) gave a little back.
  */
-const TITLE_WEIGHT = 26;
-const STATUS_WEIGHT = 16;
-const PRIORITY_WEIGHT = 6;
+const TITLE_WEIGHT = 40;
+const STATUS_WEIGHT = 14;
+const PRIORITY_WEIGHT = 5;
 const PROJECT_WEIGHT = 12;
 const DEADLINE_WEIGHT = 13;
 const ASSIGNED_WEIGHT = 13;

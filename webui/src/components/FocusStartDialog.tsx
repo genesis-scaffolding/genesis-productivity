@@ -156,7 +156,9 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      {/* One column, pinned to the dialog's width: a child can never
+          widen the dialog. */}
+      <DialogContent className="grid-cols-1 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Start a focus session</DialogTitle>
           <DialogDescription>
@@ -164,7 +166,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
           </DialogDescription>
         </DialogHeader>
 
-        <form className="space-y-4" onSubmit={handleStart}>
+        <form className="min-w-0 space-y-4" onSubmit={handleStart}>
           <div className="space-y-1.5">
             <Label htmlFor="focus-task">Task</Label>
             <Select
@@ -173,8 +175,15 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 setTask(value);
               }}
             >
-              <SelectTrigger id="focus-task">
-                <SelectValue placeholder="No task" />
+              {/* The trigger fills the column, and the value truncates:
+                  a long task title is ellipsised, not a wider dialog.
+                  The value is wrapped because Radix drops the class of
+                  the value itself: the box that holds the text is the
+                  one that shrinks. */}
+              <SelectTrigger id="focus-task" className="w-full">
+                <span className="min-w-0 truncate">
+                  <SelectValue placeholder="No task" />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_TASK}>Not aligned to a task</SelectItem>
@@ -201,11 +210,13 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="focus-mode">Mode</Label>
               <Select value={mode} onValueChange={(value) => setMode(value as TimeLogMode)}>
-                <SelectTrigger id="focus-mode">
-                  <SelectValue />
+                <SelectTrigger id="focus-mode" className="w-full">
+                  <span className="min-w-0 truncate">
+                    <SelectValue />
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="countdown">Countdown</SelectItem>
@@ -214,7 +225,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
               </Select>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="focus-duration">Duration (minutes)</Label>
               <Input
                 id="focus-duration"
@@ -231,8 +242,10 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
           <div className="space-y-1.5">
             <Label htmlFor="focus-category">Category</Label>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger id="focus-category">
-                <SelectValue />
+              <SelectTrigger id="focus-category" className="w-full">
+                <span className="min-w-0 truncate">
+                  <SelectValue />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={AUTO_CATEGORY}>Auto (inferred)</SelectItem>

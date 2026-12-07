@@ -26,6 +26,7 @@ from typing import Any, cast
 import pytest
 
 from genesis.core.facade import Facade
+from genesis.core.focus import session_end
 from genesis.entities import (
     TimeLogEntry,
     TimeLogEntryUpdate,
@@ -133,8 +134,10 @@ class _FakeFacade:
         if entry is not None:
             entry.status = TimeLogStatus.COMPLETED
             entry.completed_at = kwargs.get("completed_at")
-            if kwargs.get("actual_due") is not None:
-                entry.due = kwargs["actual_due"]
+            # The domain owns the recorded end (ADR-014): the stop
+            # moment, or the countdown's target when the target came
+            # first.
+            entry.due = session_end(entry.start, entry.due, kwargs.get("completed_at"))
         return entry
 
 
@@ -215,12 +218,37 @@ def test_tick_auto_stops_expired_countdown_and_fires_finished(fake: _FakeFacade)
     assert len(fake.stop_calls) == 1
     uid, kwargs = fake.stop_calls[0]
     assert uid == session.uid
-    assert kwargs["actual_due"] == session.due
     assert kwargs["completed_at"] == now
     assert len(fake.notify.sends) == 1
     title, message, tags = fake.notify.sends[0]
     assert title == "Focus session finished"
     assert tags == ["check"]
+
+
+def test_the_auto_stop_records_the_target_as_the_end(fake: _FakeFacade) -> None:
+    """A countdown that ran out records its target (ADR-014).
+
+    The auto-stop fires after the target, so the recorded end is the
+    target, not the moment the scheduler noticed. The scheduler does
+    not pass an end of its own: the domain owns the rule.
+    """
+    start = datetime(2026, 9, 9, 21, 0, tzinfo=UTC)
+    session = _make_session(
+        uid="l-tick-auto-target",
+        start=start,
+        due=start + timedelta(minutes=25),
+        mode=TimeLogMode.COUNTDOWN,
+    )
+    fake.caldav.entries[session.uid] = session
+    scheduler = FocusScheduler(facade=fake, tick_seconds=0.01)  # type: ignore[arg-type]
+
+    now = start + timedelta(minutes=26)
+    scheduler._tick_once(now=now)
+
+    assert fake.caldav.entries[session.uid].due == session.due
+    assert fake.caldav.entries[session.uid].completed_at == now
+    _, kwargs = fake.stop_calls[0]
+    assert "actual_due" not in kwargs
 
 
 def test_tick_does_not_auto_stop_future_due_session(fake: _FakeFacade) -> None:

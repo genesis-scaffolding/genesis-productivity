@@ -16,6 +16,7 @@ from genesis.caldav.constants import DEFAULT_SHADOW_DURATION_MINUTES
 from genesis.caldav.ical import new_uid
 from genesis.caldav.recurrence import RecurrenceStore
 from genesis.category.enums import TimeLogCategory
+from genesis.core.focus import session_end
 from genesis.entities import (
     Event,
     EventCreate,
@@ -492,7 +493,6 @@ class MockCalDAVFacade:
         self,
         uid: str,
         *,
-        actual_due: datetime | None,
         completed_at: datetime | None,
         category: TimeLogCategory | None = None,
     ):
@@ -501,7 +501,7 @@ class MockCalDAVFacade:
         entry = self._time_log.get(uid)
         if entry is None:
             return None
-        entry.due = to_utc_optional(actual_due)
+        entry.due = session_end(entry.start, entry.due, completed_at)
         entry.completed_at = to_utc_optional(completed_at)
         entry.status = TimeLogStatus.COMPLETED
         if category is not None:

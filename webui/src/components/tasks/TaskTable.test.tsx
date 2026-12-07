@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskOut } from "@/api/types";
+import type { TaskColumnId } from "@/lib/task-sort";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { TaskTable } from "./TaskTable";
@@ -57,7 +58,7 @@ const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 
-function renderTable(rows: TaskOut[]) {
+function renderTable(rows: TaskOut[], columns?: TaskColumnId[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
     const url = String(args[0]);
@@ -89,6 +90,7 @@ function renderTable(rows: TaskOut[]) {
         sort={[]}
         onSortChange={vi.fn()}
         openHref={(row) => `/tasks/${encodeURIComponent(row.uid)}`}
+        columns={columns}
         selectable
       />
     );
@@ -165,8 +167,7 @@ describe("the task table's selection", () => {
  *
  * The card names the task and links to it, and it always shows the
  * status badge and the deadline (plan 7.7).
- */
-describe("the task table's cards", () => {
+ */describe("the task table's cards", () => {
   it("renders the title as the card's heading", () => {
     renderTable([TASKS["t-1"] as TaskOut]);
 
@@ -199,5 +200,36 @@ describe("the task table's cards", () => {
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
     expect(within(card).getByText("Deadline")).toBeInTheDocument();
     expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The editable cells.
+ *
+ * The three dates are editable in the cell, by default: the assigned
+ * date, the deadline and the scheduled start.
+ */
+describe("the task table's editable cells", () => {
+  it("edits the deadline in the cell, by default", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-3"] as TaskOut]);
+
+    await user.click(screen.getByRole("button", { name: DEADLINE_DAY }));
+
+    expect(screen.getByLabelText("The deadline of the task")).toBeInTheDocument();
+  });
+
+  it("edits the assigned date and the scheduled start in the cell, by default", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-3"] as TaskOut], ["assigned", "deadline", "scheduled"]);
+
+    // The assigned date: the cell has no date, so it shows the dash.
+    await user.click(screen.getAllByRole("button", { name: "—" })[0] as HTMLElement);
+    expect(screen.getByLabelText("The assigned date of the task")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    // The scheduled start: the other cell without a value.
+    await user.click(screen.getAllByRole("button", { name: "—" })[1] as HTMLElement);
+    expect(screen.getByLabelText("The scheduled start of the task")).toBeInTheDocument();
   });
 });

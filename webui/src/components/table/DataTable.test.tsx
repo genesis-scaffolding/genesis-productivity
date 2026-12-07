@@ -92,9 +92,10 @@ describe("the generic table", () => {
     expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "asc" }]);
   });
 
-  it("carries the sort control in the card branch, below md", async () => {
-    // Below md the table is a list of cards and the header row is not
-    // rendered, so the sort moves into a sub-header of its own.
+  it("carries the sort control in the card branch, below the table breakpoint", async () => {
+    // Below the table breakpoint the table is a list of cards and the
+    // header row is not rendered, so the sort moves into a sub-header
+    // of its own.
     const user = userEvent.setup();
     const onSortChange = vi.fn();
     render(<Harness onSortChange={onSortChange} />);
@@ -192,7 +193,157 @@ describe("the generic table", () => {
 });
 
 /**
- * The card layout, below md.
+ * The column widths.
+ *
+ * The widths are weights: the table normalises the weights of the
+ * columns it was given, so the visible columns always fill the table.
+ * The layout is then fixed, so the content of a cell cannot move a
+ * column.
+ */
+describe("the column widths", () => {
+  const WEIGHTED_COLUMNS: Array<Column<Row>> = [
+    { id: "title", header: "Title", width: 32, render: (row) => row.title },
+    { id: "status", header: "Status", width: 12, render: () => "Needs action" },
+    { id: "priority", header: "Priority", width: 8, render: () => "5" },
+  ];
+
+  function renderTable(columns: Array<Column<Row>>, selectable = false) {
+    render(
+      <DataTable<Row>
+        columns={columns}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable={selectable}
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("renders the widths of the columns it was given, normalised to 100%", () => {
+    const heads = renderTable(WEIGHTED_COLUMNS);
+
+    // 32 + 12 + 8 = 52: the shares of the weights.
+    expect(heads.map((head) => head.style.width)).toEqual([
+      "61.5385%",
+      "23.0769%",
+      "15.3846%",
+    ]);
+
+    const total = heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0);
+    expect(total).toBeCloseTo(100);
+  });
+
+  it("uses the fixed layout when every column declares a weight", () => {
+    renderTable(WEIGHTED_COLUMNS);
+
+    // The content of a cell cannot move a column: the widths are the
+    // same on every page.
+    expect(screen.getByRole("table")).toHaveClass("table-fixed");
+  });
+
+  it("keeps the automatic layout when a column declares no weight", () => {
+    const heads = renderTable(COLUMNS);
+
+    expect(screen.getByRole("table")).not.toHaveClass("table-fixed");
+    expect(heads[0]?.style.width).toBe("");
+  });
+
+  it("takes the selection column out of the width the columns share", () => {
+    const heads = renderTable(WEIGHTED_COLUMNS, true);
+
+    // The selection column is a strip of its own.
+    expect(heads[0]?.style.width).toBe("3.2895%");
+
+    // The other columns share what is left of the table.
+    const shares = heads
+      .slice(1)
+      .map((head) => Number.parseFloat(head.style.width) / 100);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1 - 0.032895);
+
+    // Every width is a plain percentage: a fixed-layout table does
+    // not honour a calc() width, so it would give every column the
+    // same width.
+    for (const head of heads) {
+      expect(head.style.width).toMatch(/^[0-9.]+%$/);
+    }
+  });
+});
+
+/**
+ * The cells clip.
+ *
+ * A fixed-layout table confines a cell's content to the column's
+ * width, but the content is still painted beyond it, so it lands on
+ * the neighbouring column. Every cell the table renders clips its
+ * content.
+ */
+describe("the cell clipping", () => {
+  it("clips the content of every header and every cell", () => {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+
+    for (const head of screen.getAllByRole("columnheader")) {
+      expect(head).toHaveClass("overflow-hidden");
+      expect(head).toHaveClass("text-ellipsis");
+    }
+
+    for (const cell of screen.getAllByRole("cell")) {
+      expect(cell).toHaveClass("overflow-hidden");
+      expect(cell).toHaveClass("text-ellipsis");
+    }
+  });
+});
+
+/**
+ * The layout branches.
+ *
+ * The table is a table from the table breakpoint up (1200px, the
+ * `table:` theme breakpoint): nine columns need about 1,040px of
+ * table width to be readable. Below it every row is a card.
+ */
+describe("the layout branches", () => {
+  it("is a table from the table breakpoint up, and cards below it", () => {
+    render(<Harness />);
+
+    const tableBranch = screen.getByRole("table").parentElement?.parentElement;
+    expect(tableBranch).toHaveClass("hidden");
+    expect(tableBranch).toHaveClass("table:block");
+    expect(tableBranch?.className).not.toContain("md:");
+
+    const cardBranch = screen.getByRole("list");
+    expect(cardBranch).toHaveClass("space-y-2");
+    expect(cardBranch).toHaveClass("table:hidden");
+    expect(cardBranch.className).not.toContain("md:");
+  });
+
+  it("keeps the sort control in the card branch", () => {
+    render(<Harness />);
+
+    const cardBranch = screen.getByRole("list");
+    expect(within(cardBranch).getByLabelText("Sort the rows by")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The card layout, below the table breakpoint.
  *
  * The card is a different view of the row, not a narrower table: the
  * heading column names the row and links to it, the always-shown
@@ -261,6 +412,56 @@ describe("the card layout", () => {
 
     const link = within(card).getByRole("link", { name: "One" });
     expect(link.tagName).toBe("A");
+  });
+
+  it("uses the column's card render for the heading when it has one", () => {
+    const columns: Array<Column<Row>> = [
+      {
+        id: "title",
+        header: "Title",
+        cardHeading: true,
+        render: (row) => `table: ${row.title}`,
+        cardRender: (row) => `card: ${row.title}`,
+      },
+    ];
+    const card = renderCards(columns);
+
+    // The card branch asks the column for its own render.
+    expect(within(card).getByText("card: One")).toBeInTheDocument();
+    expect(within(card).queryByText("table: One")).toBeNull();
+  });
+
+  it("falls back to the column's render when it has no card render", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    expect(within(card).getByRole("heading", { name: "One" })).toBeInTheDocument();
+  });
+
+  it("uses the card render for the other fields too", () => {
+    const columns: Array<Column<Row>> = [
+      { id: "title", header: "Title", cardHeading: true, render: (row) => row.title },
+      { id: "note", header: "Note", render: () => "table note", cardRender: () => "card note" },
+    ];
+    const card = renderCards(columns);
+
+    expect(within(card).getByText("card note")).toBeInTheDocument();
+    expect(within(card).queryByText("table note")).toBeNull();
+  });
+
+  it("lets the card's heading wrap instead of running past the card", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    // The heading and its link must be able to shrink, and the link
+    // must not be a nowrap inline box: a title that cannot wrap used
+    // to run past the card's edge and make the page scroll sideways.
+    const heading = within(card).getByRole("heading", { name: "One" });
+    expect(heading).toHaveClass("min-w-0");
+
+    const link = within(card).getByRole("link", { name: "One" });
+    expect(link).toHaveClass("min-w-0");
+    expect(link).toHaveClass("break-words");
+    expect(link.className).not.toContain("inline-flex");
+    expect(link.className).not.toContain("whitespace-nowrap");
   });
 
   it("shows the always-shown fields, whatever the breakpoint says", () => {

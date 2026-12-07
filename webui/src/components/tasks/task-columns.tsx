@@ -1,7 +1,10 @@
+import { X } from "lucide-react";
+
 import type { Column, EditorProps } from "@/components/table/DataTable";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
 import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
@@ -120,6 +123,67 @@ function projectEditor(projects: ProjectOut[]) {
           ))}
         </SelectContent>
       </Select>
+    );
+  };
+}
+
+/** The options of a date editor. */
+interface DateEditorOptions {
+  /** The type of the input: a day, or a day and a time. */
+  type: "date" | "datetime-local";
+  /** The label of the input, for the screen reader. */
+  label: string;
+  /** The label of the Clear button, for the screen reader. */
+  clearLabel: string;
+}
+
+/**
+ * The editor of a date cell.
+ *
+ * The input is the browser's own: the native picker fires `change`
+ * once a value is picked, and that is when the editor commits.
+ * Escape abandons the draft.
+ *
+ * The Clear button writes the empty draft, which the column reads as
+ * "no value" and sends as an explicit `null` (ADR-038's convention
+ * P). It prevents the default mousedown, so the input does not blur
+ * before the click lands on the button.
+ */
+function dateEditor({ type, label, clearLabel }: DateEditorOptions) {
+  return function DateEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
+    return (
+      <div className="flex items-center gap-1">
+        <input
+          type={type}
+          aria-label={label}
+          autoFocus
+          className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+          value={value}
+          onChange={(event) => {
+            const next = event.target.value;
+            onChange(next);
+            onCommit(next);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              onCancel();
+            }
+          }}
+        />
+        <button
+          type="button"
+          aria-label={clearLabel}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-muted hover:bg-panel-muted hover:text-ink"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            onChange("");
+            onCommit("");
+          }}
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </div>
     );
   };
 }
@@ -248,6 +312,22 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => formatDay(task.hard_deadline),
+      // The deadline is a calendar day for the user. The editor
+      // sends the day form, `hard_deadline_date`, so the API snaps it
+      // the way the task form does. It never sends `hard_deadline`:
+      // the API refuses a body that carries both.
+      edit: editable("deadline")
+        ? {
+            value: (task) => toDayInput(task.hard_deadline),
+            parse: (raw) => parseDayInput(raw),
+            commit: (task, value) => onPatch(task.uid, { hard_deadline_date: value as string | null }),
+            editor: dateEditor({
+              type: "date",
+              label: "The deadline of the task",
+              clearLabel: "Clear the deadline of the task",
+            }),
+          }
+        : undefined,
     },
     {
       id: "assigned",
@@ -255,6 +335,20 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       sortKey: "assigned_date",
       width: ASSIGNED_WEIGHT,
       render: (task) => task.assigned_date ?? "—",
+      // The assigned date is a day on the wire, so the editor's value
+      // is the day itself.
+      edit: editable("assigned")
+        ? {
+            value: (task) => task.assigned_date ?? "",
+            parse: (raw) => parseDayInput(raw),
+            commit: (task, value) => onPatch(task.uid, { assigned_date: value as string | null }),
+            editor: dateEditor({
+              type: "date",
+              label: "The assigned date of the task",
+              clearLabel: "Clear the assigned date of the task",
+            }),
+          }
+        : undefined,
     },
     {
       id: "scheduled",
@@ -272,6 +366,20 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         ) : (
           "—"
         ),
+      // The scheduled start is a datetime on the wire: the editor
+      // reads the browser's local time and sends the UTC instant.
+      edit: editable("scheduled")
+        ? {
+            value: (task) => toLocalInput(task.scheduled_start),
+            parse: (raw) => parseDateTimeInput(raw),
+            commit: (task, value) => onPatch(task.uid, { scheduled_start: value as string | null }),
+            editor: dateEditor({
+              type: "datetime-local",
+              label: "The scheduled start of the task",
+              clearLabel: "Clear the scheduled start of the task",
+            }),
+          }
+        : undefined,
     },
     {
       id: "recurrence",

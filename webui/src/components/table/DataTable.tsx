@@ -51,7 +51,16 @@ export interface EditorProps {
  * written.
  */
 export interface ColumnEdit<T> {
-  /** The text of the cell. It seeds the draft when the cell is edited. */
+  /**
+   * The raw value of the cell. It seeds the draft when the cell is
+   * edited.
+   *
+   * It is the raw value, not the rendered text: a date cell seeds
+   * the draft with the input's own format (`2026-12-08`), and the
+   * empty string means "no value". The table compares the draft with
+   * this value to decide whether anything changed, so the two must be
+   * the same kind of value.
+   */
   value: (row: T) => string;
   /** Read the raw text. Throws when the text is not a valid value. */
   parse: (raw: string) => unknown;

@@ -24,8 +24,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/providers/toast-provider";
+import { toDayInput, toLocalInput } from "@/lib/datetime";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
+import { useToast } from "@/providers/toast-provider";
 
 const FREQUENCIES: RecurrenceFrequency[] = ["daily", "weekly", "monthly", "yearly"];
 const ANCHORS: RecurrenceAnchor[] = ["assigned_date", "hard_deadline", "scheduled_start"];
@@ -44,26 +45,6 @@ export interface TaskFormDialogProps {
   defaultProjectId?: string | null;
   /** The task was saved. */
   onSaved?: (task: TaskOut) => void;
-}
-
-/** The local `datetime-local` value of a timestamp. */
-function toLocalInput(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(
-    date.getMinutes(),
-  )}`;
-}
-
-/** The calendar day of a timestamp, in the browser's timezone. */
-function toDayInput(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 interface TaskFormBodyProps {

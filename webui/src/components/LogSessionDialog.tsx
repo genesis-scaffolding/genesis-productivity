@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { toLocalInput } from "@/lib/datetime";
 import { TIME_LOG_CATEGORIES, categoryLabel } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
 
@@ -33,14 +34,6 @@ const DEFAULT_DURATION = 25;
 
 /** The category the dialog starts with. */
 const DEFAULT_CATEGORY: TimeLogCategory = "work";
-
-/** The local `datetime-local` value of a timestamp. */
-function toLocalInput(value: Date): string {
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(
-    value.getHours(),
-  )}:${pad(value.getMinutes())}`;
-}
 
 export interface LogSessionDialogProps {
   /** The dialog is open. */

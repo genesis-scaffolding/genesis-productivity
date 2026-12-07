@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,11 @@ import { buildTaskColumns } from "./task-columns";
  * The status and the project are edited in the cell, through the
  * vendored select: the editor owns the input, the table owns the
  * mechanics of the edit.
+ *
+ * The three dates are edited in the cell too, through the browser's
+ * own date inputs. The draft is the raw value of the cell: the empty
+ * string is "no value", and a clear is an explicit `null` (ADR-038's
+ * convention P).
  */
 
 const TASK: TaskOut = {
@@ -32,7 +37,25 @@ const TASK: TaskOut = {
   recurrence: null,
 };
 
-function renderColumn(columnId: string, onPatch: (uid: string, body: TaskUpdateBody) => void) {
+/**
+ * A task with the three dates.
+ *
+ * The timestamps are built from local parts, so the tests hold in
+ * every timezone: the deadline is the local day of 2026-12-09 and the
+ * scheduled start is the local 2026-12-10 at 09:30.
+ */
+const DATED_TASK: TaskOut = {
+  ...TASK,
+  assigned_date: "2026-12-08",
+  hard_deadline: new Date(2026, 11, 9, 23, 59).toISOString(),
+  scheduled_start: new Date(2026, 11, 10, 9, 30).toISOString(),
+};
+
+function renderColumn(
+  columnId: string,
+  onPatch: (uid: string, body: TaskUpdateBody) => void,
+  options: { task?: TaskOut; onEditError?: (message: string) => void } = {},
+) {
   const columns = buildTaskColumns({
     projects: [],
     showProject: true,
@@ -44,7 +67,7 @@ function renderColumn(columnId: string, onPatch: (uid: string, body: TaskUpdateB
   render(
     <DataTable<TaskOut>
       columns={[column]}
-      rows={[TASK]}
+      rows={[options.task ?? TASK]}
       getRowId={(task) => task.uid}
       sort={[]}
       onSortChange={vi.fn()}
@@ -52,8 +75,33 @@ function renderColumn(columnId: string, onPatch: (uid: string, body: TaskUpdateB
       pageSize={50}
       total={1}
       onPageChange={vi.fn()}
+      onEditError={options.onEditError}
     />,
   );
+}
+
+/**
+ * The button of the cell under test.
+ *
+ * The table's row holds one button: the cell. The card layout (below
+ * md) holds no button, so the row is the only place the cell is.
+ */
+function cellButton(): HTMLElement {
+  const rows = screen.getAllByRole("row");
+  const row = rows[rows.length - 1] as HTMLElement;
+  return within(row).getAllByRole("button")[0] as HTMLElement;
+}
+
+/**
+ * Force a value into an input.
+ *
+ * The browser's date input refuses a value that is not a date, so a
+ * malformed value is not reachable through the picker. The test forces
+ * one, to prove that the refusal reaches the user and that nothing is
+ * written.
+ */
+function forceValue(input: HTMLElement, value: string) {
+  Object.defineProperty(input, "value", { configurable: true, writable: true, value });
 }
 
 describe("the task cell editors", () => {
@@ -101,5 +149,187 @@ describe("the task cell editors", () => {
 
     // The value did not change, so nothing is written.
     expect(onPatch).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The inline date editors.
+ *
+ * A date cell is edited in place: the input is the browser's own, and
+ * the Clear button writes the empty draft, which the column sends as
+ * an explicit `null`.
+ */
+describe("the inline date editors", () => {
+  it("sends the assigned date the user picks", () => {
+    const onPatch = vi.fn();
+    renderColumn("assigned", onPatch);
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The assigned date of the task");
+
+    // The native picker fires `change` once a date is picked.
+    fireEvent.change(input, { target: { value: "2026-12-08" } });
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", { assigned_date: "2026-12-08" });
+  });
+
+  it("clears the assigned date with an explicit null, and nothing else", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("assigned", onPatch, { task: DATED_TASK });
+
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the assigned date of the task"));
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", { assigned_date: null });
+  });
+
+  it("sends nothing when the assigned date is unchanged", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("assigned", onPatch);
+
+    // The cell has no date: the draft is already the empty value, so
+    // clearing it changes nothing and nothing is written.
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the assigned date of the task"));
+
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a malformed assigned date with a message", () => {
+    const onPatch = vi.fn();
+    const onEditError = vi.fn();
+    renderColumn("assigned", onPatch, { task: DATED_TASK, onEditError });
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The assigned date of the task");
+    forceValue(input, "2026-13-45");
+    fireEvent.change(input);
+
+    // The value is refused and nothing is written.
+    expect(onPatch).not.toHaveBeenCalled();
+    expect(onEditError).toHaveBeenCalledWith(expect.stringContaining("is not a date"));
+  });
+
+  it("abandons the draft when the user presses Escape", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("assigned", onPatch, { task: DATED_TASK });
+
+    await user.click(cellButton());
+    expect(screen.getByLabelText("The assigned date of the task")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    // The editor is gone and nothing was written.
+    expect(screen.queryByLabelText("The assigned date of the task")).toBeNull();
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("sends the deadline as a day, and never as a datetime", () => {
+    const onPatch = vi.fn();
+    renderColumn("deadline", onPatch, { task: DATED_TASK });
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The deadline of the task");
+    fireEvent.change(input, { target: { value: "2026-12-11" } });
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", { hard_deadline_date: "2026-12-11" });
+
+    // The API refuses a body that carries both forms.
+    const body = onPatch.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty("hard_deadline");
+  });
+
+  it("clears the deadline with an explicit null, and nothing else", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("deadline", onPatch, { task: DATED_TASK });
+
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the deadline of the task"));
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", { hard_deadline_date: null });
+  });
+
+  it("sends nothing when the deadline is unchanged", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("deadline", onPatch);
+
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the deadline of the task"));
+
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a malformed deadline with a message", () => {
+    const onPatch = vi.fn();
+    const onEditError = vi.fn();
+    renderColumn("deadline", onPatch, { task: DATED_TASK, onEditError });
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The deadline of the task");
+    forceValue(input, "2026-02-30");
+    fireEvent.change(input);
+
+    expect(onPatch).not.toHaveBeenCalled();
+    expect(onEditError).toHaveBeenCalledWith(expect.stringContaining("is not a date"));
+  });
+
+  it("sends the scheduled start as a UTC instant", () => {
+    const onPatch = vi.fn();
+    renderColumn("scheduled", onPatch, { task: DATED_TASK });
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The scheduled start of the task");
+    fireEvent.change(input, { target: { value: "2026-12-11T09:30" } });
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", {
+      scheduled_start: new Date(2026, 11, 11, 9, 30).toISOString(),
+    });
+  });
+
+  it("clears the scheduled start with an explicit null, and nothing else", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("scheduled", onPatch, { task: DATED_TASK });
+
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the scheduled start of the task"));
+
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith("t-1", { scheduled_start: null });
+  });
+
+  it("sends nothing when the scheduled start is unchanged", async () => {
+    const user = userEvent.setup();
+    const onPatch = vi.fn();
+    renderColumn("scheduled", onPatch);
+
+    await user.click(cellButton());
+    await user.click(screen.getByLabelText("Clear the scheduled start of the task"));
+
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a malformed scheduled start with a message", () => {
+    const onPatch = vi.fn();
+    const onEditError = vi.fn();
+    renderColumn("scheduled", onPatch, { task: DATED_TASK, onEditError });
+
+    fireEvent.click(cellButton());
+    const input = screen.getByLabelText("The scheduled start of the task");
+    forceValue(input, "2026-13-45T09:30");
+    fireEvent.change(input);
+
+    expect(onPatch).not.toHaveBeenCalled();
+    expect(onEditError).toHaveBeenCalledWith(expect.stringContaining("is not a date and a time"));
   });
 });

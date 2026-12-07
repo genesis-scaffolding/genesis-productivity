@@ -163,7 +163,7 @@ export function TaskTable({
   selectable = false,
   bulkActions,
   openHref,
-  editableColumns = ["title", "status", "priority", "project"],
+  editableColumns = ["title", "status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
 }: TaskTableProps) {

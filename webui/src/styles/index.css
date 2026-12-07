@@ -137,6 +137,18 @@
     height: 100%;
   }
 
+  /* The document never scrolls.
+     The app frame is the app: it is sized to the visible area and it
+     does not move, so the document is locked. Only the content
+     scrolls, inside the frame. The two pages outside the frame (the
+     sign-in page and the setup wizard) bring their own scroll
+     container, so they still scroll. */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     font-family: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;

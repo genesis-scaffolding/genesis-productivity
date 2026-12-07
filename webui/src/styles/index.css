@@ -8,11 +8,14 @@
 
 @theme inline {
   /* The breakpoint of the wide data tables.
-     The task table has nine columns and needs about 1,040px of table
-     width to be readable, so it is a table from 1200px up. Below that
+     The task table has nine columns and needs about 1,010px of table
+     width to be readable, and the table is as wide as the content
+     column: with the sidebar open that is 320px less than the
+     viewport. The table is therefore a table from 1344px up, which
+     is the width at which it fits without being cut off. Below that
      the rows are cards. It is a theme value, so the rule is named
      instead of being a magic number in a class. */
-  --breakpoint-table: 75rem;
+  --breakpoint-table: 84rem;
 
   --color-canvas: var(--canvas);
   --color-panel: var(--panel);

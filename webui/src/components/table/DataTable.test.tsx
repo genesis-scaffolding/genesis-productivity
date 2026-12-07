@@ -195,16 +195,18 @@ describe("the generic table", () => {
 /**
  * The column widths.
  *
- * The widths are weights: the table normalises the weights of the
- * columns it was given, so the visible columns always fill the table.
- * The layout is then fixed, so the content of a cell cannot move a
+ * The widths are pixel widths: a badge, a date and an icon have a
+ * size, and a share squeezes them at a narrow table. The flexible
+ * column takes what the fixed columns leave, and the table has a
+ * minimum width so the flexible column never collapses to nothing.
+ * The layout is fixed, so the content of a cell cannot move a
  * column.
  */
 describe("the column widths", () => {
-  const WEIGHTED_COLUMNS: Array<Column<Row>> = [
-    { id: "title", header: "Title", width: 32, render: (row) => row.title },
-    { id: "status", header: "Status", width: 12, render: () => "Needs action" },
-    { id: "priority", header: "Priority", width: 8, render: () => "5" },
+  const SIZED_COLUMNS: Array<Column<Row>> = [
+    { id: "title", header: "Title", flexible: true, minWidth: 140, render: (row) => row.title },
+    { id: "status", header: "Status", width: 125, render: () => "Needs action" },
+    { id: "priority", header: "Priority", width: 86, render: () => "5" },
   ];
 
   function renderTable(columns: Array<Column<Row>>, selectable = false) {
@@ -225,53 +227,44 @@ describe("the column widths", () => {
     return screen.getAllByRole("columnheader");
   }
 
-  it("renders the widths of the columns it was given, normalised to 100%", () => {
-    const heads = renderTable(WEIGHTED_COLUMNS);
+  it("gives every sized column the width it asked for", () => {
+    const heads = renderTable(SIZED_COLUMNS);
 
-    // 32 + 12 + 8 = 52: the shares of the weights.
-    expect(heads.map((head) => head.style.width)).toEqual([
-      "61.5385%",
-      "23.0769%",
-      "15.3846%",
-    ]);
-
-    const total = heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0);
-    expect(total).toBeCloseTo(100);
+    expect(heads.map((head) => head.style.width)).toEqual(["", "125px", "86px"]);
   });
 
-  it("uses the fixed layout when every column declares a weight", () => {
-    renderTable(WEIGHTED_COLUMNS);
+  it("leaves the flexible column to take what is left", () => {
+    const heads = renderTable(SIZED_COLUMNS);
+
+    expect(heads[0]?.style.width).toBe("");
+  });
+
+  it("uses the fixed layout when the columns have widths", () => {
+    renderTable(SIZED_COLUMNS);
 
     // The content of a cell cannot move a column: the widths are the
     // same on every page.
     expect(screen.getByRole("table")).toHaveClass("table-fixed");
   });
 
-  it("keeps the automatic layout when a column declares no weight", () => {
+  it("keeps the automatic layout when a column declares no width", () => {
     const heads = renderTable(COLUMNS);
 
     expect(screen.getByRole("table")).not.toHaveClass("table-fixed");
     expect(heads[0]?.style.width).toBe("");
   });
 
-  it("takes the selection column out of the width the columns share", () => {
-    const heads = renderTable(WEIGHTED_COLUMNS, true);
+  it("gives the selection column a strip of its own", () => {
+    const heads = renderTable(SIZED_COLUMNS, true);
 
-    // The selection column is a strip of its own.
-    expect(heads[0]?.style.width).toBe("3.2895%");
+    expect(heads[0]?.style.width).toBe("40px");
+  });
 
-    // The other columns share what is left of the table.
-    const shares = heads
-      .slice(1)
-      .map((head) => Number.parseFloat(head.style.width) / 100);
-    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1 - 0.032895);
+  it("is never narrower than its columns and the least the title is worth", () => {
+    renderTable(SIZED_COLUMNS, true);
 
-    // Every width is a plain percentage: a fixed-layout table does
-    // not honour a calc() width, so it would give every column the
-    // same width.
-    for (const head of heads) {
-      expect(head.style.width).toMatch(/^[0-9.]+%$/);
-    }
+    // 125 + 86 + the selection strip of 40, plus the title's floor.
+    expect(screen.getByRole("table").style.minWidth).toBe("391px");
   });
 });
 

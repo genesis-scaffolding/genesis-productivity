@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 
-import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/table/DataTable";import { StatusBadge } from "@/components/StatusBadge";
+import { StatusBadge } from "@/components/StatusBadge";
+import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/table/DataTable";
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
@@ -83,49 +84,54 @@ const NO_PROJECT = "none";
  * column a reader has to read, and a truncated title makes the row
  * hard to tell apart from its neighbours.
  */
-const TITLE_WEIGHT = 77;
-const STATUS_WEIGHT = 26;
-const PRIORITY_WEIGHT = 23;
-const PROJECT_WEIGHT = 50;
-const DEADLINE_WEIGHT = 24;
-const ASSIGNED_WEIGHT = 24;
-const SCHEDULED_WEIGHT = 28;
-const RECURRENCE_WEIGHT = 30;
+const STATUS_WIDTH = 125;
+const PRIORITY_WIDTH = 84;
+const PROJECT_WIDTH = 140;
+const DEADLINE_WIDTH = 88;
+const ASSIGNED_WIDTH = 108;
+const SCHEDULED_WIDTH = 115;
+const RECURRENCE_WIDTH = 115;
 
 /**
- * The weight of the actions column.
+ * The width of the actions column.
  *
- * It carries the row's button, so it is wide enough for the button
- * and the cell's padding. It is deliberately small: the column holds
- * one icon, and the room is worth more to the title.
+ * It carries the row's button, so it is as wide as the button and
+ * the cell's padding and a little more.
  */
-export const ACTIONS_WEIGHT = 12;
+export const ACTIONS_WIDTH = 46;
 
 /**
- * The width of the table the weights are designed for.
+ * The least the title column is worth.
  *
- * The weights are shares, so the columns are this wide at this table
- * width and scale with the table above it.
+ * The title is the flexible column: it takes the width the other
+ * columns leave. It has a floor, so a narrow table gives it a
+ * scrollbar of its own rather than a title of nothing.
+ */
+export const TITLE_MIN_WIDTH = 150;
+
+/**
+ * The width of the table the widths are designed for.
+ *
+ * It is the widest table the app renders: the content column is
+ * capped at 1280px and the gutters take 32px on each side.
  */
 export const TASK_TABLE_DESIGN_WIDTH = TABLE_DESIGN_WIDTH;
 
 /**
- * The width of every task column at the design width, in pixels.
+ * The narrowest table the app renders, in pixels.
  *
- * They are the widths the columns need: the header of a column, plus
- * the cell's padding. The title takes what the other columns leave.
+ * The table breakpoint is 1200px, the sidebar is 256px and the
+ * gutters take 32px on each side, so the content column is 880px at
+ * the narrowest table. A column whose width is a share has to fit its
+ * content at this width, not at the design width.
  */
-export const TASK_COLUMN_WIDTHS: Record<string, number> = {
-  title: 308,
-  status: 104,
-  priority: 92,
-  project: 200,
-  deadline: 96,
-  assigned: 96,
-  scheduled: 112,
-  recurrence: 120,
-  actions: 48,
-};
+export const TASK_TABLE_NARROWEST_WIDTH = 880;
+
+/**
+ * The width the actions cell needs: the button and the cell's
+ * padding.
+ */
+export const ACTIONS_CELL_MIN_WIDTH = 44;
 
 function statusEditor({ value, onChange, onCommit, onCancel }: EditorProps) {
   return (
@@ -269,7 +275,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "title",
       header: "Title",
       sortKey: "title",
-      width: TITLE_WEIGHT,
+      flexible: true,
+      minWidth: TITLE_MIN_WIDTH,
       // The card's heading: the title names the task, so it is the
       // heading of the card and the link to the task (plan 7.7).
       cardHeading: true,
@@ -305,7 +312,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "status",
       header: "Status",
       sortKey: "status",
-      width: STATUS_WEIGHT,
+      width: STATUS_WIDTH,
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => (
@@ -337,7 +344,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Priority",
       sortKey: "priority",
       align: "right",
-      width: PRIORITY_WEIGHT,
+      width: PRIORITY_WIDTH,
       render: (task) => String(task.priority ?? 5),
       edit: editable("priority")
         ? {
@@ -360,7 +367,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "project",
       header: "Project",
       sortKey: "project_id",
-      width: PROJECT_WEIGHT,
+      width: PROJECT_WIDTH,
       render: (task) => {
         const label = projectLabel(projects, task.project_id);
         const { prefix, label: name } = splitProjectName(label);
@@ -407,10 +414,35 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
 
   columns.push(
     {
+      id: "assigned",
+      header: "Assigned",
+      sortKey: "assigned_date",
+      width: ASSIGNED_WIDTH,
+      // The assigned date is always shown on the card: it is the date
+      // the human works by, so it belongs with the status and the
+      // deadline, not in the list of the rest.
+      cardAlways: true,
+      render: (task) => task.assigned_date ?? "—",
+      // The assigned date is a day on the wire, so the editor's value
+      // is the day itself.
+      edit: editable("assigned")
+        ? {
+            value: (task) => task.assigned_date ?? "",
+            parse: (raw) => parseDayInput(raw),
+            commit: (task, value) => onPatch(task.uid, { assigned_date: value as string | null }),
+            editor: dateEditor({
+              type: "date",
+              label: "The assigned date of the task",
+              clearLabel: "Clear the assigned date of the task",
+            }),
+          }
+        : undefined,
+    },
+    {
       id: "deadline",
       header: "Deadline",
       sortKey: "hard_deadline",
-      width: DEADLINE_WEIGHT,
+      width: DEADLINE_WIDTH,
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => formatDay(task.hard_deadline),
@@ -432,31 +464,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         : undefined,
     },
     {
-      id: "assigned",
-      header: "Assigned",
-      sortKey: "assigned_date",
-      width: ASSIGNED_WEIGHT,
-      render: (task) => task.assigned_date ?? "—",
-      // The assigned date is a day on the wire, so the editor's value
-      // is the day itself.
-      edit: editable("assigned")
-        ? {
-            value: (task) => task.assigned_date ?? "",
-            parse: (raw) => parseDayInput(raw),
-            commit: (task, value) => onPatch(task.uid, { assigned_date: value as string | null }),
-            editor: dateEditor({
-              type: "date",
-              label: "The assigned date of the task",
-              clearLabel: "Clear the assigned date of the task",
-            }),
-          }
-        : undefined,
-    },
-    {
       id: "scheduled",
       header: "Scheduled",
       sortKey: "scheduled_start",
-      width: SCHEDULED_WEIGHT,
+      width: SCHEDULED_WIDTH,
       render: (task) =>
         task.scheduled_start ? (
           <span className="block truncate">
@@ -486,7 +497,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     {
       id: "recurrence",
       header: "Recurrence",
-      width: RECURRENCE_WEIGHT,
+      width: RECURRENCE_WIDTH,
       render: (task) => {
         const label = recurrenceLabel(task);
         if (!label) return "—";

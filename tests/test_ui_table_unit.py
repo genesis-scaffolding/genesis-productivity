@@ -21,7 +21,7 @@ that binds the editor widget to the rows it was rendered with.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -33,6 +33,7 @@ from genesis.ui._table import (
 )
 
 _DATETIME_MAX_UTC = datetime.max.replace(tzinfo=UTC)
+_DATE_MAX = date.max
 SORT_KEYS: list[tuple[str, object] | tuple[str, object, bool]] = [
     ("hard_deadline", _DATETIME_MAX_UTC),
     ("priority", 5),
@@ -315,7 +316,7 @@ def test_cache_hit_with_empty_tasks_returns_full_cache() -> None:
 def test_default_sort_keys_constant_is_three_levels() -> None:
     """Guard against accidental edits to TASK_TABLE_DEFAULT_SORT_KEYS."""
     fields = [entry[0] for entry in TASK_TABLE_DEFAULT_SORT_KEYS]
-    assert fields == ["hard_deadline", "priority", "created"]
+    assert fields == ["assigned_date", "priority", "created"]
 
 
 def test_default_sort_keys_priority_is_descending() -> None:
@@ -328,7 +329,7 @@ def test_default_sort_keys_priority_is_descending() -> None:
 @pytest.mark.parametrize(
     "field,expected",
     [
-        ("hard_deadline", _DATETIME_MAX_UTC),
+        ("assigned_date", _DATE_MAX),
         ("priority", 5),
         ("created", _DATETIME_MAX_UTC),
     ],

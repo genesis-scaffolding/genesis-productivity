@@ -120,6 +120,7 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 describe("the task table's selection", () => {
@@ -231,5 +232,53 @@ describe("the task table's editable cells", () => {
     // The scheduled start: the other cell without a value.
     await user.click(screen.getAllByRole("button", { name: "—" })[1] as HTMLElement);
     expect(screen.getByLabelText("The scheduled start of the task")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The columns.
+ *
+ * Every column is on by default: the human asked for the whole set,
+ * and the assigned date in particular is the one he works by. A
+ * browser that had never been asked anything holds the set the table
+ * used to show by default, which is written on every mount, so that
+ * set moves to the new one. A choice the human made is kept.
+ */
+describe("the task table's columns", () => {
+  it("shows every column when the browser holds nothing", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.getByRole("columnheader", { name: /assigned/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /scheduled/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /recurrence/i })).toBeInTheDocument();
+  });
+
+  it("moves a browser that held the old default to the new one", () => {
+    window.localStorage.setItem(
+      "genesis.tasks.columns",
+      JSON.stringify(["title", "status", "priority", "project", "deadline"]),
+    );
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.getByRole("columnheader", { name: /assigned/i })).toBeInTheDocument();
+  });
+
+  it("keeps a choice the human made", () => {
+    window.localStorage.setItem(
+      "genesis.tasks.columns",
+      JSON.stringify({ v: 2, columns: ["title", "status"] }),
+    );
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.queryByRole("columnheader", { name: /assigned/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /title/i })).toBeInTheDocument();
+  });
+
+  it("keeps a choice the human made in the old format", () => {
+    window.localStorage.setItem("genesis.tasks.columns", JSON.stringify(["title", "status"]));
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    expect(screen.queryByRole("columnheader", { name: /assigned/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /title/i })).toBeInTheDocument();
   });
 });

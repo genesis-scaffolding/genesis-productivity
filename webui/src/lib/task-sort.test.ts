@@ -18,7 +18,7 @@ describe("the task sort", () => {
     // The same three levels live in genesis/core/sorting.py, which the
     // API's task list uses as its default.
     expect(TASK_TABLE_DEFAULT_SORT).toEqual([
-      { field: "hard_deadline", direction: "asc" },
+      { field: "assigned_date", direction: "asc" },
       { field: "priority", direction: "desc" },
       { field: "created", direction: "asc" },
     ]);
@@ -27,7 +27,7 @@ describe("the task sort", () => {
   it("round-trips through the URL", () => {
     const params = taskSortToSearchParams(TASK_TABLE_DEFAULT_SORT);
     expect(params.getAll("sort")).toEqual([
-      "hard_deadline:asc",
+      "assigned_date:asc",
       "priority:desc",
       "created:asc",
     ]);
@@ -82,7 +82,19 @@ describe("the task columns", () => {
     expect(TASK_COLUMN_IDS).toContain("recurrence");
   });
 
-  it("shows the title, the status, the priority, the project and the deadline by default", () => {
-    expect(DEFAULT_TASK_COLUMNS).toEqual(["title", "status", "priority", "project", "deadline"]);
+  it("shows every column by default", () => {
+    // The human asked for the whole set: the assigned date in
+    // particular is the one he works by.
+    expect(DEFAULT_TASK_COLUMNS).toEqual([
+      "title",
+      "status",
+      "assigned",
+      "deadline",
+      "priority",
+      "project",
+      "scheduled",
+      "recurrence",
+    ]);
+    expect([...DEFAULT_TASK_COLUMNS].sort()).toEqual([...TASK_COLUMN_IDS].sort());
   });
 });

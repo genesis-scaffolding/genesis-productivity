@@ -504,7 +504,7 @@ def delete_project(
     response_model=TaskListOut,
     description=(
         "List the tasks.\n\n"
-        "The default sort is the shared task table sort: `hard_deadline` ascending, "
+        "The default sort is the shared task table sort: `assigned_date` ascending, "
         "`priority` descending, `created` ascending.\n\n"
         f"{COLLECTION_DESCRIPTION}"
     ),

@@ -99,7 +99,12 @@ export interface TaskTableProps {
   // --- the selection and the actions -------------------------------------
   /** The table offers the selection. */
   selectable?: boolean;
-  /** The bulk actions the bar offers. */
+  /**
+   * The bulk actions the bar offers.
+   *
+   * The list covers the surface's actions too: the date action
+   * carries the assigned date, the deadline and the scheduled start.
+   */
   bulkActions?: TaskBulkActionId[];
   /**
    * Where the "Open" affordance of a row points.
@@ -290,8 +295,13 @@ export function TaskTable({
     return [...onPage, ...offPage];
   }, [rows, selectedIds, offPageQueries]);
 
+  // The bulk bar is fixed to the bottom of the screen, so the list
+  // needs room under it: without the room the last row of the table
+  // hides behind the bar.
+  const bulkBarRoom = selectable && selectedIds.size > 0 ? "pb-24 md:pb-14" : "";
+
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${bulkBarRoom}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ink-muted">
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}

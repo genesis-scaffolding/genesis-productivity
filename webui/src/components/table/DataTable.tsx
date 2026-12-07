@@ -122,6 +122,16 @@ export interface Column<T> {
    * needs at a glance; they are shown whatever `hideBelow` says.
    */
   cardAlways?: boolean;
+  /**
+   * The cell's render in the card layout.
+   *
+   * Absent means the same render as the table. A card is a different
+   * view of the row, not a narrower table: a column that reads well
+   * on one line in the table may need to wrap on a card, and a
+   * `truncate`d render cannot wrap at all. The card layout asks for
+   * its own render when it needs one.
+   */
+  cardRender?: (row: T, ctx: { selected: boolean }) => ReactNode;
 }
 
 export interface DataTableProps<T> {
@@ -577,16 +587,20 @@ export function DataTable<T>({
                       an editable cell here: the table branch owns
                       the editing, the card branch owns the reading. */}
                   {headingColumn ? (
-                    <h3 className="text-base leading-snug font-semibold text-ink">
+                    <h3 className="min-w-0 text-base leading-snug font-semibold text-ink">
                       {headingColumn.cardHref ? (
                         <Link
                           to={headingColumn.cardHref(row)}
-                          className="inline-flex min-h-11 min-w-0 items-center hover:text-brand"
+                          className="inline-block min-h-11 min-w-0 max-w-full break-words hover:text-brand"
                         >
-                          {headingColumn.render(row, { selected: isSelected })}
+                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                            selected: isSelected,
+                          })}
                         </Link>
                       ) : (
-                        headingColumn.render(row, { selected: isSelected })
+                        (headingColumn.cardRender ?? headingColumn.render)(row, {
+                          selected: isSelected,
+                        })
                       )}
                     </h3>
                   ) : null}
@@ -601,7 +615,7 @@ export function DataTable<T>({
                             {column.header}
                           </span>
                           <span className="min-w-0 text-sm">
-                            {column.render(row, { selected: isSelected })}
+                            {(column.cardRender ?? column.render)(row, { selected: isSelected })}
                           </span>
                         </div>
                       ))}
@@ -620,7 +634,7 @@ export function DataTable<T>({
                       <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
                         {column.header}
                       </span>
-                      <span className="min-w-0 text-right text-sm">{column.render(row, { selected: isSelected })}</span>
+                      <span className="min-w-0 text-right text-sm">{(column.cardRender ?? column.render)(row, { selected: isSelected })}</span>
                     </div>
                   ))}
                 </div>

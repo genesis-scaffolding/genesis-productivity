@@ -414,6 +414,56 @@ describe("the card layout", () => {
     expect(link.tagName).toBe("A");
   });
 
+  it("uses the column's card render for the heading when it has one", () => {
+    const columns: Array<Column<Row>> = [
+      {
+        id: "title",
+        header: "Title",
+        cardHeading: true,
+        render: (row) => `table: ${row.title}`,
+        cardRender: (row) => `card: ${row.title}`,
+      },
+    ];
+    const card = renderCards(columns);
+
+    // The card branch asks the column for its own render.
+    expect(within(card).getByText("card: One")).toBeInTheDocument();
+    expect(within(card).queryByText("table: One")).toBeNull();
+  });
+
+  it("falls back to the column's render when it has no card render", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    expect(within(card).getByRole("heading", { name: "One" })).toBeInTheDocument();
+  });
+
+  it("uses the card render for the other fields too", () => {
+    const columns: Array<Column<Row>> = [
+      { id: "title", header: "Title", cardHeading: true, render: (row) => row.title },
+      { id: "note", header: "Note", render: () => "table note", cardRender: () => "card note" },
+    ];
+    const card = renderCards(columns);
+
+    expect(within(card).getByText("card note")).toBeInTheDocument();
+    expect(within(card).queryByText("table note")).toBeNull();
+  });
+
+  it("lets the card's heading wrap instead of running past the card", () => {
+    const card = renderCards(HEADING_COLUMNS);
+
+    // The heading and its link must be able to shrink, and the link
+    // must not be a nowrap inline box: a title that cannot wrap used
+    // to run past the card's edge and make the page scroll sideways.
+    const heading = within(card).getByRole("heading", { name: "One" });
+    expect(heading).toHaveClass("min-w-0");
+
+    const link = within(card).getByRole("link", { name: "One" });
+    expect(link).toHaveClass("min-w-0");
+    expect(link).toHaveClass("break-words");
+    expect(link.className).not.toContain("inline-flex");
+    expect(link.className).not.toContain("whitespace-nowrap");
+  });
+
   it("shows the always-shown fields, whatever the breakpoint says", () => {
     const card = renderCards(HEADING_COLUMNS);
 

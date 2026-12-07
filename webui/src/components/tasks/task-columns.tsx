@@ -279,6 +279,16 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
           {task.title}
         </span>
       ),
+      // The card's heading wraps instead of truncating. A card is a
+      // different view of the row: on a phone the title has the whole
+      // width, so there is no reason to cut it off, and a truncated
+      // title used to run past the card's edge and make the page
+      // scroll sideways.
+      cardRender: (task) => (
+        <span className="block break-words font-medium whitespace-normal text-ink">
+          {task.title}
+        </span>
+      ),
       edit: editable("title")
         ? {
             value: (task) => task.title,
@@ -365,6 +375,22 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
               </span>
             ) : null}
             <span className="min-w-0 truncate">{name}</span>
+          </span>
+        );
+      },
+      // The card has the whole width for the project, so the name
+      // wraps there instead of being cut off.
+      cardRender: (task) => {
+        const label = projectLabel(projects, task.project_id);
+        const { prefix, label: name } = splitProjectName(label);
+        return (
+          <span className="flex min-w-0 flex-wrap items-center gap-1" title={label}>
+            {prefix ? (
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+                {prefix}
+              </span>
+            ) : null}
+            <span className="min-w-0 break-words whitespace-normal">{name}</span>
           </span>
         );
       },

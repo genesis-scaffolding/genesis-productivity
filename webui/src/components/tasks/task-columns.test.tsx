@@ -352,6 +352,38 @@ describe("the inline date editors", () => {
  * fits its cell and the content of a cell never spills into the
  * neighbouring column. The title takes what the other columns leave.
  */
+describe("the card render of the task columns", () => {
+  it("wraps the title on a card instead of truncating it", () => {
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: false,
+      onPatch: vi.fn(),
+    });
+    const title = columns.find((column) => column.id === "title");
+
+    expect(title?.cardRender).toBeDefined();
+    const rendered = render(<>{title?.cardRender?.(TASK, { selected: false })}</>);
+
+    // A truncated title cannot wrap, and a nowrap title used to run
+    // past the card's edge.
+    expect(rendered.container.querySelector(".truncate")).toBeNull();
+    expect(rendered.container.querySelector(".break-words")).not.toBeNull();
+    expect(rendered.container.textContent).toContain(TASK.title);
+  });
+
+  it("keeps the table's title truncated", () => {
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: false,
+      onPatch: vi.fn(),
+    });
+    const title = columns.find((column) => column.id === "title");
+
+    const rendered = render(<>{title?.render(TASK, { selected: false })}</>);
+    expect(rendered.container.querySelector(".truncate")).not.toBeNull();
+  });
+});
+
 describe("the task column widths", () => {
   const COLUMN_IDS = [
     "title",

@@ -5,6 +5,7 @@ import {
   offsetToPage,
   pageFromSearchParams,
   pageToOffset,
+  statusSelectionLabel,
   taskFiltersEqual,
   taskFiltersFromSearchParams,
   taskFiltersToSearchParams,
@@ -96,5 +97,31 @@ describe("the status filter", () => {
   it("round-trips the every-status marker", () => {
     const filter = { statuses: [], all: true };
     expect(taskStatusFilterFromSearchParams(taskStatusFilterToSearchParams(filter))).toEqual(filter);
+  });
+});
+
+/**
+ * The label of a status selection.
+ *
+ * The control shows the selection on its trigger, so an active filter
+ * is visible without reading the list.
+ */
+describe("the status selection's label", () => {
+  it("says 'All' when every status is selected", () => {
+    expect(statusSelectionLabel({ statuses: [], all: true })).toBe("All");
+  });
+
+  it("says 'All' when nothing is selected", () => {
+    expect(statusSelectionLabel({ statuses: [], all: false })).toBe("All");
+  });
+
+  it("names the one status that is selected", () => {
+    expect(statusSelectionLabel({ statuses: ["in-progress"], all: false })).toBe("In progress");
+  });
+
+  it("names the first status and counts the others", () => {
+    expect(statusSelectionLabel({ statuses: ["needs-action", "in-progress"], all: false })).toBe(
+      "Needs action +1",
+    );
   });
 });

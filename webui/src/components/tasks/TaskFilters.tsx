@@ -1,30 +1,39 @@
-import { useEffect, useRef } from "react";
-import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Search, SlidersHorizontal } from "lucide-react";
 
 import { useProjects } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
 import {
   EMPTY_TASK_FILTERS,
-  type TaskFilters,
+  type TaskFilters as TaskFilterSet,
   type TaskStatusFilter,
 } from "@/lib/filters";
-import { TASK_STATUSES, statusLabel } from "@/lib/status";
+import { statusLabel } from "@/lib/status";
+import { TaskFilterSheet } from "./TaskFilterSheet";
+import {
+  FilterChip,
+  TaskDeadlineWindow,
+  TaskProjectControl,
+  TaskStatusControl,
+} from "./task-filter-controls";
 
 export interface TaskFiltersProps {
   /** The user's filters. The caller reads them from the URL. */
-  filters: TaskFilters;
+  filters: TaskFilterSet;
   /** The filter change. The caller writes it back to the URL. */
-  onFiltersChange: (filters: TaskFilters) => void;
+  onFiltersChange: (filters: TaskFilterSet) => void;
   /** The status filter. */
   status: TaskStatusFilter;
   /** The status filter change. */
   onStatusChange: (status: TaskStatusFilter) => void;
   /** The filters the caller fixed; their controls are hidden. */
-  hiddenFilters?: Array<keyof TaskFilters>;
+  hiddenFilters?: Array<keyof TaskFilterSet>;
   /** The filters the caller fixed; they are shown as a read-only chip. */
-  fixedFilters?: TaskFilters;
+  fixedFilters?: TaskFilterSet;
 }
 
 /**
@@ -33,6 +42,20 @@ export interface TaskFiltersProps {
  * The filter state is the caller's: it lives in the URL, so a filtered
  * list is shareable and the back button restores it. The controls only
  * report a change.
+ *
+ * The header is **two layouts**, not one layout that is squeezed:
+ *
+ * - on the phone it is one row - the search field and a "Filters (N)"
+ *   button - and the active filters are chips under the row. The
+ *   button opens a bottom sheet with the status list, the project
+ *   list and the deadline window. The status line never wraps and
+ *   the content never scrolls sideways;
+ * - on the desktop it is an organised block: the search field grows
+ *   to fill the row, the status and the project are controls that
+ *   say what they hold, and a "Filters" button opens a popover with
+ *   the deadline window.
+ *
+ * The sort is not here: the table owns it (ADR-037, decision D5).
  */
 export function TaskFilters({
   filters,
@@ -42,8 +65,10 @@ export function TaskFilters({
   hiddenFilters = [],
   fixedFilters,
 }: TaskFiltersProps) {
+  const isDesktop = useMediaQuery(MD_UP);
   const projectsQuery = useProjects();
   const projects = projectsQuery.data?.items ?? [];
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   // The search box is uncontrolled: the text belongs to the user while
   // they type, and the URL owns the filter. The debounce writes the
@@ -72,135 +97,200 @@ export function TaskFilters({
     }, 300);
   }
 
-  function toggleStatus(value: string) {
-    if (status.all) {
-      onStatusChange({ statuses: [value], all: false });
-      return;
-    }
-    const statuses = status.statuses.includes(value)
-      ? status.statuses.filter((candidate) => candidate !== value)
-      : [...status.statuses, value];
-    onStatusChange({ statuses, all: false });
+  /** One filter changes; the rest of the set stays as it is. */
+  function setFilter(patch: Partial<TaskFilterSet>) {
+    onFiltersChange({ ...filters, ...patch });
   }
 
-  const hasSearch = filters.q !== "";
-  const hasWindow = filters.from !== "" || filters.to !== "";
+  /**
+   * A status is removed from the selection.
+   *
+   * The last one goes means every status: the URL says `status=all`,
+   * so the list does not fall back to the page's default behind the
+   * user's back.
+   */
+  function removeStatus(value: string) {
+    const selected = status.all ? [] : status.statuses;
+    const next = selected.filter((candidate) => candidate !== value);
+    onStatusChange(next.length === 0 ? { statuses: [], all: true } : { statuses: next, all: false });
+  }
 
-  return (
-    <div className="space-y-3">
-      {/* The status filter: the pills of the Streamlit table. */}
-      {!hiddenFilters.includes("status") ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={status.all ? "default" : "outline"}
-            onClick={() => onStatusChange({ statuses: [], all: true })}
-          >
-            All
-          </Button>
-          {TASK_STATUSES.map((value) => {
-            const active = !status.all && status.statuses.includes(value);
-            return (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={active ? "default" : "outline"}
-                onClick={() => toggleStatus(value)}
-              >
-                {statusLabel(value)}
-              </Button>
-            );
-          })}
-        </div>
-      ) : null}
+  /** Every filter goes: the list shows everything again. */
+  function clearAll() {
+    onFiltersChange({ ...EMPTY_TASK_FILTERS, status: filters.status });
+    onStatusChange({ statuses: [], all: true });
+  }
 
-      {/* The read-only chip of a filter the caller fixed. */}
+  /**
+   * The active filters, as chips.
+   *
+   * Every chip is removable and its removal takes its parameter out
+   * of the URL: the chip is the filter's own handle.
+   */
+  const chips: Array<{ id: string; label: string; remove?: () => void }> = [];
+  if (!hiddenFilters.includes("q") && filters.q !== "") {
+    chips.push({ id: "q", label: `Search: ${filters.q}`, remove: () => setFilter({ q: "" }) });
+  }
+  if (!hiddenFilters.includes("status") && !status.all) {
+    for (const value of status.statuses) {
+      chips.push({
+        id: `status:${value}`,
+        label: statusLabel(value),
+        remove: () => removeStatus(value),
+      });
+    }
+  }
+  if (!hiddenFilters.includes("project") && filters.project !== "") {
+    const name =
+      projects.find((entry) => entry.uid === filters.project)?.name ?? filters.project;
+    chips.push({ id: "project", label: `Project: ${name}`, remove: () => setFilter({ project: "" }) });
+  }
+  if (!hiddenFilters.includes("from") && filters.from !== "") {
+    chips.push({ id: "from", label: `From: ${filters.from}`, remove: () => setFilter({ from: "" }) });
+  }
+  if (!hiddenFilters.includes("to") && filters.to !== "") {
+    chips.push({ id: "to", label: `To: ${filters.to}`, remove: () => setFilter({ to: "" }) });
+  }
+
+  const count = chips.length;
+  const label = count > 0 ? `Filters (${count})` : "Filters";
+
+  /** The chips of the active filters. */
+  const chipRow = (
+    <div className="flex flex-wrap items-center gap-2" data-filter-chips="">
+      {chips.map((chip) => (
+        <FilterChip key={chip.id} label={chip.label} onRemove={chip.remove} />
+      ))}
+      {/* The filter the caller fixed: it is read only, the caller owns it. */}
       {fixedFilters?.project ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+        <div className="flex items-center gap-1.5 text-sm text-ink-muted">
           <span className="text-xs font-semibold tracking-wide uppercase">In project</span>
           <span className="rounded-[var(--radius-sm)] bg-panel-muted px-2 py-0.5 text-ink">
-            {projects.find((project) => project.uid === fixedFilters.project)?.name ?? fixedFilters.project}
+            {projects.find((entry) => entry.uid === fixedFilters.project)?.name ?? fixedFilters.project}
           </span>
         </div>
       ) : null}
+    </div>
+  );
 
-      <div className="flex flex-wrap items-end gap-3">
-        {!hiddenFilters.includes("q") ? (
-          <div className="min-w-[14rem] flex-1 space-y-1.5">
-            <Label htmlFor="task-search">Search</Label>
-            <div className="relative">
-              <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-              <Input
-                id="task-search"
-                ref={searchRef}
-                className="pl-8"
-                defaultValue={filters.q}
-                placeholder="Title or description"
-                onChange={(event) => handleSearch(event.target.value)}
-              />
-            </div>
-          </div>
-        ) : null}
+  /** The search field. */
+  const search = hiddenFilters.includes("q") ? null : (
+    <div className={isDesktop ? "min-w-[12rem] flex-1 space-y-1.5" : "min-w-0 flex-1"}>
+      <Label htmlFor="task-search" className={isDesktop ? undefined : "sr-only"}>
+        Search
+      </Label>
+      <div className="relative">
+        <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
+        <Input
+          id="task-search"
+          ref={searchRef}
+          className={`pl-8 ${isDesktop ? "" : "h-11"}`}
+          defaultValue={filters.q}
+          placeholder="Title or description"
+          onChange={(event) => handleSearch(event.target.value)}
+        />
+      </div>
+    </div>
+  );
 
-        {!hiddenFilters.includes("project") ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="task-project">Project</Label>
-            <select
-              id="task-project"
-              className="h-8 rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
-              value={filters.project}
-              onChange={(event) => onFiltersChange({ ...filters, project: event.target.value })}
-            >
-              <option value="">Every project</option>
-              {projects.map((project) => (
-                <option key={project.uid} value={project.uid}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        {!hiddenFilters.includes("from") ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="task-from">Deadline from</Label>
-            <Input
-              id="task-from"
-              type="date"
-              className="w-40"
-              value={filters.from}
-              onChange={(event) => onFiltersChange({ ...filters, from: event.target.value })}
-            />
-          </div>
-        ) : null}
-
-        {!hiddenFilters.includes("to") ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="task-to">Deadline to</Label>
-            <Input
-              id="task-to"
-              type="date"
-              className="w-40"
-              value={filters.to}
-              onChange={(event) => onFiltersChange({ ...filters, to: event.target.value })}
-            />
-          </div>
-        ) : null}
-
-        {hasSearch || hasWindow ? (
+  /**
+   * The phone: one row and a sheet.
+   *
+   * The sheet is the phone's filter surface: the status list, the
+   * project list and the deadline window, with a "Clear all" and a
+   * "Done". It is closed by default, so the phone sees one search
+   * field and a short row of chips.
+   */
+  if (!isDesktop) {
+    return (
+      <div
+        data-filter-layout="phone"
+        className="space-y-3 rounded-[var(--radius)] border border-line bg-panel p-3"
+      >
+        <div className="flex items-center gap-2">
+          {search}
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onFiltersChange({ ...EMPTY_TASK_FILTERS, status: filters.status })}
+            variant="outline"
+            className="h-11 shrink-0"
+            onClick={() => setSheetOpen(true)}
           >
-            <X aria-hidden="true" className="size-4" />
-            Clear
+            <SlidersHorizontal aria-hidden="true" className="size-4" />
+            {label}
           </Button>
-        ) : null}
+        </div>
+        {chipRow}
+        <TaskFilterSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          status={status}
+          onStatusChange={onStatusChange}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          projects={projects}
+          hiddenFilters={hiddenFilters}
+          onClearAll={clearAll}
+        />
+      </div>
+    );
+  }
+
+  /**
+   * The desktop: an organised block.
+   *
+   * The first row holds the search field, which grows to fill it, and
+   * the two controls that say what they hold. The second row holds the
+   * "Filters" button - whose popover has the deadline window - and the
+   * chips of the active filters.
+   */
+  const hasWindow = !hiddenFilters.includes("from") || !hiddenFilters.includes("to");
+
+  const filtersButton = hasWindow ? (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-8 shrink-0"
+          data-filter-control="window"
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72" align="start">
+        <div className="space-y-3">
+          <TaskDeadlineWindow filters={filters} onChange={onFiltersChange} hidden={hiddenFilters} />
+          <Button type="button" variant="ghost" className="h-11 w-full" onClick={clearAll}>
+            Clear all the filters
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  ) : null;
+
+  return (
+    <div
+      data-filter-layout="desktop"
+      className="space-y-3 rounded-[var(--radius)] border border-line bg-panel p-3"
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        {search}
+        {hiddenFilters.includes("status") ? null : (
+          <TaskStatusControl status={status} onChange={onStatusChange} mode="menu" />
+        )}
+        {hiddenFilters.includes("project") ? null : (
+          <TaskProjectControl
+            project={filters.project}
+            projects={projects}
+            onChange={(project) => setFilter({ project })}
+            mode="menu"
+          />
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {filtersButton}
+        {chipRow}
       </div>
     </div>
   );

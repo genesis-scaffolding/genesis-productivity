@@ -31,20 +31,67 @@ import {
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
 import { TaskFormDialog } from "./TaskFormDialog";
-import { buildTaskColumns, ACTIONS_WEIGHT } from "./task-columns";
+import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 
+/**
+ * The columns the table showed before every column was on by default.
+ *
+ * The stored value was written on every mount, so a browser that had
+ * never been asked anything held exactly this set. It is
+ * indistinguishable from a choice, so it is migrated to the new
+ * default: the human asked for every column, and a browser that
+ * stored the old default never asked for anything.
+ */
+const PREVIOUS_DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
+  "title",
+  "status",
+  "priority",
+  "project",
+  "deadline",
+];
+
+/** The version of the stored format. The old one was a bare array. */
+const COLUMN_STORAGE_VERSION = 2;
+
+/** True when two column sets hold the same ids. */
+function sameColumns(left: TaskColumnId[], right: TaskColumnId[]): boolean {
+  return left.length === right.length && left.every((id) => right.includes(id));
+}
+
+/**
+ * The columns the browser holds.
+ *
+ * The stored value is `{ v, columns }`. A value in the old format (a
+ * bare array) is a browser that predates the version: it is read as
+ * the old default, so it moves to the new one, and any other choice
+ * the human made in it is kept.
+ */
 function readStoredColumns(): TaskColumnId[] {
   try {
     const raw = window.localStorage.getItem(COLUMN_STORAGE_KEY);
     if (!raw) return DEFAULT_TASK_COLUMNS;
     const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const stored = (parsed as { v?: unknown; columns?: unknown });
+      if (stored.v !== COLUMN_STORAGE_VERSION || !Array.isArray(stored.columns)) {
+        return DEFAULT_TASK_COLUMNS;
+      }
+      const columns = stored.columns.filter((value): value is TaskColumnId =>
+        (TASK_COLUMN_IDS as readonly string[]).includes(value as string),
+      );
+      return columns.length > 0 ? columns : DEFAULT_TASK_COLUMNS;
+    }
     if (!Array.isArray(parsed)) return DEFAULT_TASK_COLUMNS;
     const columns = parsed.filter((value): value is TaskColumnId =>
       (TASK_COLUMN_IDS as readonly string[]).includes(value as string),
     );
+    // The old format: the set the table showed by default is the one
+    // a browser that was never asked anything holds. It moves to the
+    // new default; anything else was a choice and is kept.
+    if (sameColumns(columns, PREVIOUS_DEFAULT_TASK_COLUMNS)) return DEFAULT_TASK_COLUMNS;
     return columns.length > 0 ? columns : DEFAULT_TASK_COLUMNS;
   } catch {
     return DEFAULT_TASK_COLUMNS;
@@ -181,7 +228,10 @@ export function TaskTable({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(internalColumns));
+      window.localStorage.setItem(
+        COLUMN_STORAGE_KEY,
+        JSON.stringify({ v: COLUMN_STORAGE_VERSION, columns: internalColumns }),
+      );
     } catch {
       // The column choice is a convenience; a browser that refuses to
       // store it still works.
@@ -238,7 +288,7 @@ export function TaskTable({
   const actionsColumn: Column<TaskOut> = {
     id: "actions",
     header: "",
-    width: ACTIONS_WEIGHT,
+    width: ACTIONS_WIDTH,
     render: (task) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

@@ -181,7 +181,7 @@ describe("the tasks page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
     });
     const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
-    expect(taskCall).toContain("sort=hard_deadline%3Aasc");
+    expect(taskCall).toContain("sort=assigned_date%3Aasc");
     expect(taskCall).toContain("sort=priority%3Adesc");
     expect(taskCall).toContain("status=needs-action");
     expect(taskCall).toContain("status=in-progress");

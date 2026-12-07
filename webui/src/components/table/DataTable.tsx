@@ -83,15 +83,32 @@ export interface Column<T> {
   /** The column is editable in the cell. */
   edit?: ColumnEdit<T>;
   /**
-   * The width of the column, as a weight.
+   * The width of the column, in pixels.
    *
-   * The weight is a share of the table's width, not a CSS width: the
-   * table normalises the weights of the columns it was given, so the
-   * visible columns always fill the table, whatever the user has
-   * switched on and off. A column without a weight keeps the
-   * automatic layout.
+   * The width is a pixel width, not a share of the table's width: a
+   * status badge, a date and an icon all have a size, and a share
+   * squeezes them at a narrow table. A table whose columns have
+   * widths has one flexible column (the title), which takes the
+   * width the fixed columns leave. A table whose columns have no
+   * widths keeps the automatic layout, which sizes the columns by
+   * their content.
    */
   width?: number;
+  /**
+   * The column is the flexible one: it takes the width the fixed
+   * columns leave.
+   *
+   * It is the column that has no width of its own: the title, which
+   * is the one thing in a row that can be any length.
+   */
+  flexible?: boolean;
+  /**
+   * The least this column is worth, in pixels.
+   *
+   * The table is never narrower than its fixed columns plus this, so
+   * the flexible column never collapses to nothing.
+   */
+  minWidth?: number;
   /** The alignment of the cell. */
   align?: "left" | "right" | "center";
   /** The column is hidden below this breakpoint on the card layout. */
@@ -181,9 +198,7 @@ const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
  * The width of the table the widths are designed for.
  *
  * It is the widest table the app renders: the content column is
- * capped at 1280px and the gutters take 32px on each side. The
- * columns' widths are exact at this width, and they scale with the
- * table above it.
+ * capped at 1280px and the gutters take 32px on each side.
  */
 export const TABLE_DESIGN_WIDTH = 1216;
 
@@ -193,23 +208,6 @@ export const TABLE_DESIGN_WIDTH = 1216;
  * The root's font size is 16px, so 2.5rem is 40px.
  */
 const SELECTION_COLUMN_WIDTH_PX = 40;
-
-/**
- * The width of the selection column, as a share of the table.
- *
- * The strip is 2.5rem wide on a table of the design width, and the
- * weighted columns share the width it leaves.
- *
- * It is a share and not a length, because a length and percentage
- * columns cannot add up to 100%: a fixed-layout table that is wider
- * than its container scrolls sideways, and one that is narrower gives
- * the extra space to the last column. A percentage column is what a
- * browser honours: a `calc()` width is ignored in a fixed-layout
- * table, so the columns would all be the same width.
- */
-const SELECTION_COLUMN_SHARE = Number(
-  ((SELECTION_COLUMN_WIDTH_PX / TABLE_DESIGN_WIDTH) * 100).toFixed(4),
-);
 
 /**
  * The classes every cell carries.
@@ -228,34 +226,37 @@ const CELL_CLIP = "overflow-hidden text-ellipsis";
 /**
  * The CSS width of every column.
  *
- * The weights the columns declare are shares, not percentages: they
- * are normalised over the width the table has left after the
- * selection column, so the visible columns always fill the table and
- * the table never overflows. A table with a column that declares no
- * weight keeps the automatic layout, and then no column has a width.
+ * The widths are pixel widths: a badge, a date and an icon have a
+ * size, and a share squeezes them at a narrow table. The flexible
+ * column has no width of its own, so the browser gives it what the
+ * fixed columns leave, and the table's minimum width keeps it from
+ * collapsing to nothing.
  *
- * The widths are plain percentages that add up to 100%: a
- * fixed-layout table hands the space it has left to the last column,
- * and a table whose columns are wider than the table scrolls
- * sideways. A `calc()` width is not honoured by a fixed-layout
- * table, so it cannot be used here.
+ * A table whose columns have no widths at all keeps the automatic
+ * layout, which sizes the columns by their content.
  */
-function columnWidths<T>(columns: Array<Column<T>>, selectable: boolean): Array<string | undefined> {
-  const weights = columns.map((column) => column.width);
-  if (weights.length === 0 || weights.some((weight) => weight === undefined)) {
+function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
+  if (!columns.some((column) => column.width !== undefined)) {
     return columns.map(() => undefined);
   }
-  const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0);
-  if (total <= 0) return columns.map(() => undefined);
-  const strip = selectable ? SELECTION_COLUMN_SHARE : 0;
-  const shares = weights.map((weight) => ((weight ?? 0) / total) * (100 - strip));
-  // The last column takes the rounding error, so the widths add up
-  // to 100% exactly.
-  const rounded = shares.map((share) => Number(share.toFixed(4)));
-  const last = rounded.length - 1;
-  const used = strip + rounded.slice(0, last).reduce((sum, share) => sum + share, 0);
-  rounded[last] = Number((100 - used).toFixed(4));
-  return rounded.map((share) => `${share}%`);
+  return columns.map((column) => (column.width === undefined ? undefined : `${column.width}px`));
+}
+
+/**
+ * The narrowest the table may be, in pixels.
+ *
+ * The fixed columns and the selection strip, plus the least the
+ * flexible column is worth. Below this the table's own strip scrolls
+ * sideways, which is the table's business and not the page's.
+ */
+function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
+  const fixed = columns.reduce<number>(
+    (sum, column) => sum + (column.width ?? 0),
+    selectable ? SELECTION_COLUMN_WIDTH_PX : 0,
+  );
+  const flexible = columns.find((column) => column.flexible)?.minWidth ?? 0;
+  const total = fixed + flexible;
+  return total > 0 ? total : undefined;
 }
 
 /**
@@ -318,8 +319,9 @@ export function DataTable<T>({
   // The width of every column, and the layout they ask for. The
   // fixed layout is the point of the widths: the content of a cell
   // cannot move a column, so the columns are the same on every page.
-  const widths = columnWidths(columns, selectable);
-  const fixed = widths.length > 0 && widths.every((width) => width !== undefined);
+  const widths = columnWidths(columns);
+  const minWidth = tableMinWidth(columns, selectable);
+  const fixed = widths.some((width) => width !== undefined);
 
   // The card layout (below the table breakpoint) splits the columns
   // in three: the heading, the fields that are always shown and the
@@ -393,14 +395,14 @@ export function DataTable<T>({
     <div className="space-y-3">
       {/* The table: from the table breakpoint up. */}
       <div className="hidden table:block">
-        <Table className={fixed ? "table-fixed" : undefined}>
+        <Table className={fixed ? "table-fixed" : undefined} style={minWidth ? { minWidth } : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
             <TableRow>
               {selectable ? (
                 <TableHead
                   className={CELL_CLIP}
-                  style={{ width: `${SELECTION_COLUMN_SHARE}%` }}
+                  style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px` }}
                 >
                   <Checkbox
                     checked={allOnPageSelected}

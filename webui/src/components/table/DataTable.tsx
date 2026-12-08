@@ -110,6 +110,11 @@ export interface Column<T> {
    * carry the row's identity and the row's actions stay put: a
    * reader who scrolls to see a date still sees which task the date
    * belongs to, and can still reach the row's menu.
+   *
+   * A sticky column may not come **after** a flexible one. The
+   * flexible column's width is what is left of the table, so it is
+   * not known until the table is laid out, and the offset of the
+   * column after it cannot be computed.
    */
   sticky?: "left" | "right";
   /**
@@ -168,6 +173,14 @@ export interface DataTableProps<T> {
   rows: Array<T>;
   /** The row identity. Never a row index. */
   getRowId: (row: T) => string;
+  /**
+   * A name for the row, for the selection's label.
+   *
+   * The identity is a uid, which is meaningless to a screen reader:
+   * "Select t-rs8ub6" tells nobody which task. Absent means the
+   * identity is the name.
+   */
+  getRowLabel?: (row: T) => string;
   /** The server-driven sort state. */
   sort: SortSpec[];
   /** The server-driven sort change. */
@@ -236,13 +249,18 @@ const CELL_CLIP = "overflow-hidden text-ellipsis";
 /**
  * The classes of a cell that stays at the edge of the table.
  *
- * The background is opaque, so the columns scrolling under it do
- * not show through, and it follows the row: a sticky cell that kept
- * its own colour while the row was hovered or selected would look
- * like a hole in the row.
+ * The background is opaque, so the columns scrolling under it do not
+ * show through, and it follows the row: a pinned cell that kept its
+ * own colour while the row was hovered or selected would look like a
+ * hole in the row.
+ *
+ * The hover colour is the tint composited over the canvas, not the
+ * tint itself: the row is painted with a half-transparent tint, and
+ * a pinned cell with the same half-transparent tint lets the column
+ * under it show through.
  */
 const CELL_STICKY =
-  "bg-canvas group-hover/row:bg-muted/50 group-data-[state=selected]/row:bg-muted";
+  "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
 
 /**
  * The CSS width of every column.
@@ -295,6 +313,7 @@ export function DataTable<T>({
   columns,
   rows,
   getRowId,
+  getRowLabel,
   sort,
   onSortChange,
   page,
@@ -330,6 +349,15 @@ export function DataTable<T>({
 
   const selected = selectedIds ?? new Set<string>();
   const pageIds = displayRows.map((row) => getRowId(row));
+
+  /**
+   * The name of a row, for the selection's label.
+   *
+   * The identity is a uid, which tells nobody which task: "Select
+   * t-rs8ub6" is not a label. The table's caller knows what its rows
+   * are, so it names them.
+   */
+  const rowLabel = (row: T): string => (getRowLabel ? getRowLabel(row) : getRowId(row));
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
   // The sortable columns, for the mobile sort control. The table's
@@ -347,23 +375,53 @@ export function DataTable<T>({
   // Where the sticky columns sit when the table scrolls sideways.
   // The selection strip is the first one, and a sticky column sits
   // after every sticky column before it.
+  //
+  // A flexible column has no width of its own: it takes what is
+  // left of the table, so it is not known until the table is laid
+  // out. A sticky column may not come after one (the `sticky`
+  // property says so), and the check is here because the rule is
+  // easy to break by accident.
+  const stickyLayout = columns
+    .map((column) => `${column.id}:${column.sticky ?? "-"}:${column.width ?? "-"}`)
+    .join("|");
   const stickyEdges = useMemo(() => {
     const left = new Map<string, number>();
     const right = new Map<string, number>();
     let leftEdge = selectable ? SELECTION_COLUMN_WIDTH_PX : 0;
     let rightEdge = 0;
+    let flexibleSeen = false;
     for (const column of columns) {
-      if (column.sticky !== "left") continue;
-      left.set(column.id, leftEdge);
-      leftEdge += column.width ?? 0;
+      if (column.sticky === "left") {
+        if (flexibleSeen) {
+          console.error(
+            `The table has a sticky column after a flexible one: ${column.id}. Its offset cannot be computed.`,
+          );
+          continue;
+        }
+        left.set(column.id, leftEdge);
+        leftEdge += column.width ?? 0;
+      }
+      if (column.flexible) flexibleSeen = true;
     }
+    flexibleSeen = false;
     for (const column of [...columns].reverse()) {
-      if (column.sticky !== "right") continue;
-      right.set(column.id, rightEdge);
-      rightEdge += column.width ?? 0;
+      if (column.sticky === "right") {
+        if (flexibleSeen) {
+          console.error(
+            `The table has a sticky column after a flexible one: ${column.id}. Its offset cannot be computed.`,
+          );
+          continue;
+        }
+        right.set(column.id, rightEdge);
+        rightEdge += column.width ?? 0;
+      }
+      if (column.flexible) flexibleSeen = true;
     }
     return { left, right };
-  }, [columns, selectable]);
+    // The columns' identity changes on every render, so the layout
+    // is the dependency, not the array.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stickyLayout, selectable]);
 
   /**
    * The style of a sticky cell.
@@ -378,6 +436,21 @@ export function DataTable<T>({
     const right = stickyEdges.right.get(column.id);
     if (right !== undefined) return { position: "sticky", right, zIndex: 10 };
     return undefined;
+  }
+
+  /**
+   * The shadow of a sticky cell.
+   *
+   * The column under a pinned one is hidden, and the shadow is what
+   * says so: it reads as the table continuing under the cell, and it
+   * says that the table scrolls sideways. The shadow is on the edge
+   * the table scrolls under: the right edge of a pinned-left column,
+   * the left edge of a pinned-right one.
+   */
+  function stickyShadow(column: Column<T>): string {
+    if (stickyEdges.left.has(column.id)) return "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]";
+    if (stickyEdges.right.has(column.id)) return "shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.15)]";
+    return "";
   }
 
   // The card layout (below the table breakpoint) splits the columns
@@ -471,7 +544,12 @@ export function DataTable<T>({
               {columns.map((column, index) => (
                 <TableHead
                   key={column.id}
-                  className={cn(CELL_CLIP, stickyStyle(column) && CELL_STICKY, stickyStyle(column) && "z-20")}
+                  className={cn(
+                    CELL_CLIP,
+                    stickyStyle(column) && CELL_STICKY,
+                    stickyStyle(column) && stickyShadow(column),
+                    stickyStyle(column) && "z-20",
+                  )}
                   style={{
                     ...(widths[index] ? { width: widths[index] } : {}),
                     ...(stickyStyle(column) ? { ...stickyStyle(column), zIndex: 20 } : {}),
@@ -528,13 +606,13 @@ export function DataTable<T>({
                     >
                       {selectable ? (
                         <TableCell
-                          className={cn(CELL_CLIP, CELL_STICKY)}
+                          className={cn(CELL_CLIP, CELL_STICKY, "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]")}
                           style={{ position: "sticky", left: 0, zIndex: 10 }}
                         >
                           <Checkbox
                             checked={isSelected}
                             onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                            aria-label={`Select ${rowId}`}
+                            aria-label={`Select ${rowLabel(row)}`}
                           />
                         </TableCell>
                       ) : null}
@@ -546,6 +624,7 @@ export function DataTable<T>({
                             ALIGNMENT[column.align ?? "left"],
                             CELL_CLIP,
                             stickyStyle(column) && CELL_STICKY,
+                            stickyStyle(column) && stickyShadow(column),
                           )}
                           style={stickyStyle(column)}
                         >
@@ -672,16 +751,26 @@ export function DataTable<T>({
               }
             >
               <div className="flex items-start gap-2">
-                {/* The keyboard's way in. It is out of the way for
-                    a finger - the card is the touch surface - and it
-                    appears when it is focused, so the card is still
-                    reachable without a mouse. */}
+                {/* The keyboard's way in.
+                    It is out of the way for a finger - the card is
+                    the touch surface - and it appears when it is
+                    focused, so the card is still reachable without a
+                    mouse.
+
+                    It is not `sr-only`: that hides the element with a
+                    clip, and unhiding it on focus also changed its
+                    position, so the card grew and the title
+                    rewrapped when the checkbox took the focus. It
+                    stays where it is and only changes its opacity,
+                    so the card never moves. It takes no pointer
+                    events either, so a tap in its corner reaches
+                    the card and does the same thing. */}
                 {selectable ? (
                   <Checkbox
-                    className="absolute bottom-3 left-3 sr-only focus-visible:not-sr-only"
+                    className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
                     checked={isSelected}
                     onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                    aria-label={`Select ${rowId}`}
+                    aria-label={`Select ${rowLabel(row)}`}
                   />
                 ) : null}
                 {/* The mark of a selected row. The card tints and the

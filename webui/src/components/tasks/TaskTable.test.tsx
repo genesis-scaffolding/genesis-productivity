@@ -191,15 +191,19 @@ describe("the task table's selection", () => {
     expect(link.tagName).toBe("A");
   });
 
-  it("has no checkbox on the card: the card is the touch surface", () => {
+  it("keeps the checkbox out of the way on the card: the card is the touch surface", () => {
     renderTable([TASKS["t-1"] as TaskOut], undefined, true);
 
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     const checkbox = card.querySelector("[role='checkbox']");
 
-    // The keyboard's way in: it is out of the way for a finger.
+    // The keyboard's way in: it is out of the way for a finger, and
+    // it does not take the pointer either, so a tap in its corner
+    // reaches the card.
     expect(checkbox).not.toBeNull();
-    expect(checkbox?.className).toContain("sr-only");
+    expect(checkbox?.className).toContain("opacity-0");
+    expect(checkbox?.className).toContain("pointer-events-none");
+    expect(checkbox?.className).toContain("focus-visible:opacity-100");
   });
 
   it("selects the card when a part of it that does nothing is tapped", async () => {

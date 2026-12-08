@@ -17,3 +17,8 @@ webui/dist/
 .agents/
 .pi/
 .cptr
+
+# The dev instance: its data, its logs, its screenshots. The fixture
+# it is seeded from is committed (docs/dev-fixture.json); the instance
+# itself is not.
+.dev/

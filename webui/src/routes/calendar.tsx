@@ -2,9 +2,9 @@ import { useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useEventList, useTaskList } from "@/api/queries";
-import { DayPlan } from "@/components/DayPlan";
+import { DayCard } from "@/components/DayCard";
 import { PageHeader } from "@/components/PageHeader";
-import { WeekGrid, WeekNavigation } from "@/components/WeekGrid";
+import { WeekNavigation } from "@/components/WeekNavigation";
 import { WeekStrip } from "@/components/WeekStrip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery, MD_UP } from "@/hooks/use-media-query";
@@ -28,10 +28,14 @@ import type { SortSpec } from "@/lib/query-params";
  * Both are therefore shareable, and the browser's back button walks
  * them.
  *
- * A day has two things on it: what is **scheduled** (an event with a
- * time) and what is **planned** (a task assigned to that day). The
- * phone shows one day, chosen from the strip of days; the desktop
- * shows the whole week.
+ * A day has two things on it, and they are different kinds of thing:
+ * the tasks you **assigned** to the day (your intention for it) and
+ * the **appointments** scheduled for it (the meetings). The deadline is
+ * not here: a deadline is somebody else's date.
+ *
+ * The phone shows one day, chosen from the strip of days. The desktop
+ * shows the week as a stack of day-cards: seven columns at this width
+ * leave 160px a column, and a task title does not fit in 160px.
  */
 
 /** The page size of the event list. */
@@ -116,45 +120,58 @@ export function Calendar() {
     const params = new URLSearchParams(searchParams);
     params.set("day", next);
     setSearchParams(params);
+    if (wide) {
+      // On the desktop every day is on the page, so choosing a day
+      // means going to it.
+      requestAnimationFrame(() => {
+        document.getElementById(`day-${next}`)?.scrollIntoView({ block: "start" });
+      });
+    }
   }
 
-  const selectedDay = days.find((day) => day.date === selected);
+  const loading = eventsQuery.isPending || plannedQuery.isPending;
   const caption = weekCaption(week);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Calendar"
-        caption="What is scheduled, and what is planned for the week."
+        caption="The tasks you assigned to a day, and the appointments you booked for it."
       />
 
-      <WeekNavigation week={week} onWeekChange={setWeek} caption={caption} />
+      {/* The calendar's own controls, in a card of their own: they are
+          controls, and the page is the days. */}
+      <div className="space-y-3 rounded-[var(--radius)] border border-line bg-panel p-4">
+        <WeekNavigation week={week} onWeekChange={setWeek} caption={caption} />
+        <WeekStrip days={days} selected={selected} onSelect={setDay} />
+      </div>
 
-      {wide ? (
-        eventsQuery.isPending || plannedQuery.isPending ? (
-          <Skeleton className="h-40 w-full" />
-        ) : (
-          <WeekGrid
-            days={days}
-            events={events}
-            planned={planned}
-            selected={selected}
-            onSelect={setDay}
-          />
-        )
-      ) : (
-        <div className="space-y-4">
-          <WeekStrip days={days} selected={selected} onSelect={setDay} />
-          {eventsQuery.isPending || plannedQuery.isPending ? (
-            <Skeleton className="h-40 w-full" />
-          ) : selectedDay ? (
-            <DayPlan
-              day={selectedDay}
-              events={events.filter((event) => localDayOf(event.start) === selectedDay.date)}
-              tasks={planned.get(selectedDay.date) ?? []}
+      {loading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : wide ? (
+        <div className="space-y-3">
+          {days.map((day) => (
+            <DayCard
+              key={day.date}
+              day={day}
+              selected={day.date === selected}
+              events={events.filter((event) => localDayOf(event.start) === day.date)}
+              tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
             />
-          ) : null}
+          ))}
         </div>
+      ) : (
+        days
+          .filter((day) => day.date === selected)
+          .map((day) => (
+            <DayCard
+              key={day.date}
+              day={day}
+              selected
+              events={events.filter((event) => localDayOf(event.start) === day.date)}
+              tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
+            />
+          ))
       )}
     </div>
   );

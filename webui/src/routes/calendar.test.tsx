@@ -51,7 +51,9 @@ const TASKS = [
     status: "needs-action",
     assigned_date: MONDAY_ISO,
     hard_deadline: null,
-    scheduled_start: MONDAY.toISOString(),
+    // A task with a scheduled start is an appointment, not a task for
+    // the day: it is not in the day's tasks.
+    scheduled_start: null,
     duration_minutes: 30,
     priority: null,
     project_id: null,
@@ -158,7 +160,7 @@ describe("the calendar page", () => {
     expect(document.querySelectorAll("[data-day]")).toHaveLength(7);
   });
 
-  it("shows the week as a grid from md up", async () => {
+  it("shows the week as a stack of day cards from md up", async () => {
     stubFetch();
     stubMatchMedia(true);
     renderCalendar();
@@ -167,10 +169,13 @@ describe("the calendar page", () => {
       expect(screen.getByText("Standup")).toBeInTheDocument();
     });
 
-    expect(document.querySelector('[data-layout="grid"]')).not.toBeNull();
+    // Seven columns at this width leave 160px a column, and a task
+    // title does not fit in 160px. The desktop gets the week as a
+    // stack of days.
+    expect(document.querySelectorAll("[data-day]")).toHaveLength(7);
   });
 
-  it("shows the strip of days and the day's plan below md", async () => {
+  it("shows the strip of days and one day below md", async () => {
     stubFetch();
     stubMatchMedia(false);
     renderCalendar();
@@ -179,12 +184,12 @@ describe("the calendar page", () => {
       expect(screen.getByText("Standup")).toBeInTheDocument();
     });
 
-    // The phone gets the strip and one day, not the grid.
-    expect(document.querySelector('[data-layout="grid"]')).toBeNull();
+    // The phone gets the strip and the day it picks.
+    expect(document.querySelectorAll("[data-day]")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /Monday/ }).length).toBeGreaterThan(0);
   });
 
-  it("shows the day's events and the day's planned tasks", async () => {
+  it("shows the day's tasks and the day's appointments", async () => {
     stubFetch();
     stubMatchMedia(false);
     renderCalendar();
@@ -193,10 +198,10 @@ describe("the calendar page", () => {
       expect(screen.getByText("Standup")).toBeInTheDocument();
     });
 
-    // The event is scheduled, the task is planned: two kinds of
-    // thing, shown apart.
-    expect(screen.getByText("Scheduled")).toBeInTheDocument();
-    expect(screen.getByText("Planned")).toBeInTheDocument();
+    // The two kinds of thing are named apart: the tasks you assigned
+    // to the day, and the appointments you booked for it.
+    expect(screen.getByText("Today's tasks")).toBeInTheDocument();
+    expect(screen.getByText("Appointments")).toBeInTheDocument();
     expect(screen.getByText("Write the report")).toBeInTheDocument();
   });
 

@@ -214,6 +214,18 @@ The rules:
   "2026-12-07 to 2026-12-13".
 - **A day says what is on it.** "Nothing on this day", not seven
   dashes.
+- **The groups are named for what they are, not for the field they
+  come from.** "Today's tasks" are the tasks you assigned to the day
+  (your intention for it) and "Appointments" are the meetings you
+  booked. The deadline is not on the calendar: a deadline is somebody
+  else's date.
+- **A task with a scheduled start is an appointment**, and it is not
+  also listed as a task for the day. One thing, one place.
+- **The week on the desktop is a stack of day-cards**, not seven
+  columns: seven columns at this width leave 160px a column, and a
+  task title does not fit in 160px.
+- **The arrows are bare icons.** A button with a border around an
+  arrow says "press this"; an arrow says "the week goes this way".
 
 ## The spacing and the radius
 

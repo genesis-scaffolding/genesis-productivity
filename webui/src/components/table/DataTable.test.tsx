@@ -664,9 +664,17 @@ describe("the card layout", () => {
 
     const link = within(card).getByRole("link", { name: "One" });
     expect(link).toHaveClass("min-w-0");
-    expect(link).toHaveClass("break-words");
-    expect(link.className).not.toContain("inline-flex");
+    expect(link).toHaveClass("max-w-full");
     expect(link.className).not.toContain("whitespace-nowrap");
+
+    // The link is a flex box, so that a one-line title is centred in
+    // a 44px touch target instead of leaving a hole under it. The
+    // text is in a span, because an anonymous flex item keeps its
+    // min-content width: a title with a long word in it ran past the
+    // card's edge.
+    const text = within(link).getByText("One");
+    expect(text).toHaveClass("min-w-0");
+    expect(text).toHaveClass("break-words");
   });
 
   it("shows the always-shown fields, whatever the breakpoint says", () => {

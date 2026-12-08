@@ -351,6 +351,8 @@ export function TaskTable({
     id: "actions",
     header: "",
     width: ACTIONS_WIDTH,
+    // The row's menu is the card's corner, not one of its facts.
+    cardCorner: true,
     // The row's menu stays at the right edge: it is the row's most
     // used affordance and it must not scroll out of reach.
     sticky: "right",

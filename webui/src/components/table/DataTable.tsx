@@ -156,6 +156,16 @@ export interface Column<T> {
    */
   cardAlways?: boolean;
   /**
+   * The column is the card's corner, not a field.
+   *
+   * A row's menu is not a fact about the row: it is the row's
+   * affordance, and it belongs in the corner of the card where a
+   * finger expects it. Without this a column with no name would be
+   * drawn as a label/value row with an empty label, which is a hole
+   * in the card with a button in it.
+   */
+  cardCorner?: boolean;
+  /**
    * The field is not on the card at all.
    *
    * A card is a summary: the fields that are not there are on the
@@ -511,8 +521,10 @@ export function DataTable<T>({
     (column) => column.cardAlways && !column.cardHeading && !column.cardHidden,
   );
   const fieldColumns = columns.filter(
-    (column) => !column.cardHeading && !column.cardAlways && !column.cardHidden,
+    (column) =>
+      !column.cardHeading && !column.cardAlways && !column.cardHidden && !column.cardCorner,
   );
+  const cornerColumn = columns.find((column) => column.cardCorner && !column.cardHidden);
   const primarySort = sort[0];
   const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
   const sortDirection = primarySort?.direction ?? "asc";
@@ -792,7 +804,12 @@ export function DataTable<T>({
           tablet up: a card stretched across a laptop is a card with
           a field of empty space beside it, and the eye reads the
           space as part of the card. Two columns fill the width. */}
-      <div className="grid gap-2 md:grid-cols-2 table:hidden" role="list">
+      {/* `grid-cols-1` and not the default: the default column is
+          sized by its content, and a title with a long word in it
+          would grow the column and the page with it. The columns
+          are `minmax(0, 1fr)`, so the content cannot make them
+          wider. */}
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 table:hidden" role="list">
         {displayRows.map((row) => {
           const rowId = getRowId(row);
           const isSelected = selected.has(rowId);
@@ -852,47 +869,63 @@ export function DataTable<T>({
                 ) : null}
                 {/* The mark of a selected row. The card tints and the
                     mark says so, so the selection is visible at a
-                    glance and not only in the bulk bar. */}
+                    glance and not only in the bulk bar. It is in the
+                    bottom corner, opposite the keyboard's checkbox:
+                    the top corner is the row's menu. */}
                 {isSelected ? (
                   <span
                     aria-hidden="true"
-                    className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
+                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
                   >
                     <Check aria-hidden="true" className="size-3" />
                   </span>
                 ) : null}
-                <div className={cn("min-w-0 flex-1 space-y-1.5", selectable && "pr-7")}>
-                  {/* The heading: the row's identity. It is a link to
-                      the row itself, so the card is openable with a
-                      middle click (ADR-037 section 6.5 A). It is not
-                      an editable cell here: the table branch owns
-                      the editing, the card branch owns the reading. */}
-                  {headingColumn ? (
-                    <h3 className="min-w-0 text-lead leading-snug font-semibold text-ink">
-                      {headingColumn.cardHref ? (
-                        <Link
-                          to={headingColumn.cardHref(row)}
-                          className="inline-block min-h-11 min-w-0 max-w-full break-words hover:text-brand"
-                        >
-                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                <div className={cn("min-w-0 flex-1 space-y-2", selectable && "pr-7")}>
+                  {/* The heading row: the row's identity, and the
+                      row's menu in the corner. */}
+                  <div className="flex items-start gap-2">
+                    {/* The heading: the row's identity. It is a link to
+                        the row itself, so the card is openable with a
+                        middle click (ADR-037 section 6.5 A). It is not
+                        an editable cell here: the table branch owns
+                        the editing, the card branch owns the reading. */}
+                    {headingColumn ? (
+                      <h3 className="min-w-0 flex-1 text-lead leading-snug font-semibold text-ink">
+                        {headingColumn.cardHref ? (
+                          <Link
+                            to={headingColumn.cardHref(row)}
+                            className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
+                          >
+                            {/* The span is the flex item, and it is the
+                                item that may shrink. An anonymous flex
+                                item keeps its min-content width, and a
+                                title with a long word in it ran past
+                                the card's edge. */}
+                            <span className="min-w-0 break-words">
+                              {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                                selected: isSelected,
+                              })}
+                            </span>
+                          </Link>
+                        ) : (
+                          (headingColumn.cardRender ?? headingColumn.render)(row, {
                             selected: isSelected,
-                          })}
-                        </Link>
-                      ) : (
-                        (headingColumn.cardRender ?? headingColumn.render)(row, {
-                          selected: isSelected,
-                        })
-                      )}
-                    </h3>
-                  ) : null}
+                          })
+                        )}
+                      </h3>
+                    ) : null}
 
-                  {/* The description: one line about the row. It is
-                      what makes a card a card and a table a table. */}
-                  {cardDescription ? (
-                    <p className="line-clamp-2 text-body text-ink-muted">
-                      {cardDescription(row)}
-                    </p>
-                  ) : null}
+                    {/* The corner: the row's menu. A row's menu is
+                        not a fact about the row, so it is not one of
+                        the facts below. */}
+                    {cornerColumn ? (
+                      <div className="-mt-1 shrink-0">
+                        {(cornerColumn.cardRender ?? cornerColumn.render)(row, {
+                          selected: isSelected,
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
 
                   {/* The always-shown fields: the facts the reader
                       needs at a glance. They are pills, not label and
@@ -912,6 +945,17 @@ export function DataTable<T>({
                         return <Pill key={column.id}>{content}</Pill>;
                       })}
                     </div>
+                  ) : null}
+
+                  {/* The description: one line about the row. It is
+                      what makes a card a card and a table a table.
+                      It comes after the facts: the facts are what the
+                      eye scans for, and the description is what the
+                      reader reads once the card has caught them. */}
+                  {cardDescription ? (
+                    <p className="line-clamp-2 text-body text-ink-muted">
+                      {cardDescription(row)}
+                    </p>
                   ) : null}
 
                   {/* The other fields: a label and a value. */}

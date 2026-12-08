@@ -15,6 +15,7 @@ import {
   formatMinutes,
 } from "@/lib/format";
 import { splitProjectName } from "@/lib/project";
+import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
 /** The options of the task column set. */
@@ -347,6 +348,24 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       width: STATUS_WIDTH,
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
+      // The card says the status in the pill's own words: a badge
+      // inside a pill is two chips where there should be one. The
+      // tone stays, because the status is a state and the other
+      // facts are not.
+      cardRender: (task) => {
+        const tone = statusTone(task.status);
+        return (
+          <span
+            className={cn(
+              tone === "brand" && "text-brand",
+              tone === "success" && "text-success",
+              tone === "danger" && "text-danger",
+            )}
+          >
+            {statusLabel(task.status)}
+          </span>
+        );
+      },
       render: (task) => (
         // The badge is wider than its text and it cannot be broken
         // over two lines. It shrinks to its cell and its label
@@ -480,7 +499,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // the human chose, "Due" is the one somebody else did.
       cardRender: (task) => {
         const label = assignedLabel(task.assigned_date);
-        if (!label) return <span className="text-ink-muted">No day</span>;
+        if (!label) return null;
         return <span>For {label}</span>;
       },
       // The assigned date is a day on the wire, so the editor's value
@@ -511,7 +530,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // question, and the question is when.
       cardRender: (task) => {
         const due = dueLabel(task.hard_deadline);
-        if (!due) return <span className="text-ink-muted">No deadline</span>;
+        // A task with no deadline has no deadline fact: the pill
+        // would say "No deadline", which is a fact about the absence
+        // of a fact.
+        if (!due) return null;
         return <span className={due.overdue ? "text-danger" : undefined}>{due.text}</span>;
       },
       // The deadline is a calendar day for the user. The editor

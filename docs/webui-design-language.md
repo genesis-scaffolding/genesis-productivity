@@ -86,22 +86,32 @@ a second theme; it is the same theme in a different room.
 A card is a row, seen on a phone. It is not a narrower table.
 
 ```
-The overdue one                            the title, and a link to it
-Assigned in the past and already late.      one line of the description
-[Needs action] [● High] [For Nov 29]        the facts, as pills
+The overdue one                       ⋯      the title, and a link to it
+                                            the row's menu, in the corner
+[Needs action] [● High] [For Nov 29]         the facts, as pills
 [Overdue] [genesis Genesis Productivity]
+Assigned in the past and already late.        a line about it, last
 ```
 
 The rules:
 
-- **The card carries the row's identity, a line about it and the
-  facts.** Not the whole row. A card that lists every field is the
-  form the card replaced.
+- **The card carries the row's identity, the facts and a line about
+  it.** Not the whole row. A card that lists every field is the form
+  the card replaced.
+- **The order is what, when, why.** The title says what the thing
+  is, the facts say when it matters, and the description says what it
+  is about. The description comes last because it is the part a
+  reader reads once the card has caught them, and the facts are the
+  part the eye scans for.
 - **The facts are pills, not label and value pairs.** "STATUS Needs
   action" is a form. "Needs action" is a fact. The label is what the
   form had; the card does not need it.
 - **A fact that is not there is not shown.** A dash is noise, and so
-  is a pill that says "(none)".
+  is a pill that says "(none)", "No deadline" or "No day". A fact
+  about the absence of a fact is not a fact.
+- **One chip per fact.** A badge inside a pill is two chips where
+  there should be one: on the card the status is the words, in the
+  status's colour.
 - **The deadline is in words**: "Due today", "Due Fri", "Overdue". A
   date is read as a date, and a card is read as a question.
 - **The assigned date is in words too, and it says which date it
@@ -112,6 +122,12 @@ The rules:
   9 the most urgent, 5 the default. A number between 1 and 9 is a
   ranking, and a ranking means nothing to read: the card says High,
   Medium or Low, with a dot that carries the colour.
+- **The row's menu is the card's corner.** A menu is not a fact
+  about the row, so it is not one of the facts: it is the button in
+  the top corner, where a finger expects it.
+- **The title's touch target does not leave a hole.** The title is a
+  link with a 44px target, and the target is centred on the text, so
+  a one-line title does not push the facts down the card.
 - **What is not on the card is on the row's own page.** The scheduled
   start and the recurrence are details.
 

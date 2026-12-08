@@ -109,6 +109,11 @@ class _FakeFacade:
         """Return the summary row of every recurrence series."""
         return self.caldav.list_series_summaries()
 
+    def update_task(self, uid: str, update) -> Any:
+        """Write a task. The facade owns the XP event now (ADR-040),
+        so this stand-in does the write and nothing else."""
+        return self.caldav.update_task(uid, update)
+
     def record_xp_event(self, *, task_id: str, occurred_at: Any) -> None:
         """Accept an XP event (ADR-026)."""
 

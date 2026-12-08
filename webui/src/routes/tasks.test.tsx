@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,15 +65,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderTasks() {
+/** The query string of the page, so the test can read the URL. */
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location">{location.search}</span>;
+}
+
+function renderTasks(entry = "/tasks") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/tasks"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
           <Tasks />
+          <LocationProbe />
         </ToastProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -147,6 +154,25 @@ describe("the tasks page", () => {
     expect(screen.getByText("Log a past session")).toBeInTheDocument();
   });
 
+  it("takes the parameter of a filter out of the URL when its chip is removed", async () => {
+    stubFetch();
+    renderTasks("/tasks?q=rent&status=needs-action");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The chip is the filter's own handle: it removes the filter,
+    // and the filter is the URL's parameter.
+    await userEvent.click(screen.getByRole("button", { name: "Remove the filter Search: rent" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).not.toHaveTextContent("q=rent");
+    });
+    // The other parameters stay.
+    expect(screen.getByTestId("location")).toHaveTextContent("status=needs-action");
+  });
+
   it("asks the API under the version prefix, with the default sort", async () => {
     const calls = stubFetch();
     renderTasks();
@@ -155,7 +181,7 @@ describe("the tasks page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
     });
     const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
-    expect(taskCall).toContain("sort=hard_deadline%3Aasc");
+    expect(taskCall).toContain("sort=assigned_date%3Aasc");
     expect(taskCall).toContain("sort=priority%3Adesc");
     expect(taskCall).toContain("status=needs-action");
     expect(taskCall).toContain("status=in-progress");

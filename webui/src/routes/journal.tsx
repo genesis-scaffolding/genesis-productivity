@@ -23,6 +23,8 @@ import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } fr
 import { todayIsoDate } from "@/lib/format";
 import { JOURNAL_ENTRY_TYPES, journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
 import { DEFAULT_LIMIT } from "@/lib/query-params";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 /**
  * The journal list.
@@ -326,7 +328,7 @@ export function Journal() {
           if (!open) setCreating(null);
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
           <DialogHeader>
             <DialogTitle>New journal entry</DialogTitle>
             <DialogDescription>

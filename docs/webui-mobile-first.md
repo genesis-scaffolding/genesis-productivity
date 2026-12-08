@@ -48,20 +48,36 @@ table becomes a list of cards is named in one place.
   at `md` and above. Below `md` every row is a card that carries the
   column headers as labels.
 - A wide data table (the task table) is a table at `table` and above.
-  Its nine columns need about 1,040px of table width to be readable,
-  so below 1200px the task table is a list of cards. The columns
-  themselves are fixed: the table is a fixed-layout table, every cell
-  clips its content, and a column is never wider than the header it
-  carries.
+  Below that the task table is a list of cards. Its columns have
+  absolute widths, each one the width its header or its content
+  needs, and the number it needs is written next to the number in
+  `webui/src/components/tasks/task-columns.tsx`. The table is as wide
+  as its columns need and **the table's own strip scrolls sideways**
+  when the column has not the room; the page never does. The title
+  and the selection strip are pinned to the left edge of the table and
+  the row's menu to the right edge, so a reader who scrolls sideways
+  keeps the task and the actions in view. ADR-039 decides this.
 
 `PageContainer` owns the gutters and the capped width. A page never
 re-implements them.
 
 ## The rules
 
-**No horizontal scroll.** The page never scrolls sideways. A wide element
-gets `min-w-0`, a long text gets `truncate`, and a grid gets a column count
-that fits the base layout.
+**The frame never scrolls.** The app frame is the visible area and it
+does not move: not sideways, not up and down. It is sized with
+`h-dvh` and it is `overflow-hidden`, and the document behind it is
+locked. A drag anywhere on the frame moves the content column and
+nothing else, so the header and the navigation are always where they
+are. The content column scrolls vertically and never horizontally.
+ADR-039 decides this and says where the scrollbar may be.
+
+**A wide element gets its own scroller.** A wide element does not
+squeeze itself to fit the content column and does not widen the
+column. It keeps the width it needs and scrolls sideways **in its own
+area**. The task table is the one that does this today. The cost is
+that a reader scrolls to see the last columns, and the compensation
+is that the columns which carry the row's identity and the row's
+actions are pinned to the table's edges while it scrolls.
 
 **Text truncates.** A long API path, a long project name and a long error
 message truncate inside a bounded box. `truncate` on the element, `min-w-0`
@@ -73,6 +89,13 @@ for every button and button-like role on a touch device
 and relaxes to `h-9` from `sm` up. The `coarse:` variant is available for
 the cases the base rule does not cover, for example a nav link.
 
+The one exception is a checkbox in a table cell. The base rule resizes the
+checkbox itself, and a table's selection column is 40px wide, so the cell
+clipped the overflow and the box was drawn as a tall rectangle with its
+right edge cut off. A table row is not a phone control: the **cell** is the
+touch surface there, it is 40px wide and the row is 65px tall, and a tap
+anywhere in the cell toggles the row.
+
 **A breakpoint never removes a capability.** If the phone layout can sort,
 filter or open something, the wider layout can too.
 
@@ -80,14 +103,19 @@ filter or open something, the wider layout can too.
 
 Run it before a page is merged.
 
-1. Open the page at 360px wide. There is no horizontal scrollbar.
-2. The navigation is reachable with one tap from every page.
-3. Every interactive target is at least 44 by 44 CSS pixels.
-4. A long value truncates instead of pushing the layout wider.
-5. The top bar is one row.
-6. A table becomes cards, and the cards still carry every column. A
+1. Open the page at 360px wide. There is no horizontal scrollbar on
+   the page.
+2. The frame does not move: drag the header and the whole view stays
+   where it is. Only the content moves.
+3. The navigation is reachable with one tap from every page.
+4. Every interactive target is at least 44 by 44 CSS pixels.
+5. A long value truncates instead of pushing the layout wider.
+6. The top bar is one row.
+7. A table becomes cards, and the cards still carry every column. A
    wide table becomes cards at `table`, a narrow one at `md`.
-7. The page is capped. A 1920 screen shows the same page with margins.
+8. A wide table scrolls sideways **inside its own area**, not on the
+   page.
+9. The page is capped. A 1920 screen shows the same page with margins.
 
 ## How to check it by hand
 

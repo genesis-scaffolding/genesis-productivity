@@ -313,27 +313,27 @@ def test_a_descending_sort_puts_the_rows_without_a_value_last(api_server: TestCl
 def test_the_default_sort_is_the_shared_task_table_sort(api_server: TestClient) -> None:
     """The default sort's order is unchanged.
 
-    ``hard_deadline`` ascending (a missing deadline last),
+    ``assigned_date`` ascending (a missing assigned date last),
     ``priority`` descending (a missing priority sorts as 5), then
     ``created`` ascending.
     """
     token = _login(api_server)
-    _create_task(client=api_server, token=token, title="No deadline")
-    _create_task(client=api_server, token=token, title="Soon", hard_deadline_date="2026-12-02")
+    _create_task(client=api_server, token=token, title="No assigned date")
+    _create_task(client=api_server, token=token, title="Soon", assigned_date="2026-12-02")
     _create_task(
         client=api_server,
         token=token,
         title="Soon, high priority",
-        hard_deadline_date="2026-12-02",
+        assigned_date="2026-12-02",
         priority=9,
     )
-    _create_task(client=api_server, token=token, title="Later", hard_deadline_date="2026-12-09")
+    _create_task(client=api_server, token=token, title="Later", assigned_date="2026-12-09")
 
     response = api_server.get("/api/v1/productivity/tasks", headers=_auth(token))
 
     assert response.status_code == 200
     titles = [item["title"] for item in response.json()["items"]]
-    assert titles == ["Soon, high priority", "Soon", "Later", "No deadline"]
+    assert titles == ["Soon, high priority", "Soon", "Later", "No assigned date"]
 
 
 def test_the_legacy_sort_pair_matches_the_canonical_sort(api_server: TestClient) -> None:

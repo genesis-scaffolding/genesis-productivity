@@ -6,11 +6,10 @@ import type { ProjectOut, TaskOut, TaskUpdateBody } from "@/api/types";
 import { DataTable } from "@/components/table/DataTable";
 
 import {
-  ACTIONS_WEIGHT,
+  ACTIONS_WIDTH,
   buildTaskColumns,
   splitProjectName,
-  TASK_COLUMN_WIDTHS,
-  TASK_TABLE_DESIGN_WIDTH,
+  TITLE_MIN_WIDTH,
 } from "./task-columns";
 
 /**
@@ -385,22 +384,10 @@ describe("the card render of the task columns", () => {
 });
 
 describe("the task column widths", () => {
-  const COLUMN_IDS = [
-    "title",
-    "status",
-    "priority",
-    "project",
-    "deadline",
-    "assigned",
-    "scheduled",
-    "recurrence",
-    "actions",
-  ];
-
   function renderTaskTable() {
     const columns = [
       ...buildTaskColumns({ projects: [], showProject: true, onPatch: vi.fn() }),
-      { id: "actions", header: "", width: ACTIONS_WEIGHT, render: () => null },
+      { id: "actions", header: "", width: ACTIONS_WIDTH, render: () => null },
     ];
 
     render(
@@ -421,29 +408,39 @@ describe("the task column widths", () => {
     return screen.getAllByRole("columnheader");
   }
 
-  it("gives every column the width its header needs", () => {
+  it("gives every column the width it needs", () => {
     const heads = renderTaskTable();
 
     // The selection column is a strip at the left of the table.
-    expect(heads[0]?.style.width).toBe("3.2895%");
+    expect(heads[0]?.style.width).toBe("40px");
 
-    // The other columns have the width their header needs.
-    const widths = heads
-      .slice(1)
-      .map((head) => Math.round((Number.parseFloat(head.style.width) / 100) * TASK_TABLE_DESIGN_WIDTH));
+    // The title is the flexible column: it takes what is left.
+    expect(heads[1]?.style.width).toBe("");
 
-    expect(widths).toEqual(COLUMN_IDS.map((id) => TASK_COLUMN_WIDTHS[id]));
+    // The other columns have the width their content needs.
+    const widths = heads.slice(2).map((head) => head.style.width);
+    expect(widths).toEqual(["125px", "97px", "150px", "124px", "104px", "170px", "140px", "46px"]);
   });
 
-  it("fills the table: the widths add up to the width it has", () => {
+  it("is never narrower than its columns and the least the title is worth", () => {
+    renderTaskTable();
+
+    // The fixed columns, the selection strip and the title's floor.
+    expect(screen.getByRole("table").style.minWidth).toBe(
+      `${40 + 125 + 97 + 150 + 124 + 104 + 170 + 140 + 46 + TITLE_MIN_WIDTH}px`,
+    );
+  });
+
+  it("fills the table: the fixed columns and the title take the whole width", () => {
     const heads = renderTaskTable();
 
-    const total = heads.reduce(
-      (sum, head) => sum + Number.parseFloat(head.style.width),
+    // The fixed columns take their width and the title takes the
+    // rest, so the table is as wide as its container.
+    const fixed = heads.reduce(
+      (sum, head) => sum + (head.style.width === "" ? 0 : Number.parseFloat(head.style.width)),
       0,
     );
-
-    expect(total).toBeCloseTo(100);
+    expect(fixed).toBe(40 + 125 + 97 + 150 + 124 + 104 + 170 + 140 + 46);
   });
 });
 

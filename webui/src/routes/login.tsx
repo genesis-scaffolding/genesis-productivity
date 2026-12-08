@@ -18,6 +18,10 @@ import { safeInternalPath } from "@/lib/navigation";
  *
  * The `next` parameter carries the page the user was heading for, so
  * the guard's redirect lands back where the user was.
+ *
+ * The page is outside the shell, so it brings its own scroll
+ * container: the document is locked (see `styles/index.css`), and the
+ * page scrolls inside its own box.
  */
 export function Login() {
   const [username, setUsername] = useState("");
@@ -40,8 +44,8 @@ export function Login() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <Card className="w-full max-w-sm">
+    <div className="flex h-dvh items-center justify-center overflow-y-auto bg-canvas px-4">
+      <Card className="my-auto w-full max-w-sm">
         <CardHeader>
           <CardTitle>Genesis Productivity</CardTitle>
           <CardDescription>Sign in to continue.</CardDescription>

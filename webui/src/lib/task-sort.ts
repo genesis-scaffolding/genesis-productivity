@@ -1,7 +1,7 @@
 /**
  * The task sort spec and the column map.
  *
- * The default sort is the shared task-table sort: the deadline
+ * The default sort is the shared task-table sort: the assigned date
  * ascending, the priority descending and the creation date ascending.
  * The same three levels live in `genesis/core/sorting.py`, which the
  * API's task list uses as its default; the SPA sends them as three
@@ -18,12 +18,17 @@ import { parseSort, type SortSpec } from "./query-params";
  *
  * The levels, in order:
  *
- * 1. `hard_deadline` ascending, a missing deadline sorts last;
+ * 1. `assigned_date` ascending, a missing assigned date sorts last;
  * 2. `priority` descending, a missing priority sorts as 5;
  * 3. `created` ascending, a missing creation date sorts last.
+ *
+ * The assigned date is the primary sort because it is the date the
+ * human works by: it is when a task belongs in his week. The two
+ * levels below it break the ties, so the order is the same on every
+ * page.
  */
 export const TASK_TABLE_DEFAULT_SORT: SortSpec[] = [
-  { field: "hard_deadline", direction: "asc" },
+  { field: "assigned_date", direction: "asc" },
   { field: "priority", direction: "desc" },
   { field: "created", direction: "asc" },
 ];
@@ -55,13 +60,23 @@ export const TASK_COLUMN_IDS = [
 /** The id of one task-table column. */
 export type TaskColumnId = (typeof TASK_COLUMN_IDS)[number];
 
-/** The columns the table shows when the user has not chosen any. */
+/**
+ * The columns the table shows when the user has not chosen any.
+ *
+ * Every column is on by default: the human asked for the whole set,
+ * and the assigned date in particular is the one he works by. A task
+ * hides what it does not have, so a column of dashes is a cheap way
+ * to lose a fact.
+ */
 export const DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
   "title",
   "status",
+  "assigned",
+  "deadline",
   "priority",
   "project",
-  "deadline",
+  "scheduled",
+  "recurrence",
 ];
 
 /** The column of a sort field, when the field is a column. */

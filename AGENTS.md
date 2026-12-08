@@ -239,10 +239,51 @@ make prod            # build the SPA and serve it from FastAPI
 The two gates are separate on purpose: a machine without Node is not
 blocked by the Python gate.
 
+### Working on the web UI
+
+**`docs/webui-dev-workflow.md` is the procedure. Read it before
+touching the frontend.** The short version:
+
+```
+make dev-up           # the dev instance: the API and the SPA, with fake data
+make dev-info         # its URL, its ports, its logs
+make dev-reset        # put its data back to the fixture
+make webui-browser    # install the browser Playwright drives (once a machine)
+make webui-shot ROUTE=/tasks WIDTHS=390,1440   # pictures into .dev/screens/
+make webui-probe      # the browser checks a unit test cannot make
+```
+
+The rules, which are not negotiable:
+
+- **Start the dev instance before you touch the frontend**, and take a
+  picture of the page before you change anything. Seeing it broken
+  first is how you know it was already broken.
+- **The dev instance holds fake data only.** Its data comes from the
+  committed fixture `docs/dev-fixture.json`. It never reads or writes
+  a real instance, and no copy of the live data is ever made. The
+  machine an agent runs on may not even have a live instance on it.
+- **Never point at the live instance.** The dev instance is at
+  `http://<host>:5173/`; the live one is the deployed URL.
+- **Look at the screenshot.** A tool reporting "PASS" is not a look.
+  The probes are a net under the pictures, not a replacement for them.
+- **Drive the interaction when the change is an interaction.** A
+  picture cannot tell you that tapping a card selects it. Assert the
+  outcome.
+- **Reset the data** when you have written to it.
+- **The user can see the change.** The dev instance is on the LAN; give
+  the user its URL.
+
+The browser is Playwright, a dev dependency of this repository. The
+browser **binary** is a separate one-off install (`make webui-browser`):
+the gate needs neither, so neither is in `make check`. The shared
+harness is `tools/browser.mjs`: import it and the dev cookie, a fresh
+context and the console errors come with it.
+
 The conventions live in `docs/webui-frontend-conventions.md` (where
 code and state belong), `docs/webui-shadcn.md` (the vendored primitive
 layer), `docs/webui-mobile-first.md` (the layout rules and the manual
-checklist) and `docs/webui-migration.md` (porting a Streamlit page).
+checklist), `docs/webui-dev-workflow.md` (the development loop) and
+`docs/webui-migration.md` (porting a Streamlit page).
 Read them before writing a page.
 
 The rules:

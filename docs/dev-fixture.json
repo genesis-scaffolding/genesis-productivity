@@ -1,0 +1,238 @@
+{
+  "$comment": [
+    "The dev instance's data. Everything here is fake and exists only",
+    "to make the app look like an app while an agent (or a human) works",
+    "on it. It is committed so that every machine sees the same data and",
+    "so that `make dev-reset` can put the instance back to a known state.",
+    "",
+    "The dates are RELATIVE, resolved against the day the instance is",
+    "seeded: 'today', 'tomorrow', 'yesterday', '-3d', '+7d', '-2w', '+1m'.",
+    "A literal date would rot: 'due today' would stop being due today.",
+    "",
+    "The edge cases are the point. A task with no date, one with a very",
+    "long title, one that is overdue, one with no priority, one in a",
+    "project whose name is long: those are the rows that break a layout,",
+    "and they are the rows a random dataset never has."
+  ],
+
+  "user": {
+    "username": "dev_user",
+    "password": "dev_password"
+  },
+
+  "projects": [
+    {
+      "key": "genesis",
+      "name": "[genesis] Genesis Productivity",
+      "description": "The productivity system itself: the SPA, the API, the CLI.",
+      "start": "-30d",
+      "deadline": "+90d"
+    },
+    {
+      "key": "iem",
+      "name": "[iem] IEM Review Pipeline",
+      "description": "A project whose name is long enough to be truncated in the table's project column, which is where a layout breaks first.",
+      "start": "-14d",
+      "deadline": "+60d"
+    },
+    {
+      "key": "personal",
+      "name": "Personal",
+      "description": "No prefix, a short name, no deadline.",
+      "start": null,
+      "deadline": null
+    }
+  ],
+
+  "tasks": [
+    {
+      "key": "rent",
+      "title": "Pay the rent",
+      "status": "needs-action",
+      "assigned": "today",
+      "deadline": "+3d",
+      "priority": 5,
+      "project": "personal",
+      "description": "The plain row: short title, both dates, a priority."
+    },
+    {
+      "key": "long-title",
+      "title": "Design the onboarding wizard, write the copy, and decide what the first run of the product looks like to somebody who has never seen it",
+      "status": "needs-action",
+      "assigned": "today",
+      "deadline": "+14d",
+      "priority": 8,
+      "project": "genesis",
+      "description": "A title long enough to be truncated in the table and to wrap on a card."
+    },
+    {
+      "key": "no-dates",
+      "title": "A task with no dates at all",
+      "status": "needs-action",
+      "project": null,
+      "priority": null,
+      "description": "No assigned date, no deadline, no priority. The missing-value row: the sort must put it last in both directions."
+    },
+    {
+      "key": "overdue",
+      "title": "The overdue one",
+      "status": "needs-action",
+      "assigned": "-9d",
+      "deadline": "-3d",
+      "priority": 9,
+      "project": "genesis",
+      "description": "Assigned in the past and already late."
+    },
+    {
+      "key": "assigned-past",
+      "title": "Assigned last week, due next month",
+      "status": "needs-action",
+      "assigned": "-7d",
+      "deadline": "+30d",
+      "priority": 4,
+      "project": "genesis",
+      "description": "The row the dashboard's active assignments are made of."
+    },
+    {
+      "key": "scheduled",
+      "title": "A task with a scheduled start",
+      "status": "needs-action",
+      "assigned": "today",
+      "scheduled": "+2d 09:30",
+      "duration_minutes": 90,
+      "priority": 6,
+      "project": "genesis",
+      "description": "A scheduled start and a duration: the scheduled column is the widest one."
+    },
+    {
+      "key": "markdown",
+      "title": "A task whose description is markdown",
+      "status": "needs-action",
+      "assigned": "-2d",
+      "deadline": "+7d",
+      "priority": 3,
+      "project": "iem",
+      "description": "## A heading\n\nSome **bold** text and a [link](https://example.com).\n\n- a list item\n- another one"
+    },
+    {
+      "key": "long-project",
+      "title": "A task in the project with the long name",
+      "status": "needs-action",
+      "assigned": "today",
+      "deadline": "+21d",
+      "priority": 5,
+      "project": "iem"
+    },
+    {
+      "key": "done",
+      "title": "A finished task",
+      "status": "completed",
+      "assigned": "-5d",
+      "deadline": "-1d",
+      "priority": 2,
+      "project": "genesis"
+    },
+    {
+      "key": "cancelled",
+      "title": "A cancelled task",
+      "status": "canceled",
+      "assigned": "-4d",
+      "deadline": "+2d",
+      "priority": 1,
+      "project": "genesis"
+    },
+    {
+      "key": "in-progress",
+      "title": "A task that is being worked on",
+      "status": "in-progress",
+      "assigned": "-1d",
+      "deadline": "+5d",
+      "priority": 7,
+      "project": "genesis"
+    },
+    {
+      "key": "recurrent",
+      "title": "Water the plants",
+      "status": "needs-action",
+      "assigned": "today",
+      "priority": 2,
+      "recurrence": {
+        "frequency": "weekly",
+        "interval": 1,
+        "anchor": "assigned_date",
+        "materialized_future_count": 4
+      }
+    },
+    {
+      "key": "recurrent-monthly",
+      "title": "The monthly review",
+      "status": "needs-action",
+      "assigned": "-2d",
+      "priority": 3,
+      "recurrence": {
+        "frequency": "monthly",
+        "interval": 1,
+        "anchor": "assigned_date",
+        "materialized_future_count": 3
+      }
+    },
+    {
+      "key": "no-project",
+      "title": "A task with no project",
+      "status": "needs-action",
+      "assigned": "today",
+      "deadline": "+9d",
+      "priority": 5,
+      "project": null
+    }
+  ],
+
+  "contacts": [
+    {
+      "name": "Ada Lovelace",
+      "given_name": "Ada",
+      "family_name": "Lovelace",
+      "emails": ["ada@example.com"],
+      "organization": "Analytical Engine Co",
+      "title": "First programmer",
+      "note": "A contact with the fields the contact form offers."
+    },
+    {
+      "name": "A contact with a very long name that will be truncated in the contacts table",
+      "emails": ["long@example.com"],
+      "note": "The long-name row."
+    },
+    {
+      "name": "Grace Hopper",
+      "given_name": "Grace",
+      "family_name": "Hopper",
+      "emails": ["grace@example.com"],
+      "phones": ["+1 555 0100"]
+    }
+  ],
+
+  "journal": [
+    {
+      "type": "daily",
+      "date": "today",
+      "title": "The daily note",
+      "content": "What happened today, in a few lines.\n\nThe dev instance's daily note."
+    },
+    {
+      "type": "weekly",
+      "date": "-3d",
+      "title": "The weekly note",
+      "content": "## The week\n\n- what went well\n- what did not\n- what next"
+    },
+    {
+      "type": "project",
+      "date": "-6d",
+      "title": "A note about the genesis project",
+      "content": "A project note, with a [link](https://example.com) and some **bold**."
+    }
+  ],
+
+  "profile": "# Profile\n\nWho the dev user is, for the profile page.\n\n- **Name:** Dev User\n- **Role:** The person the app is developed against\n- **Timezone:** Australia/Adelaide\n",
+
+  "life_story": "# Life story\n\nThe dev user's life story, for the life story page.\n\nIt is fake, and it exists so the page has something in it.\n"
+}

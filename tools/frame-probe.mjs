@@ -4,24 +4,18 @@
 // column scrolls vertically and never sideways, and a wide element
 // inside the column scrolls sideways in its own area.
 //
-//   node tools/frame-probe.mjs <baseUrl> <cookieValue> [route...]
+//   make webui-shot            # the pictures
+//   node tools/frame-probe.mjs [route...]
 //
 // It exits non-zero and names the check that failed.
 
-import { chromium } from "/home/gentran/Documents/iegems-website/tools/slideforge/node_modules/playwright-chromium/index.mjs";
+import { openApp } from "./browser.mjs";
 
-const [, , baseUrl, cookieValue, ...routes] = process.argv;
-
-if (!baseUrl || !cookieValue) {
-  console.error("usage: node frame-probe.mjs <baseUrl> <cookie> [route...]");
-  process.exit(2);
-}
+const routes = process.argv.slice(2);
 
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
 const WIDTHS = [390, 768, 1024, 1440, 1920];
-const host = new URL(baseUrl).hostname;
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
 let failures = 0;
 
 function check(ok, message) {
@@ -32,15 +26,9 @@ function check(ok, message) {
 }
 
 for (const width of WIDTHS) {
-  const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 1 });
-  await context.addCookies([
-    { name: "genesis_session", value: cookieValue, domain: host, path: "/", secure: false, httpOnly: true },
-  ]);
-
   for (const route of PAGES) {
-    const page = await context.newPage();
-    await page.goto(baseUrl + route, { waitUntil: "networkidle" });
-    await page.waitForTimeout(800);
+    const app = await openApp({ route, width, height: 844 });
+    const page = app.page;
 
     const before = await page.evaluate(() => {
       const doc = document.scrollingElement ?? document.documentElement;
@@ -117,12 +105,9 @@ for (const width of WIDTHS) {
       `the header moved (${dragged.headerTopBefore} -> ${dragged.headerTop})`,
     );
 
-    await page.close();
+    await app.close();
   }
-  await context.close();
 }
-
-await browser.close();
 
 if (failures > 0) {
   console.log(`\nFAIL: ${failures} check(s) failed.`);

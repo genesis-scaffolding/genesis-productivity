@@ -7,7 +7,7 @@
 // itself becomes scrollable by that difference. The header then slides
 // out of view.
 //
-//   node tools/scroll-probe.mjs <baseUrl> <cookieValue> [route...]
+//   node tools/scroll-probe.mjs [route...]
 //
 // Headless Chromium has no small and large viewport: `100vh` and
 // `100dvh` are the same number there, so the emulation cannot show
@@ -28,18 +28,12 @@
 // The checks are assertions. The probe exits non-zero and names the
 // check that failed.
 
-import { chromium } from "/home/gentran/Documents/iegems-website/tools/slideforge/node_modules/playwright-chromium/index.mjs";
+import { openApp } from "./browser.mjs";
 
-const [, , baseUrl, cookieValue, ...routes] = process.argv;
-
-if (!baseUrl || !cookieValue) {
-  console.error("usage: node scroll-probe.mjs <baseUrl> <cookie> [route...]");
-  process.exit(2);
-}
+const routes = process.argv.slice(2);
 
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
 const WIDTHS = [390, 1440];
-const host = new URL(baseUrl).hostname;
 
 /**
  * The height of the browser's URL bar on a phone.
@@ -143,23 +137,15 @@ async function removeUrlBarBand(page) {
   });
 }
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const failures = [];
 
 for (const width of WIDTHS) {
-  const context = await browser.newContext({
-    viewport: { width, height: 844 },
-    deviceScaleFactor: 1,
-    hasTouch: true,
-  });
-  await context.addCookies([
-    { name: "genesis_session", value: cookieValue, domain: host, path: "/", secure: false, httpOnly: true },
-  ]);
-
   for (const route of PAGES) {
-    const page = await context.newPage();
-    await page.goto(baseUrl + route, { waitUntil: "networkidle" });
-    await page.waitForTimeout(600);
+    // The probe emulates the phone's own device metrics below, so the
+    // context must not be a mobile one: the two emulations fight.
+    const app = await openApp({ route, width, height: 844, touch: true, mobile: false });
+    const page = app.page;
+    const context = app.context;
 
     const cdp = await context.newCDPSession(page);
     // The layout viewport stays 844 tall, but the visible window sits
@@ -324,12 +310,9 @@ for (const width of WIDTHS) {
         console.log(`     FAIL ${entry.name}: ${entry.detail}`);
       }
     }
-    await page.close();
+    await app.close();
   }
-  await context.close();
 }
-
-await browser.close();
 
 if (failures.length > 0) {
   console.error("");

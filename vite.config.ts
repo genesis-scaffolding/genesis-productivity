@@ -1,8 +1,42 @@
+import os from "node:os";
 import { fileURLToPath, URL } from "node:url";
 
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
+
+/**
+ * The hosts the dev server answers to.
+ *
+ * Vite refuses a request whose `Host` header is not on this list. The
+ * refusal is the defence against DNS rebinding: a web page cannot
+ * point a name it owns at the dev machine and read it. The dev
+ * instance is meant to be reached by name from the LAN, so the
+ * machine's own hostname is allowed, along with the mDNS names that
+ * resolve to it. Vite allows `localhost` and every IP address on its
+ * own.
+ *
+ * `VITE_ALLOWED_HOSTS` adds more, comma separated, for the name the
+ * LAN happens to use.
+ */
+const allowedHosts = (() => {
+  const hosts = new Set<string>();
+
+  const hostname = os.hostname().trim();
+  if (hostname) {
+    hosts.add(hostname);
+    const short = hostname.split(".")[0];
+    if (short) hosts.add(short);
+  }
+  hosts.add(".local");
+
+  for (const extra of (process.env.VITE_ALLOWED_HOSTS ?? "").split(",")) {
+    const value = extra.trim();
+    if (value) hosts.add(value);
+  }
+
+  return [...hosts];
+})();
 
 const apiHost = process.env.API_HOST ?? "127.0.0.1";
 const apiPort = process.env.API_PORT ?? "8765";
@@ -23,6 +57,7 @@ export default defineConfig({
   },
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
+    allowedHosts,
     // The API's own paths. `/api` covers `/api/v1/*` once the version
     // prefix lands; `/health` is the unversioned liveness probe.
     // `changeOrigin: false` keeps the browser's `Host` header, so the

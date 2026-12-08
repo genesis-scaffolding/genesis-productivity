@@ -537,7 +537,7 @@ export function DataTable<T>({
                   <Checkbox
                     checked={allOnPageSelected}
                     onCheckedChange={(checked) => togglePage(checked === true)}
-                    aria-label="Select every task on this page"
+                    aria-label="Select every row on this page"
                   />
                 </TableHead>
               ) : null}

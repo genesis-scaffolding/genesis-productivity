@@ -89,6 +89,13 @@ for every button and button-like role on a touch device
 and relaxes to `h-9` from `sm` up. The `coarse:` variant is available for
 the cases the base rule does not cover, for example a nav link.
 
+The one exception is a checkbox in a table cell. The base rule resizes the
+checkbox itself, and a table's selection column is 40px wide, so the cell
+clipped the overflow and the box was drawn as a tall rectangle with its
+right edge cut off. A table row is not a phone control: the **cell** is the
+touch surface there, it is 40px wide and the row is 65px tall, and a tap
+anywhere in the cell toggles the row.
+
 **A breakpoint never removes a capability.** If the phone layout can sort,
 filter or open something, the wider layout can too.
 

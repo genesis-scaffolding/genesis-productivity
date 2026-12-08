@@ -191,6 +191,23 @@
       min-height: 44px;
       min-width: 44px;
     }
+
+    /* The exception: a checkbox in a table cell.
+       The rule above resizes the checkbox itself, and a table's
+       selection column is 40px wide, so the cell clipped the
+       overflow and the box was drawn as a tall rectangle with its
+       right edge cut off. It showed up on every touch device at the
+       table's breakpoint, and on a tablet in landscape.
+
+       A table row is not a phone control: the cell is the touch
+       surface, it is 40px wide and the row is 65px tall, and the
+       checkbox brings its own hit area. So the box keeps its own
+       size here. */
+    td [role="checkbox"],
+    th [role="checkbox"] {
+      min-height: 1rem;
+      min-width: 1rem;
+    }
   }
 }
 

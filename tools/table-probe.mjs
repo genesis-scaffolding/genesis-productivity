@@ -37,7 +37,16 @@ function check(ok, message) {
 }
 
 for (const width of WIDTHS) {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  // A touch device as well as a mouse: the base layer's touch target
+  // rule only applies to a coarse pointer, and it used to blow the
+  // table's selection checkbox up to 44 by 44 inside a 40px cell,
+  // which the cell clipped into a rectangle.
+  for (const touch of [false, true]) {
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    isMobile: touch,
+    hasTouch: touch,
+  });
   await context.addCookies([
     { name: "genesis_session", value: cookieValue, domain: host, path: "/", secure: false, httpOnly: true },
   ]);
@@ -57,6 +66,7 @@ for (const width of WIDTHS) {
         const label = head.querySelector("button span") ?? head.querySelector("span");
         return {
           text: (head.textContent || "").trim().slice(0, 16),
+          checkbox: !!head.querySelector('[role="checkbox"]'),
           // A label that does not fit its column is cut off, and the
           // cut is the "..." the human saw on the headers.
           cut: label ? label.scrollWidth > label.clientWidth + 1 : false,
@@ -93,17 +103,20 @@ for (const width of WIDTHS) {
       continue;
     }
 
-    console.log(`${String(width).padStart(4)} ${route.padEnd(8)} table=${before.tableWidth} frame=${before.wrapWidth} scroll=${before.wrapScrollWidth}`);
+    console.log(
+      `${String(width).padStart(4)} ${route.padEnd(8)} table=${before.tableWidth} frame=${before.wrapWidth} scroll=${before.wrapScrollWidth}`,
+    );
 
     for (const head of before.heads) {
       check(
         !head.cut,
         `${head.text}: the header's label is cut off (${head.labelWidth} > ${head.room})`,
       );
-      check(
-        !head.overflow,
-        `${head.text}: the header does not fit its cell`,
-      );
+      // The selection column's header holds a checkbox, whose hit
+      // area is wider than the cell on purpose and is clipped by it.
+      if (!head.checkbox) {
+        check(!head.overflow, `${head.text}: the header does not fit its cell`);
+      }
     }
 
     // The page itself never scrolls sideways: the table scrolls
@@ -143,9 +156,26 @@ for (const width of WIDTHS) {
       }
     }
 
+    // The selection checkbox fits its cell, on a touch device too.
+    const checkboxes = await page.evaluate(() => {
+      const out = [];
+      for (const box of document.querySelectorAll('[role="checkbox"]')) {
+        const cell = box.closest("td, th");
+        if (!cell) continue;
+        const r = box.getBoundingClientRect();
+        const c = cell.getBoundingClientRect();
+        out.push({ over: r.width > c.width + 0.5, w: Math.round(r.width), cell: Math.round(c.width) });
+      }
+      return out;
+    });
+    for (const box of checkboxes) {
+      check(!box.over, `the selection checkbox (${box.w}px) is wider than its cell (${box.cell}px)`);
+    }
+
     await page.close();
   }
   await context.close();
+  }
 }
 
 await browser.close();

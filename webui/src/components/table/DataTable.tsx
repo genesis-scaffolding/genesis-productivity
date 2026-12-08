@@ -263,6 +263,27 @@ const CELL_STICKY =
   "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
 
 /**
+ * The classes of the table's selection checkbox.
+ *
+ * The box keeps its own size: the touch target rule of the base
+ * layer makes every button 44 by 44 on a touch device, and the
+ * table's selection column is 40px wide, so the cell clipped the
+ * overflow and the box was drawn as a tall rectangle with its right
+ * edge cut off. It showed on every touch device at the table's
+ * breakpoint, and on a tablet in landscape.
+ *
+ * The touch target is the **cell**, not the box: the cell is 40px
+ * wide and the row is 65px tall, and a tap anywhere in the cell
+ * toggles the row. The box is 16px and the cell clips the hit area
+ * the vendored checkbox brings, so the cell is the only way in.
+ *
+ * The auto margins centre the box in the cell. The cell cannot be
+ * made a flex container to centre it: a table cell with a flex
+ * display is no longer a cell, and the row's columns fall apart.
+ */
+const TABLE_CHECKBOX = "mx-auto";
+
+/**
  * The CSS width of every column.
  *
  * The widths are pixel widths: a badge, a date and an icon have a
@@ -544,6 +565,7 @@ export function DataTable<T>({
                   style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px`, position: "sticky", left: 0, zIndex: 20 }}
                 >
                   <Checkbox
+                    className={TABLE_CHECKBOX}
                     checked={allOnPageSelected}
                     onCheckedChange={(checked) => togglePage(checked === true)}
                     aria-label="Select every row on this page"
@@ -615,10 +637,26 @@ export function DataTable<T>({
                     >
                       {selectable ? (
                         <TableCell
-                          className={cn(CELL_CLIP, CELL_STICKY, "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]")}
+                          className={cn(
+                            CELL_CLIP,
+                            CELL_STICKY,
+                            "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]",
+                            "cursor-pointer",
+                          )}
                           style={{ position: "sticky", left: 0, zIndex: 10 }}
+                          // The cell is the touch surface. The box
+                          // keeps its own size, so on a touch device
+                          // it would be a 16px target; the cell is
+                          // 40px wide and the row is 65px tall. A tap
+                          // on the box is the box's own.
+                          onClick={(event) => {
+                            const target = event.target as HTMLElement;
+                            if (target.closest('[role="checkbox"]')) return;
+                            toggleRow(rowId, !isSelected);
+                          }}
                         >
                           <Checkbox
+                            className={TABLE_CHECKBOX}
                             checked={isSelected}
                             onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
                             aria-label={`Select ${rowLabel(row)}`}

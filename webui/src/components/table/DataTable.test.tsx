@@ -392,6 +392,47 @@ describe("the sticky columns", () => {
 });
 
 /**
+ * The selection checkbox.
+ *
+ * The base layer makes every button 44 by 44 on a touch device, and
+ * the table's selection column is 40px wide, so the cell clipped the
+ * overflow and the box was drawn as a tall rectangle with its right
+ * edge cut off. It showed on every touch device at the table's
+ * breakpoint.
+ */
+describe("the selection checkbox", () => {
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+  }
+
+  it("keeps its own size and is centred in the cell", () => {
+    renderTable();
+
+    const checkbox = screen.getAllByRole("checkbox")[0];
+    expect(checkbox).toBeDefined();
+    // The auto margins centre it. The cell cannot be made a flex
+    // container to centre it: a table cell with a flex display is no
+    // longer a cell, and the row's columns fall apart.
+    expect(checkbox?.className).toContain("mx-auto");
+    // The touch target is the cell, so the box keeps its own size.
+    expect(checkbox?.className).not.toContain("min-h-4");
+  });
+});
+
+/**
  * The name of a row.
  *
  * The identity is a uid, which tells nobody which task: "Select

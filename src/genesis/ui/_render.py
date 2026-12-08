@@ -10,10 +10,9 @@ cleanly.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import Any
 
@@ -28,18 +27,12 @@ from genesis.entities import (
     RecurrenceRule,
     Task,
     TaskStatus,
-    TaskUpdate,
-    TimeLogEntryCreate,
     TimeLogMode,
-    TimeLogStatus,
     occurrence_date,
 )
 from genesis.journal.facade import Entry, EntryType
-from genesis.notify import messages
 from genesis.tz import to_utc
 from genesis.ui._state import get_facade
-
-logger = logging.getLogger(__name__)
 
 # -----------------------------------------------------------------------------
 # Status badges
@@ -1107,37 +1100,6 @@ def task_delete_dialog(caldav, task: Task) -> None:
 # -----------------------------------------------------------------------------
 
 
-def build_retrospective_entry(
-    *,
-    label: str,
-    category: TimeLogCategory,
-    start: datetime,
-    duration_minutes: int,
-    task: Task | None,
-) -> TimeLogEntryCreate:
-    """Build a TimeLogEntryCreate for a session logged after the fact.
-
-    The session is recorded as already ``COMPLETED``: ``due`` and
-    ``completed_at`` are both ``start + duration``. ``mode`` is
-    ``COUNTDOWN`` because the user is specifying a bounded target
-    duration, mirroring how the focus page writes auto-stopped
-    countdown sessions. ``task_id`` is set only when a task is
-    aligned; unaligned entries carry no task link.
-    """
-    start_utc = to_utc(start)
-    end_utc = start_utc + timedelta(minutes=duration_minutes)
-    return TimeLogEntryCreate(
-        label=label,
-        start=start_utc,
-        due=end_utc,
-        completed_at=end_utc,
-        status=TimeLogStatus.COMPLETED,
-        mode=TimeLogMode.COUNTDOWN,
-        task_id=task.uid if task is not None else None,
-        category=category,
-    )
-
-
 # Keys for the retrospective-log dialog widgets. The dialog is
 # opened from multiple entry points (the Statistics page button
 # and the Tasks table "Log Session" action), so the keys are
@@ -1281,28 +1243,17 @@ def session_log_dialog(*, task: Task | None = None) -> None:
         if not label_clean:
             st.error("Session label is required")
             return
-        entry = build_retrospective_entry(
+        # The facade owns the side effects of the domain event: the
+        # XP event fires with the entry. ADR-040.
+        facade.lodge_completed_session(
             label=label_clean,
             category=TimeLogCategory(
                 st.session_state[_SESSION_LOG_DIALOG_CAT_KEY],
-            ),
+            ).value,
             start=start_dt,
             duration_minutes=int(duration),
-            task=selected_task,
+            task_id=selected_task.uid if selected_task is not None else None,
         )
-        persisted = facade.caldav.create_time_log_entry(entry)
-
-        # ADR-026: fire the XP event for the retrospective
-        # session. The game facade computes duration from the
-        # entry's ``completed_at - start`` and applies the
-        # category-based stat / delta rules. Failure is best-
-        # effort — the session is logged either way.
-        if persisted is not None:
-            facade._fire_xp_safely(
-                facade.record_xp_event,
-                session_id=persisted.uid,
-                occurred_at=persisted.completed_at,
-            )
 
         # If the user opted in via the completion checkbox, flip
         # the linked task to COMPLETED in the same action. The
@@ -1472,44 +1423,6 @@ _FOCUS_MODE_COUNTUP = "Count up"
 FOCUS_COMPLETION_PENDING_KEY = "focus_completion_pending"
 
 
-def build_focus_session_entry(
-    *,
-    label: str,
-    task: Task | None,
-    mode: TimeLogMode,
-    countdown_minutes: int | None,
-    category: TimeLogCategory,
-) -> TimeLogEntryCreate:
-    """Build a TimeLogEntryCreate for a new in-progress focus session.
-
-    ``start`` is "now" (UTC); ``due`` is set when ``mode`` is
-    ``COUNTDOWN`` and is ``start + countdown_minutes``. ``status``
-    is ``IN_PROGRESS`` so the entry shows up in the active-session
-    list. ``task_id`` carries the alignment when a task is
-    supplied; unaligned sessions carry no task link.
-    ``category`` is the user-chosen category for this session and
-    is recorded on the entry from the start so the active-session
-    card's "Will save as" matches what we will write on stop.
-    """
-    from genesis.caldav.ical import now_utc
-
-    now = now_utc()
-    if mode == TimeLogMode.COUNTDOWN:
-        assert countdown_minutes is not None
-        due = now + timedelta(minutes=countdown_minutes)
-    else:
-        due = None
-    return TimeLogEntryCreate(
-        label=label,
-        start=now,
-        due=due,
-        mode=mode,
-        status=TimeLogStatus.IN_PROGRESS,
-        task_id=task.uid if task is not None else None,
-        category=category,
-    )
-
-
 def _session_username() -> str:
     """Return the authenticated username from session state."""
     username = st.session_state.get("username")
@@ -1675,14 +1588,12 @@ def focus_create_dialog(*, task: Task | None = None, use_previous_template: bool
             st.session_state[_FOCUS_DIALOG_CAT_KEY],
         )
         username = _session_username()
-        entry = caldav.create_time_log_entry(
-            build_focus_session_entry(
-                label=label_clean,
-                task=selected_task,
-                mode=mode,
-                countdown_minutes=int(duration) if is_countdown else None,
-                category=chosen_category,
-            )
+        entry = facade.start_session(
+            label=label_clean,
+            mode=mode.value,
+            duration_minutes=int(duration) if is_countdown else None,
+            category=chosen_category.value,
+            task_id=selected_task.uid if selected_task is not None else None,
         )
         label_baseline = st.session_state.get(_FOCUS_DIALOG_LABEL_BASELINE_KEY, label_clean)
         if not isinstance(label_baseline, str):
@@ -1698,25 +1609,9 @@ def focus_create_dialog(*, task: Task | None = None, use_previous_template: bool
                 label_baseline=label_baseline,
             ),
         )
-        # Manual-testing convenience: notify on Start so the user
-        # does not have to wait 30 minutes to see the wiring
-        # work. ADR-027. ``_notify_safely`` is the same
-        # try/except wrapper the focus page uses; we duplicate
-        # the one-line try/except here rather than cross-import
-        # from the page module because that would create a
-        # ui-pages -> ui-shared circular import.
-        try:
-            task_title = selected_task.title if selected_task is not None else None
-            payload = messages.session_started(entry, task_title=task_title)
-            title, body, tags = payload
-            facade.notify.send(title, body, tags=tags)
-        except Exception as exc:
-            logger.warning("ntfy notification failed: %s", exc)
-        # Starting a session against a task means the task is now
-        # being worked on; flip it to IN_PROGRESS so the task list
-        # reflects it. Skip the write when it is already there.
-        if selected_task is not None and selected_task.status != TaskStatus.IN_PROGRESS:
-            caldav.update_task(selected_task.uid, TaskUpdate(status=TaskStatus.IN_PROGRESS))
+        # The facade owns the side effects of the domain event: the
+        # aligned task is flipped to IN_PROGRESS and the user is
+        # notified. ADR-040.
         _clear_focus_dialog_state()
         st.toast(f"Started: {entry.label}")
         # Land on the Focus page so the user sees the session ticking.

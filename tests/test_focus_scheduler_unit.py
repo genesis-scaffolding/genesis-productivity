@@ -199,9 +199,14 @@ def _clear_runtime_cache() -> Iterator[None]:
 # -----------------------------------------------------------------------------
 
 
-def test_tick_auto_stops_expired_countdown_and_fires_finished(fake: _FakeFacade) -> None:
-    """A countdown whose ``due`` has passed must be auto-stopped
-    and the finished notification must fire once."""
+def test_tick_auto_stops_expired_countdown(fake: _FakeFacade) -> None:
+    """A countdown whose ``due`` has passed must be auto-stopped.
+
+    The finished notification is sent by ``stop_session`` in the
+    facade (ADR-040), so the scheduler does not send it itself: a
+    manual stop and an auto-stop notify the same way, and the one
+    that wins the If-Match race is the one that notifies.
+    """
     start = datetime(2026, 9, 9, 21, 0, tzinfo=UTC)
     session = _make_session(
         uid="l-tick-auto-1",
@@ -219,10 +224,7 @@ def test_tick_auto_stops_expired_countdown_and_fires_finished(fake: _FakeFacade)
     uid, kwargs = fake.stop_calls[0]
     assert uid == session.uid
     assert kwargs["completed_at"] == now
-    assert len(fake.notify.sends) == 1
-    title, message, tags = fake.notify.sends[0]
-    assert title == "Focus session finished"
-    assert tags == ["check"]
+    assert fake.notify.sends == []
 
 
 def test_the_auto_stop_records_the_target_as_the_end(fake: _FakeFacade) -> None:
@@ -287,25 +289,6 @@ def test_tick_auto_stop_race_loss_does_not_fire_finished(fake: _FakeFacade) -> N
 
     assert fake.stop_calls and len(fake.stop_calls) == 1
     assert fake.notify.sends == []
-
-
-def test_tick_auto_stop_aligned_session_includes_task_title(fake: _FakeFacade) -> None:
-    start = datetime(2026, 9, 9, 21, 0, tzinfo=UTC)
-    session = _make_session(
-        uid="l-tick-auto-4",
-        start=start,
-        due=start + timedelta(minutes=25),
-        mode=TimeLogMode.COUNTDOWN,
-        task_id="task-xyz",
-    )
-    fake.caldav.entries[session.uid] = session
-    fake.caldav.tasks["task-xyz"] = _FakeTask("Write ADR-029")
-    scheduler = FocusScheduler(facade=fake, tick_seconds=0.01)  # type: ignore[arg-type]
-
-    scheduler._tick_once(now=start + timedelta(minutes=26))
-
-    title, message, _ = fake.notify.sends[0]
-    assert "Write ADR-029" in message
 
 
 def test_tick_auto_stop_countup_session_is_a_noop(fake: _FakeFacade) -> None:

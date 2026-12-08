@@ -621,3 +621,45 @@ def test_the_infer_route_requires_a_label(api_server: TestClient, token: str) ->
     )
 
     assert resp.status_code == 422
+
+
+# -----------------------------------------------------------------------------
+# Notifications
+# -----------------------------------------------------------------------------
+
+
+def test_starting_a_session_through_the_api_notifies(api_server_with_mock) -> None:
+    """The facade owns the side effects of the domain event
+    (ADR-040), so the API route notifies without knowing it."""
+    client, mock = api_server_with_mock
+    token = _login(client)
+
+    resp = client.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "deep work", "mode": "countdown", "duration_minutes": 25},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 201, resp.text
+    assert mock.notify.sends == [("Focus session started", "deep work", ["hourglass"])]
+
+
+def test_stopping_a_session_through_the_api_notifies(api_server_with_mock) -> None:
+    client, mock = api_server_with_mock
+    token = _login(client)
+    started = client.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "deep work", "mode": "countdown", "duration_minutes": 25},
+        headers=_auth(token),
+    )
+    uid = started.json()["uid"]
+    mock.notify.sends.clear()
+
+    resp = client.post(
+        f"/api/v1/productivity/time_log/{uid}/stop",
+        json={},
+        headers=_auth(token),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert mock.notify.sends == [("Focus session finished", "deep work", ["check"])]

@@ -15,7 +15,7 @@ the user leave the wizard.
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from genesis.caldav import CalDAVFacade
+    from genesis.core.facade import Facade
 
 
 # The default sort of the task tables (project detail, global tasks,
@@ -343,7 +344,7 @@ def render_filterable_tasks_table(
 
 
 def apply_inline_task_edit(
-    caldav: CalDAVFacade,
+    facade: Facade,
     task: Task,
     update: TaskUpdate,
 ) -> str | None:
@@ -353,9 +354,13 @@ def apply_inline_task_edit(
     of a series and the edit changes a series-owned field, the write
     is refused by the domain layer: the error is returned so the
     caller can surface it, and the edit is not applied at all.
+
+    The write goes through the facade, so an edit that completes the
+    task earns XP the same way every other completion does.
+    ADR-040.
     """
     try:
-        caldav.update_task(task.uid, update)
+        facade.update_task(task.uid, update)
     except ValueError as exc:
         return str(exc)
     return None
@@ -555,7 +560,6 @@ def render_tasks_table(
 
             update: TaskUpdate = TaskUpdate()
             touched = False
-            completing = False
             if "Title" in changes:
                 update = update.model_copy(update={"title": str(changes["Title"])})
                 touched = True
@@ -566,7 +570,6 @@ def render_tasks_table(
                 new_status = TaskStatus(str(changes["Status"]))
                 update = update.model_copy(update={"status": new_status})
                 touched = True
-                completing = new_status == TaskStatus.COMPLETED
             if "Scheduled" in changes:
                 new_val = changes["Scheduled"]
                 scheduled_ts = pd.Timestamp(new_val)
@@ -614,7 +617,9 @@ def render_tasks_table(
             # occurrence of a series and the edit changes a
             # series-owned field, the write is refused by the domain
             # layer and the error is reported under the table.
-            error = apply_inline_task_edit(caldav, original, update)
+            from genesis.ui._state import get_facade
+
+            error = apply_inline_task_edit(get_facade(), original, update)
             if error is not None:
                 # The callback cannot render on the page, so the
                 # message is handed to the script body through the
@@ -622,19 +627,9 @@ def render_tasks_table(
                 # is nothing to reward.
                 st.session_state[_INLINE_EDIT_ERROR_KEY] = error
                 continue
-            # ADR-026: if the user just transitioned this task to
-            # COMPLETED via inline edit, fire the XP event. The
-            # intent is read from the changes dict (already known
-            # above), so no extra get_task round-trip is needed.
-            if completing:
-                from genesis.ui._state import get_facade
-
-                facade = get_facade()
-                facade._fire_xp_safely(
-                    facade.record_xp_event,
-                    task_id=original.uid,
-                    occurred_at=datetime.now(UTC),
-                )
+            # The XP event rides along with the write, in the facade
+            # (ADR-040): an inline edit that completes the task earns
+            # XP the same way every other completion does.
         # The server's copy of the editing state is not what the
         # browser sends back: the browser owns the accumulated edits
         # and re-sends them on the next interaction. Clearing the copy

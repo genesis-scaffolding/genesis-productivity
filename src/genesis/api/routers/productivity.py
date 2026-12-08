@@ -798,21 +798,14 @@ def batch_update_tasks(
     errors: list[TaskBatchErrorOut] = []
     for entry in body.items:
         kwargs = _task_update_kwargs(entry)
-        completing = entry.status is not None and wire_to_task_status(entry.status) == TaskStatus.COMPLETED
         try:
-            task = facade.caldav.update_task(entry.uid, TaskUpdate(**kwargs))
+            task = facade.update_task(entry.uid, TaskUpdate(**kwargs))
         except ValueError as exc:
             errors.append(TaskBatchErrorOut(uid=entry.uid, detail=str(exc)))
             break
         if task is None:
             errors.append(TaskBatchErrorOut(uid=entry.uid, detail="Task not found"))
             break
-        if completing and task.status == TaskStatus.COMPLETED:
-            facade._fire_xp_safely(
-                facade.record_xp_event,
-                task_id=entry.uid,
-                occurred_at=task.completed_at,
-            )
         series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
         items.append(_task_to_wire(task, series))
     return TaskBatchUpdateOut(items=items, errors=errors)
@@ -887,14 +880,11 @@ def update_task(
         )
         return _task_to_wire(existing, existing_series)
 
-    # Capture the completion intent BEFORE the caldav write so
-    # we know whether to fire XP afterwards (ADR-026). The body
-    # already declared ``status`` in the model dump if it was
-    # changed.
-    completing = body.status is not None and wire_to_task_status(body.status) == TaskStatus.COMPLETED
-
+    # The completion intent and the XP event live in the facade
+    # method now (ADR-040): the route does not decide whether a
+    # task write earns a reward.
     try:
-        task = facade.caldav.update_task(uid, TaskUpdate(**kwargs))
+        task = facade.update_task(uid, TaskUpdate(**kwargs))
     except ValueError as exc:
         # The series owns the schedule of its occurrences: a write
         # that changes a series-owned field of an occurrence is
@@ -902,13 +892,6 @@ def update_task(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
-
-    if completing and task.status == TaskStatus.COMPLETED:
-        facade._fire_xp_safely(
-            facade.record_xp_event,
-            task_id=uid,
-            occurred_at=task.completed_at,
-        )
 
     series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
     return _task_to_wire(task, series)

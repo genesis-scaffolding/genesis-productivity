@@ -116,6 +116,11 @@ class _FakeFacade:
         """Return the summary row of every recurrence series."""
         return self.caldav.list_series_summaries()
 
+    def update_task(self, uid, update):
+        """Write a task. The facade owns the XP event now (ADR-040),
+        so this stand-in does the write and nothing else."""
+        return self.caldav.update_task(uid, update)
+
 
 @pytest.fixture
 def facade(monkeypatch: pytest.MonkeyPatch) -> _FakeFacade:
@@ -710,7 +715,7 @@ def test_an_inline_edit_of_a_series_owned_field_is_refused(
     """The schedule of an occurrence belongs to its series."""
     created = _series(facade, count=2)
     error = _table.apply_inline_task_edit(
-        cast(CalDAVFacade, facade.caldav),
+        facade,  # type: ignore[arg-type]
         created.task,
         TaskUpdate(assigned_date=date(2026, 3, 5)),
     )
@@ -730,7 +735,7 @@ def test_an_inline_edit_of_the_content_is_applied(
     """A content edit of an occurrence is applied to that occurrence."""
     created = _series(facade, count=3)
     error = _table.apply_inline_task_edit(
-        cast(CalDAVFacade, facade.caldav),
+        facade,  # type: ignore[arg-type]
         created.task,
         TaskUpdate(title="Pay rent (January)"),
     )

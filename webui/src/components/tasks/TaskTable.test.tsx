@@ -223,8 +223,8 @@ describe("the task table's selection", () => {
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     expect(card.getAttribute("data-selected")).toBeNull();
 
-    // The status label: it does nothing, so the tap is on the card.
-    await user.click(within(card).getByText("Status"));
+    // The status pill: it does nothing, so the tap is on the card.
+    await user.click(within(card).getByText("Needs action"));
 
     expect(card.getAttribute("data-selected")).toBe("true");
   });
@@ -240,16 +240,22 @@ describe("the task table's selection", () => {
     expect(card.getAttribute("data-selected")).toBeNull();
   });
 
-  it("shows the status badge and the deadline on the card", () => {
+  it("shows the status and the deadline on the card, as pills", () => {
     renderTable([TASKS["t-3"] as TaskOut]);
 
     const heading = screen.getByRole("heading", { name: "Three" });
     const card = heading.closest("[role='listitem']") as HTMLElement;
 
-    expect(within(card).getByText("Status")).toBeInTheDocument();
+    // The card carries the facts, not the labels: a card that says
+    // "STATUS Needs action" is a form, and a form is what the card
+    // was replaced by.
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
-    expect(within(card).getByText("Deadline")).toBeInTheDocument();
-    expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
+    expect(within(card).queryByText("Status")).toBeNull();
+    expect(within(card).queryByText("Deadline")).toBeNull();
+
+    // The deadline is in words. This task's deadline is in the past,
+    // so it is overdue.
+    expect(within(card).getByText("Overdue")).toBeInTheDocument();
   });
 });
 

@@ -418,8 +418,11 @@ describe("the task column widths", () => {
     expect(heads[1]?.style.width).toBe("");
 
     // The other columns have the width their content needs.
+    // Status, priority, assigned, deadline, project, scheduled,
+    // recurrence, actions. The project comes after the deadline: the
+    // deadline is the fact a person scans for.
     const widths = heads.slice(2).map((head) => head.style.width);
-    expect(widths).toEqual(["125px", "97px", "150px", "124px", "104px", "170px", "140px", "46px"]);
+    expect(widths).toEqual(["125px", "97px", "124px", "104px", "150px", "170px", "140px", "46px"]);
   });
 
   it("is never narrower than its columns and the least the title is worth", () => {

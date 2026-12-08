@@ -98,3 +98,32 @@ export function formatDuration(seconds: number): string {
   parts.push(`${String(rest).padStart(2, "0")}s`);
   return parts.join(" ");
 }
+
+/**
+ * A deadline, in words.
+ *
+ * A date on a card is not read as a date: it is read as "when do I
+ * have to do this". Today, tomorrow and the next few days are named;
+ * anything further out is a date, because a named day that is a week
+ * away is less useful than the date itself.
+ *
+ * The deadline is a calendar day for the user, and the wire carries
+ * a datetime, so the day is the one the browser shows.
+ */
+export function dueLabel(value: string | null | undefined): { text: string; overdue: boolean } | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+
+  if (days < 0) return { text: "Overdue", overdue: true };
+  if (days === 0) return { text: "Due today", overdue: false };
+  if (days === 1) return { text: "Due tomorrow", overdue: false };
+  if (days < 7) {
+    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+    return { text: `Due ${weekday}`, overdue: false };
+  }
+  return { text: `Due ${dayFormat.format(date)}`, overdue: false };
+}

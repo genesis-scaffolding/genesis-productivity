@@ -663,9 +663,33 @@ describe("the card layout", () => {
     const card = renderCards(HEADING_COLUMNS);
 
     // The status is always shown, so the breakpoint does not hide it.
-    expect(within(card).getByText("Status")).toBeInTheDocument();
+    // It is a pill: the value carries the meaning, and the label
+    // would turn the card back into a form.
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
-    expect(within(card).getByText("Status").parentElement).not.toHaveClass("hidden");
+    expect(within(card).queryByText("Status")).toBeNull();
+    expect(within(card).getByText("Needs action").parentElement).not.toHaveClass("hidden");
+  });
+
+  it("shows the description under the heading", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={HEADING_COLUMNS}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          cardDescription={() => "A description"}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const card = screen.getAllByRole("listitem")[0] as HTMLElement;
+    expect(within(card).getByText("A description")).toBeInTheDocument();
   });
 
   it("hides the other fields below the breakpoint", () => {

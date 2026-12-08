@@ -81,6 +81,38 @@ all nine are chart fills.
 The dark theme is the same ten tokens with different values. It is not
 a second theme; it is the same theme in a different room.
 
+## The card
+
+A card is a row, seen on a phone. It is not a narrower table.
+
+```
+The overdue one                            the title, and a link to it
+Assigned in the past and already late.      one line of the description
+[Needs action] [● High] [Overdue]           the facts, as pills
+[genesis Genesis Productivity]
+```
+
+The rules:
+
+- **The card carries the row's identity, a line about it and the
+  facts.** Not the whole row. A card that lists every field is the
+  form the card replaced.
+- **The facts are pills, not label and value pairs.** "STATUS Needs
+  action" is a form. "Needs action" is a fact. The label is what the
+  form had; the card does not need it.
+- **A fact that is not there is not shown.** A dash is noise.
+- **The deadline is in words**: "Due today", "Due Fri", "Overdue". A
+  date is read as a date, and a card is read as a question.
+- **The priority is a band, not a number.** The priority is 1 to 9,
+  9 the most urgent, 5 the default. A number between 1 and 9 is a
+  ranking, and a ranking means nothing to read: the card says High,
+  Medium or Low, with a dot that carries the colour.
+- **What is not on the card is on the row's own page.** The assigned
+  date, the scheduled start and the recurrence are details.
+
+One card anatomy, for every list. A card that belongs to one page is
+a second design language.
+
 ## The spacing and the radius
 
 Tailwind's scale, used as it is. The radius is one value (`--radius`,

@@ -155,6 +155,14 @@ export interface Column<T> {
    */
   cardAlways?: boolean;
   /**
+   * The field is not on the card at all.
+   *
+   * A card is a summary: the fields that are not there are on the
+   * row's own page. This is the difference between "not shown on a
+   * narrow card" (`hideBelow`) and "not shown, ever".
+   */
+  cardHidden?: boolean;
+  /**
    * The cell's render in the card layout.
    *
    * Absent means the same render as the table. A card is a different
@@ -169,6 +177,15 @@ export interface Column<T> {
 export interface DataTableProps<T> {
   /** The columns. */
   columns: Array<Column<T>>;
+  /**
+   * The card's description.
+   *
+   * A card carries the row's identity, a line about it and the facts
+   * that matter at a glance. The description is not a column: it is
+   * not something a table shows, and a card without it says nothing
+   * about the row beyond its title.
+   */
+  cardDescription?: (row: T) => ReactNode;
   /** The rows of the current page. */
   rows: Array<T>;
   /** The row identity. Never a row index. */
@@ -342,6 +359,7 @@ function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): numbe
 export function DataTable<T>({
   columns,
   rows,
+  cardDescription,
   getRowId,
   getRowLabel,
   sort,
@@ -488,8 +506,12 @@ export function DataTable<T>({
   // rest. The split is opt-in: a table with no heading column keeps
   // the plain label/value cards.
   const headingColumn = columns.find((column) => column.cardHeading);
-  const alwaysColumns = columns.filter((column) => column.cardAlways && !column.cardHeading);
-  const fieldColumns = columns.filter((column) => !column.cardHeading && !column.cardAlways);
+  const alwaysColumns = columns.filter(
+    (column) => column.cardAlways && !column.cardHeading && !column.cardHidden,
+  );
+  const fieldColumns = columns.filter(
+    (column) => !column.cardHeading && !column.cardAlways && !column.cardHidden,
+  );
   const primarySort = sort[0];
   const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
   const sortDirection = primarySort?.direction ?? "asc";
@@ -856,19 +878,28 @@ export function DataTable<T>({
                     </h3>
                   ) : null}
 
+                  {/* The description: one line about the row. It is
+                      what makes a card a card and a table a table. */}
+                  {cardDescription ? (
+                    <p className="line-clamp-2 text-body text-ink-muted">
+                      {cardDescription(row)}
+                    </p>
+                  ) : null}
+
                   {/* The always-shown fields: the facts the reader
-                      needs at a glance, whatever the breakpoint. */}
+                      needs at a glance. They are pills, not label and
+                      value pairs: a card that says "STATUS Needs
+                      action" is a form, and a form is what the card
+                      was replaced by. */}
                   {alwaysColumns.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {alwaysColumns.map((column) => (
-                        <div key={column.id} className="flex min-w-0 items-baseline gap-1.5">
-                          <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
-                            {column.header}
-                          </span>
-                          <span className="min-w-0 text-body">
-                            {(column.cardRender ?? column.render)(row, { selected: isSelected })}
-                          </span>
-                        </div>
+                        <span
+                          key={column.id}
+                          className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-panel-muted px-2 py-0.5 text-label text-ink"
+                        >
+                          {(column.cardRender ?? column.render)(row, { selected: isSelected })}
+                        </span>
                       ))}
                     </div>
                   ) : null}

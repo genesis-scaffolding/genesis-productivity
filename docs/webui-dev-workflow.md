@@ -194,7 +194,30 @@ And, if the change is visible:
 
 ---
 
-## 5. The rules
+## 5. A second instance: a worktree
+
+A worktree is a checkout of the same repository, and it is a full
+instance: its own data, its own ports, its own dependencies.
+
+```bash
+git worktree add -b feat/something ../worktrees/something/genesis-productivity
+cd ../worktrees/something/genesis-productivity
+npm ci          # the dependencies are the checkout's own
+uv sync         # the python environment is the checkout's own
+make dev-up DEV_VITE_PORT=5174 DEV_API_PORT=8768 DEV_DAV_PORT=5238
+```
+
+**Never copy `node_modules` or `.venv` from another checkout, and
+never symlink them.** `npm ci` deletes `node_modules` before it
+installs, so a symlink makes it delete the other checkout's
+dependencies. A copied `.venv` carries the other checkout's editable
+install, so the tests run against the other checkout's source: the
+tests pass and they are testing the wrong code.
+
+The ports are written down when the instance starts (`.dev/ports.env`),
+so the later commands in the same checkout find them.
+
+## 6. The rules
 
 These are the ones that are not negotiable. They are in `AGENTS.md`
 too, because that is the file an agent reads first.

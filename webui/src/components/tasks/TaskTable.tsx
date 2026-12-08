@@ -431,6 +431,10 @@ export function TaskTable({
         columns={allColumns}
         rows={rows}
         getRowId={(task) => task.uid}
+        // The card carries the task's description: it is what makes
+        // the card a card, and a card without it says nothing about
+        // the task beyond its title.
+        cardDescription={(task) => task.description ?? ""}
         // The selection's label is the task's name: "Select
         // t-rs8ub6" tells nobody which task.
         getRowLabel={(task) => task.title}

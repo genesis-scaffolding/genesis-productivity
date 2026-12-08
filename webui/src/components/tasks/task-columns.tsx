@@ -6,7 +6,9 @@ import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
-import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
+import { dueLabel, formatDateTime, formatDay, formatMinutes } from "@/lib/format";
+import { priorityBand, priorityLabel } from "@/lib/priority";
+import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
 /** The options of the task column set. */
@@ -361,7 +363,29 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       sortKey: "priority",
       align: "right",
       width: PRIORITY_WIDTH,
+      // The priority is always shown on the card: how urgent a thing
+      // is is one of the two facts a person scans a list for.
+      cardAlways: true,
       render: (task) => String(task.priority ?? 5),
+      // The card says the band, not the number. A number between 1
+      // and 9 is a ranking, and a ranking means nothing to read: the
+      // card says High, Medium or Low, with a dot that carries the
+      // colour.
+      cardRender: (task) => {
+        const band = priorityBand(task.priority);
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-1.5 rounded-full",
+                band === "high" ? "bg-danger" : band === "low" ? "bg-ink-muted" : "bg-brand",
+              )}
+            />
+            {priorityLabel(task.priority)}
+          </span>
+        );
+      },
       edit: editable("priority")
         ? {
             value: (task) => String(task.priority ?? 5),
@@ -378,12 +402,18 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     },
   ];
 
-  if (showProject) {
-    columns.push({
+  // The project column is built apart: it is pushed after the
+  // deadline, because the deadline is the fact a person scans a list
+  // for, and the project is the one that goes with it.
+  const projectColumn: Column<TaskOut> | null = showProject
+    ? ({
       id: "project",
       header: "Project",
       sortKey: "project_id",
       width: PROJECT_WIDTH,
+      // The project is always shown on the card: where a thing lives
+      // is one of the facts a person scans a list for.
+      cardAlways: true,
       render: (task) => {
         const label = projectLabel(projects, task.project_id);
         const { prefix, label: name } = splitProjectName(label);
@@ -425,8 +455,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
             editor: projectEditor(projects),
           }
         : undefined,
-    });
-  }
+      })
+    : null;
 
   columns.push(
     {
@@ -434,10 +464,12 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Assigned",
       sortKey: "assigned_date",
       width: ASSIGNED_WIDTH,
-      // The assigned date is always shown on the card: it is the date
-      // the human works by, so it belongs with the status and the
-      // deadline, not in the list of the rest.
-      cardAlways: true,
+      // The assigned date is not on the card. It is the day the
+      // human works by, and the deadline already says when the thing
+      // is needed; the two dates side by side on a card is a form,
+      // not a summary. It is on the task's own page, and it is the
+      // table's sort key.
+      cardHidden: true,
       render: (task) => task.assigned_date ?? "—",
       // The assigned date is a day on the wire, so the editor's value
       // is the day itself.
@@ -462,6 +494,14 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
       render: (task) => formatDay(task.hard_deadline),
+      // The card says the deadline in words: "Due today", "Due Fri",
+      // "Overdue". A date is read as a date; a card is read as a
+      // question, and the question is when.
+      cardRender: (task) => {
+        const due = dueLabel(task.hard_deadline);
+        if (!due) return <span className="text-ink-muted">No deadline</span>;
+        return <span className={due.overdue ? "text-danger" : undefined}>{due.text}</span>;
+      },
       // The deadline is a calendar day for the user. The editor
       // sends the day form, `hard_deadline_date`, so the API snaps it
       // the way the task form does. It never sends `hard_deadline`:
@@ -479,11 +519,16 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
           }
         : undefined,
     },
+    ...(projectColumn ? [projectColumn] : []),
     {
       id: "scheduled",
       header: "Scheduled",
       sortKey: "scheduled_start",
       width: SCHEDULED_WIDTH,
+      // The scheduled start is not on the card. It is a calendar
+      // appointment, and it is on the calendar page; the card says
+      // when the task is needed, not when it was booked.
+      cardHidden: true,
       render: (task) =>
         task.scheduled_start ? (
           <span className="block truncate">
@@ -514,6 +559,9 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "recurrence",
       header: "Recurrence",
       width: RECURRENCE_WIDTH,
+      // The recurrence is not on the card: a repeating task is a
+      // rule, and the rule is on the task's own page.
+      cardHidden: true,
       render: (task) => {
         const label = recurrenceLabel(task);
         if (!label) return "—";

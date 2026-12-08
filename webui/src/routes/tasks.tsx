@@ -1,12 +1,11 @@
 import { useEffect, useMemo } from "react";
 import { Plus } from "lucide-react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
 import { SeriesTable } from "@/components/SeriesTable";
 import { Button } from "@/components/ui/button";
-import { TaskFormDialog } from "@/components/tasks/TaskFormDialog";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import {
   pageFromSearchParams,
@@ -62,24 +61,6 @@ export function Tasks() {
     }
     setSearchParams(next, { replace: true });
   }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
-
-  // The form's open state is the URL, like the filters and the sort.
-  // The phone's capture button is a link to `/tasks?new=1`, so the
-  // form belongs to this page and a URL is the only thing that can
-  // cross the pages without a provider.
-  const creating = params.get("new") === "1";
-
-  function openForm() {
-    const next = new URLSearchParams(params);
-    next.set("new", "1");
-    setSearchParams(next);
-  }
-
-  function closeForm() {
-    const next = new URLSearchParams(params);
-    next.delete("new");
-    setSearchParams(next, { replace: true });
-  }
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;
@@ -155,9 +136,11 @@ export function Tasks() {
         title="Tasks"
         caption="Your global backlog and scheduled work."
         actions={
-          <Button type="button" className="hidden sm:inline-flex" onClick={openForm}>
-            <Plus aria-hidden="true" className="size-4" />
-            Add task
+          <Button type="button" className="hidden sm:inline-flex" asChild>
+            <Link to={`/tasks/new?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`}>
+              <Plus aria-hidden="true" className="size-4" />
+              Add task
+            </Link>
           </Button>
         }
       />
@@ -186,7 +169,6 @@ export function Tasks() {
         <SeriesTable />
       </section>
 
-      <TaskFormDialog open={creating} onOpenChange={(open) => (open ? openForm() : closeForm())} />
     </div>
   );
 }

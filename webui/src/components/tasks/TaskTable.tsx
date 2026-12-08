@@ -30,7 +30,6 @@ import {
 } from "@/lib/task-sort";
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
-import { TaskFormDialog } from "./TaskFormDialog";
 import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
@@ -249,7 +248,6 @@ export function TaskTable({
 
   const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
-  const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
   const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
   const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
@@ -358,9 +356,11 @@ export function TaskTable({
             <SquarePen aria-hidden="true" className="size-4" />
             Log session
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setEditingTask(task)}>
-            <Pencil aria-hidden="true" className="size-4" />
-            Edit
+          <DropdownMenuItem asChild>
+            <Link to={`/tasks/${encodeURIComponent(task.uid)}/edit`}>
+              <Pencil aria-hidden="true" className="size-4" />
+              Edit
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -464,15 +464,6 @@ export function TaskTable({
           onClear={() => changeSelection(new Set())}
         />
       ) : null}
-
-      <TaskFormDialog
-        open={editingTask !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingTask(null);
-        }}
-        task={editingTask}
-        projects={projects}
-      />
 
       {focusingTask ? (
         <FocusStartDialog

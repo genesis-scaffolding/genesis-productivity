@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
@@ -7,7 +7,6 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
-import { TaskFormDialog } from "@/components/tasks/TaskFormDialog";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,7 +45,6 @@ const DEFAULT_STATUSES = ["needs-action", "in-progress"];
 export function ProjectDetail() {
   const { uid } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [creating, setCreating] = useState(false);
 
   const summaryQuery = useProjectSummary(uid);
 
@@ -179,9 +177,11 @@ export function ProjectDetail() {
           />
         }
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" className="size-4" />
-            Add task
+          <Button type="button" asChild>
+            <Link to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}`}>
+              <Plus aria-hidden="true" className="size-4" />
+              Add task
+            </Link>
           </Button>
         }
       />
@@ -233,14 +233,6 @@ export function ProjectDetail() {
         />
       </section>
 
-      <TaskFormDialog
-        open={creating}
-        onOpenChange={setCreating}
-        defaultProjectId={uid ?? null}
-        onSaved={() => {
-          void tasksQuery.refetch();
-        }}
-      />
     </div>
   );
 }

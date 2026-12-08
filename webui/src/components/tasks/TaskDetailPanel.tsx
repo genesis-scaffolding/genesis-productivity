@@ -22,7 +22,6 @@ import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/status";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { cn } from "@/lib/utils";
-import { TaskFormDialog } from "./TaskFormDialog";
 import { projectLabel, recurrenceLabel } from "./task-columns";
 
 export interface TaskDetailPanelProps {
@@ -45,7 +44,6 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
   const deleteJournal = useDeleteJournal();
   const toast = useToast();
 
-  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<string | null>(null);
   const [writingEntry, setWritingEntry] = useState(false);
@@ -82,8 +80,8 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Edit
+          <Button type="button" variant="outline" size="sm" asChild>
+            <Link to={`/tasks/${encodeURIComponent(task.uid)}/edit`}>Edit</Link>
           </Button>
           <Button
             type="button"
@@ -194,13 +192,6 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
           />
         </DialogContent>
       </Dialog>
-
-      <TaskFormDialog
-        open={editing}
-        onOpenChange={setEditing}
-        task={task}
-        projects={projects}
-      />
 
       <ConfirmDialog
         open={deleting}

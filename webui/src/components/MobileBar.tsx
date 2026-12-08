@@ -1,5 +1,5 @@
 import { MoreHorizontal, Plus } from "lucide-react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
 import { PRIMARY_NAV } from "@/nav";
@@ -20,14 +20,20 @@ import { Button } from "./ui/button";
  * **It is a phone thing.** The desktop has the rail, and the bar is
  * hidden from `lg` up.
  *
- * The capture button opens the task form. It is a link to
- * `/tasks?new=1` rather than a callback: the form belongs to the
- * tasks page, and a URL is the only thing that can cross the pages
- * without a provider.
+ * The capture button opens the task form. The form is a page
+ * (`/tasks/new`), so the button is a navigation and not a callback.
+ *
+ * The button is not shown on the form itself: a page that adds a
+ * task does not need a button that adds a task.
  */
 export function MobileBar() {
   const { setMobileNavOpen } = useLayout();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // On the form itself the capture button is the thing you are
+  // already doing.
+  const onTheForm = location.pathname === "/tasks/new" || location.pathname.endsWith("/edit");
 
   return (
     <>
@@ -74,14 +80,16 @@ export function MobileBar() {
           </Button>
         </nav>
 
-        <Button
-          size="icon"
-          className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
-          aria-label="Add a task"
-          onClick={() => navigate("/tasks?new=1")}
-        >
-          <Plus aria-hidden="true" className="size-6" />
-        </Button>
+        {onTheForm ? null : (
+          <Button
+            size="icon"
+            className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
+            aria-label="Add a task"
+            onClick={() => navigate("/tasks/new")}
+          >
+            <Plus aria-hidden="true" className="size-6" />
+          </Button>
+        )}
       </div>
       </div>
     </>

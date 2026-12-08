@@ -1,37 +1,15 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-
-import { ApiError, apiFetch } from "@/api/client";
-import { useCreateTask, useUpdateTask } from "@/api/mutations";
 import { useProjects } from "@/api/queries";
-import type {
-  ProjectOut,
-  RecurrenceAnchor,
-  RecurrenceFrequency,
-  RecurrencePreviewOut,
-  TaskOut,
-  TaskStatus,
-} from "@/api/types";
-import { Button } from "@/components/ui/button";
+import type { ProjectOut, TaskOut } from "@/api/types";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { toDayInput, toLocalInput } from "@/lib/datetime";
-import { TASK_STATUSES, statusLabel } from "@/lib/status";
-import { useToast } from "@/providers/toast-provider";
+import { TaskForm } from "./TaskForm";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { cn } from "@/lib/utils";
-
-const FREQUENCIES: RecurrenceFrequency[] = ["daily", "weekly", "monthly", "yearly"];
-const ANCHORS: RecurrenceAnchor[] = ["assigned_date", "hard_deadline", "scheduled_start"];
 
 export interface TaskFormDialogProps {
   /** The dialog is open. */
@@ -49,333 +27,13 @@ export interface TaskFormDialogProps {
   onSaved?: (task: TaskOut) => void;
 }
 
-interface TaskFormBodyProps {
-  task: TaskOut | null;
-  projects: ProjectOut[];
-  defaultProjectId: string | null;
-  onSaved?: (task: TaskOut) => void;
-  onDone: () => void;
-}
-
 /**
- * The body of the task form.
+ * The task form in a dialog.
  *
- * It is a component of its own, mounted only while the dialog is
- * open, so its draft is seeded from the task when it opens and is
- * never the draft of an earlier open.
- */
-function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: TaskFormBodyProps) {
-  const createTask = useCreateTask();
-  const updateTask = useUpdateTask();
-  const toast = useToast();
-
-  const isRecurrent = Boolean(task?.recurrence);
-
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [description, setDescription] = useState(task?.description ?? "");
-  const [status, setStatus] = useState<TaskStatus>(task?.status ?? "needs-action");
-  const [priority, setPriority] = useState(task?.priority ?? 5);
-  const [projectId, setProjectId] = useState(task?.project_id ?? defaultProjectId ?? "");
-  const [assignedDate, setAssignedDate] = useState(task?.assigned_date ?? "");
-  const [deadlineDate, setDeadlineDate] = useState(toDayInput(task?.hard_deadline));
-  const [scheduledStart, setScheduledStart] = useState(toLocalInput(task?.scheduled_start));
-  const [duration, setDuration] = useState(task?.duration_minutes ?? 30);
-  const [recurrent, setRecurrent] = useState(Boolean(task?.recurrence));
-  const [frequency, setFrequency] = useState<RecurrenceFrequency>(task?.recurrence?.frequency ?? "monthly");
-  const [interval, setInterval] = useState(task?.recurrence?.interval ?? 1);
-  const [anchor, setAnchor] = useState<RecurrenceAnchor>(task?.recurrence?.anchor ?? "assigned_date");
-  const [horizon, setHorizon] = useState(task?.recurrence?.materialized_future_count ?? 1);
-
-  const anchorDate =
-    anchor === "assigned_date"
-      ? assignedDate
-      : anchor === "hard_deadline"
-        ? deadlineDate
-        : scheduledStart
-          ? toDayInput(scheduledStart)
-          : "";
-
-  // The preview of the recurrence: the rule applied to the anchor
-  // date, computed by the API, so the preview and the series cannot
-  // drift.
-  const preview = useQuery({
-    queryKey: ["recurrences", "preview", frequency, interval, anchor, anchorDate],
-    queryFn: () =>
-      apiFetch<RecurrencePreviewOut>("/productivity/recurrences/preview", {
-        method: "POST",
-        body: JSON.stringify({ frequency, interval, anchor, anchor_date: anchorDate, count: 1 }),
-      }),
-    enabled: recurrent && Boolean(anchorDate),
-    staleTime: 30_000,
-  });
-
-  const busy = createTask.isPending || updateTask.isPending;
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!title.trim()) {
-      toast.push("The title is required.", "danger");
-      return;
-    }
-
-    const common = {
-      title: title.trim(),
-      description: description.trim() === "" ? null : description,
-      status,
-      priority,
-      assigned_date: assignedDate === "" ? null : assignedDate,
-    };
-
-    try {
-      if (task) {
-        const body: Record<string, unknown> = { ...common };
-        if (!isRecurrent) {
-          body.project_id = projectId === "" ? null : projectId;
-          body.hard_deadline_date = deadlineDate === "" ? null : deadlineDate;
-          body.scheduled_start = scheduledStart === "" ? null : new Date(scheduledStart).toISOString();
-          body.duration_minutes = scheduledStart === "" ? null : duration;
-        }
-        const saved = await updateTask.mutateAsync({ uid: task.uid, body: body as never });
-        toast.push(`Updated: ${saved.title}`, "success");
-        onSaved?.(saved);
-        onDone();
-        return;
-      }
-
-      const body: Record<string, unknown> = { ...common };
-      body.project_id = projectId === "" ? null : projectId;
-      body.hard_deadline_date = deadlineDate === "" ? null : deadlineDate;
-      body.scheduled_start = scheduledStart === "" ? null : new Date(scheduledStart).toISOString();
-      body.duration_minutes = scheduledStart === "" ? null : duration;
-      if (recurrent && anchorDate) {
-        body.recurrence = {
-          frequency,
-          interval,
-          anchor,
-          materialized_future_count: horizon,
-        };
-      }
-      const created = await createTask.mutateAsync(body as never);
-      toast.push(`Created: ${created.title}`, "success");
-      onSaved?.(created);
-      onDone();
-    } catch (error) {
-      toast.push(error instanceof ApiError ? error.message : "The task was not saved.", "danger");
-    }
-  }
-
-  return (
-    <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="task-form-title">Title</Label>
-        <Input
-          id="task-form-title"
-          value={title}
-          autoFocus
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="task-form-description">Description</Label>
-        <Textarea
-          id="task-form-description"
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-status">Status</Label>
-          <select
-            id="task-form-status"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as TaskStatus)}
-          >
-            {TASK_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-priority">Priority</Label>
-          <Input
-            id="task-form-priority"
-            type="number"
-            min={1}
-            max={9}
-            value={priority}
-            onChange={(event) => setPriority(Number(event.target.value))}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-project">Project</Label>
-          <select
-            id="task-form-project"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={projectId}
-            disabled={isRecurrent}
-            onChange={(event) => setProjectId(event.target.value)}
-          >
-            <option value="">(none)</option>
-            {projects.map((project) => (
-              <option key={project.uid} value={project.uid}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-assigned">Assigned</Label>
-          <Input
-            id="task-form-assigned"
-            type="date"
-            value={assignedDate}
-            disabled={isRecurrent}
-            onChange={(event) => setAssignedDate(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-deadline">Deadline</Label>
-          <Input
-            id="task-form-deadline"
-            type="date"
-            value={deadlineDate}
-            disabled={isRecurrent}
-            onChange={(event) => setDeadlineDate(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-scheduled">Scheduled</Label>
-          <Input
-            id="task-form-scheduled"
-            type="datetime-local"
-            value={scheduledStart}
-            disabled={isRecurrent}
-            onChange={(event) => setScheduledStart(event.target.value)}
-          />
-        </div>
-      </div>
-
-      {!isRecurrent ? (
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-duration">Duration (minutes)</Label>
-          <Input
-            id="task-form-duration"
-            type="number"
-            min={5}
-            max={480}
-            value={duration}
-            disabled={scheduledStart === ""}
-            onChange={(event) => setDuration(Number(event.target.value))}
-          />
-        </div>
-      ) : null}
-
-      {!task ? (
-        <fieldset className="space-y-3 rounded-[var(--radius)] border border-line p-3">
-          <legend className="px-1 text-label font-semibold tracking-wide text-ink-muted uppercase">
-            Recurrence
-          </legend>
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="checkbox"
-              checked={recurrent}
-              onChange={(event) => setRecurrent(event.target.checked)}
-            />
-            This task repeats
-          </label>
-          {recurrent ? (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-frequency">Repeats</Label>
-                  <select
-                    id="task-form-frequency"
-                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-                    value={frequency}
-                    onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
-                  >
-                    {FREQUENCIES.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-interval">Every</Label>
-                  <Input
-                    id="task-form-interval"
-                    type="number"
-                    min={1}
-                    max={52}
-                    value={interval}
-                    onChange={(event) => setInterval(Number(event.target.value))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-anchor">Anchor</Label>
-                  <select
-                    id="task-form-anchor"
-                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-                    value={anchor}
-                    onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
-                  >
-                    {ANCHORS.map((value) => (
-                      <option key={value} value={value}>
-                        {value.replace("_", " ")}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-horizon">Ready ahead</Label>
-                  <Input
-                    id="task-form-horizon"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={horizon}
-                    onChange={(event) => setHorizon(Number(event.target.value))}
-                  />
-                </div>
-              </div>
-              <p className="text-body text-ink-muted">
-                {preview.data
-                  ? `Next occurrence: ${preview.data.next_occurrence_date} (${horizon} ahead)`
-                  : "The anchor date is missing: set the anchored date field to make this task recurrent."}
-              </p>
-            </>
-          ) : null}
-        </fieldset>
-      ) : null}
-
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving..." : task ? "Save" : "Add"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-/**
- * The create and edit dialog of a task.
- *
- * One form, two callers: the tasks page's "Add task" button creates
- * one, and the task table's row action edits one.
+ * The form is a **page** now: `/tasks/new` adds a task and
+ * `/tasks/<uid>/edit` changes one. A dialog is left for the one
+ * place where a page would break the flow: the onboarding wizard,
+ * which is a modal step and must not lose its place.
  *
  * An occurrence of a recurrence series owns its schedule: the series
  * fields are disabled for an occurrence, and the series edit is the
@@ -405,13 +63,16 @@ export function TaskFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <TaskFormBody
+        <TaskForm
           key={task?.uid ?? "new"}
           task={task}
           projects={allProjects}
           defaultProjectId={defaultProjectId}
-          onSaved={onSaved}
-          onDone={() => onOpenChange(false)}
+          onSaved={(saved) => {
+            onSaved?.(saved);
+            onOpenChange(false);
+          }}
+          onCancel={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>

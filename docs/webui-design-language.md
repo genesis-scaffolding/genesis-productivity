@@ -113,6 +113,40 @@ The rules:
 One card anatomy, for every list. A card that belongs to one page is
 a second design language.
 
+## The form
+
+A form is a page. It has a title, a URL, a back link and room to
+group the fields.
+
+```
+Add a task
+
+┌ The task ─────────────────────┐
+│ Title                          │
+│ Description                    │
+│ Status                         │
+│ Priority  [High][Medium][Low]  │
+└────────────────────────────────┘
+┌ The dates ─────────────────────┐
+│ Assigned        Deadline        │
+└────────────────────────────────┘
+┌ The project ───────────────────┐
+└────────────────────────────────┘
+```
+
+The rules:
+
+- **The fields are grouped.** A person reads a group, not nine
+  inputs. The groups are: the task, the dates, the project, the
+  repetition.
+- **The priority is three bands, not a number.** The priority is 1 to
+  9 and 5 is the default; the form asks "High, Medium or Low" and
+  sets the number the band means. A task that already has a number
+  keeps it until the control is touched, so editing never silently
+  reorders it.
+- **The form does not stretch.** A form is a column of fields, and a
+  field that is 900px wide is a field nobody reads to the end.
+
 ## The spacing and the radius
 
 Tailwind's scale, used as it is. The radius is one value (`--radius`,

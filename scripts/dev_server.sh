@@ -46,6 +46,21 @@ port_busy() {
   ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${port}\$"
 }
 
+# Wait for a port to be released. A killed server takes a moment to
+# let go of its socket, and a start that follows a stop must not lose
+# the race with it.
+wait_for_port_free() {
+  local port="$1"
+  local waited=0
+  while port_busy "$port"; do
+    sleep 0.5
+    waited=$((waited + 1))
+    if [[ $waited -gt 40 ]]; then
+      return 1
+    fi
+  done
+}
+
 start() {
   if [[ -f "$RUN_DIR/api.pid" ]] && kill -0 "$(cat "$RUN_DIR/api.pid")" 2>/dev/null; then
     echo "the dev instance is already running"
@@ -132,6 +147,11 @@ stop() {
       echo "stopped the dev Radicale ($pids)"
     fi
   fi
+
+  # The ports are released before the stop returns, so a start that
+  # follows it does not lose the race.
+  wait_for_port_free "$API_PORT" || echo "warning: port $API_PORT is still held"
+  wait_for_port_free "$VITE_PORT" || echo "warning: port $VITE_PORT is still held"
 }
 
 status() {

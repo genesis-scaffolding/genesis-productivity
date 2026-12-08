@@ -226,6 +226,10 @@ The rules:
   task title does not fit in 160px.
 - **The arrows are bare icons.** A button with a border around an
   arrow says "press this"; an arrow says "the week goes this way".
+- **The two groups are cards of their own.** A list of tasks and then
+  a heading under it is one list with a line in it, and the eye slides
+  past the line. A card is a thing you can see the edge of. From `md`
+  up the two sit side by side, so a day is one row.
 
 ## The spacing and the radius
 

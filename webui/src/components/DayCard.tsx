@@ -29,17 +29,15 @@ export interface DayCardProps {
  *
  * The deadline is not here. A deadline is somebody else's date, and it
  * has no business on a calendar.
+ *
+ * **The two are cards of their own.** A list of tasks and then a
+ * heading under it is one list with a line in it, and the eye slides
+ * past the line. A card is a thing you can see the edge of. From `md`
+ * up the two sit side by side, so a day is one row.
  */
 export function DayCard({ day, events, tasks, selected }: DayCardProps) {
   return (
-    <section
-      id={`day-${day.date}`}
-      data-day={day.date}
-      className={cn(
-        "scroll-mt-4 space-y-4 rounded-[var(--radius)] border border-line bg-panel p-4",
-        selected && "border-brand/40",
-      )}
-    >
+    <section className="scroll-mt-4 space-y-3" data-day={day.date}>
       <div className="flex items-baseline gap-2">
         <h3 className="text-lead font-semibold text-ink">
           {day.longLabel}, {day.monthDay}
@@ -49,37 +47,44 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">Today's tasks</p>
-        {tasks.length === 0 ? (
-          <p className="text-body text-ink-muted">Nothing assigned for this day.</p>
-        ) : (
-          <ul className="space-y-1">
-            {tasks.map((task) => (
-              <li key={task.uid}>
-                <Link
-                  to={`/tasks/${encodeURIComponent(task.uid)}`}
-                  className="text-body text-ink hover:text-brand"
-                >
-                  {task.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4">
+          <p className="text-body font-semibold text-ink">Today's tasks</p>
+          {tasks.length === 0 ? (
+            <p className="text-body text-ink-muted">Nothing assigned for this day.</p>
+          ) : (
+            <ul className="space-y-1">
+              {tasks.map((task) => (
+                <li key={task.uid}>
+                  <Link
+                    to={`/tasks/${encodeURIComponent(task.uid)}`}
+                    className="text-body text-ink hover:text-brand"
+                  >
+                    {task.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-      <div className="space-y-2">
-        <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">Appointments</p>
-        {events.length === 0 ? (
-          <p className="text-body text-ink-muted">Nothing scheduled for this day.</p>
-        ) : (
-          <div className="space-y-2">
-            {events.map((event) => (
-              <CalendarEvent key={event.uid} event={event} />
-            ))}
-          </div>
-        )}
+        <div
+          className={cn(
+            "space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4",
+            selected && "border-brand/40",
+          )}
+        >
+          <p className="text-body font-semibold text-ink">Appointments</p>
+          {events.length === 0 ? (
+            <p className="text-body text-ink-muted">Nothing scheduled for this day.</p>
+          ) : (
+            <div className="space-y-2">
+              {events.map((event) => (
+                <CalendarEvent key={event.uid} event={event} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

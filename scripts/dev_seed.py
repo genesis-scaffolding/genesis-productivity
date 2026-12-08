@@ -37,7 +37,12 @@ FIXTURE_PATH = REPO_ROOT / "docs" / "dev-fixture.json"
 
 # The dev instance's own Radicale. The live one holds 5232, so the dev
 # instance must not: two Radicales on one port is one of them failing.
-DEV_DAV_PORT = 5237
+#
+# The port comes from the environment, so a second dev instance (a
+# worktree, say) can have its own. Two instances that shared a port
+# would share a Radicale, and the second seed would write into the
+# first one's data.
+DEV_DAV_PORT = int(os.environ.get("DEV_DAV_PORT") or os.environ.get("GENESIS__DAV__PORT") or 5237)
 
 MARKER = "DEV-INSTANCE"
 """The file that marks a directory as a dev home.

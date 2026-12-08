@@ -86,10 +86,41 @@ a second theme; it is the same theme in a different room.
 Tailwind's scale, used as it is. The radius is one value (`--radius`,
 0.625rem) with four steps derived from it. A page invents no sizes.
 
+## The phone's shell
+
+**The phone has a bottom bar and the desktop has a rail.** One
+navigation, two shapes, one registry: `webui/src/nav.ts` marks the
+items that are `primary`, and they are the ones in the bar.
+
+The bar is a floating pill with three destinations and "More", and the
+capture button beside it. The rules:
+
+- **The bar floats; the content ends above it.** The content column
+  has a bottom inset on the phone, so the last row of a list is
+  reachable by scrolling and is never hidden behind the bar.
+- **The capture button is the round one.** It is the only round thing
+  in the app, so it is the one thing that is always in the same place
+  under the thumb. It opens the task form, and it is the way to add a
+  task on a phone: the page does not carry a second "Add task" button.
+- **The bar's items carry a label.** Four icons with no labels is a
+  row of guesses.
+- **Everything else is under "More"**, in a sheet from the bottom. A
+  sheet comes up from the thumb, and it is the shape the phone's other
+  surfaces already use.
+- **The top bar on a phone carries the focus clock and the account,
+  and nothing else.** The app's name is not a title: the page's own
+  title is right below it, and a name truncated to "Genes..." is worse
+  than no name. The API's health badge is the operator's business and
+  it is on the desktop, where there is room for it.
+
+The desktop is untouched by any of this. The rail is the rail.
+
 ## What is not decided yet
 
-- The mobile shell (the bottom bar and the capture button).
 - The card anatomy: one card shared by every list, or a card per
   page.
 - The detail page's identity line.
 - The calendar's shape.
+- The add-task form as a page rather than a dialog.
+- The wide-screen band (1024 to 1344px), where the desktop chrome and
+  the phone's card layout meet today.

@@ -35,6 +35,14 @@ export interface NavItem {
    * the layer is a deliberate user choice.
    */
   requiresGame?: boolean;
+  /**
+   * The item is in the phone's bottom bar.
+   *
+   * The bottom bar has room for four. Everything else is under
+   * "More". The bar is the phone's front door: the pages a person
+   * opens every day are one tap away, and the rest are two.
+   */
+  primary?: boolean;
 }
 
 export interface NavGroup {
@@ -53,12 +61,12 @@ export const NAV_GROUPS: Array<NavGroup> = [
   {
     label: "Productivity",
     items: [
-      { label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10 },
+      { label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10, primary: true },
       { label: "Focus", to: "/focus", icon: Timer, order: 20 },
       { label: "Projects", to: "/projects", icon: FolderKanban, order: 30 },
-      { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40 },
+      { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40, primary: true },
       { label: "Calendar", to: "/calendar", icon: CalendarDays, order: 50 },
-      { label: "Journal", to: "/journal", icon: NotebookPen, order: 60 },
+      { label: "Journal", to: "/journal", icon: NotebookPen, order: 60, primary: true },
       { label: "Contacts", to: "/contacts", icon: ContactRound, order: 70 },
       { label: "Statistics", to: "/statistics", icon: BarChart3, order: 80 },
     ],
@@ -79,3 +87,12 @@ export const NAV_GROUPS: Array<NavGroup> = [
     ],
   },
 ];
+
+/**
+ * The phone's bottom bar.
+ *
+ * The primary items, in the order they appear in the bar.
+ */
+export const PRIMARY_NAV: Array<NavItem> = NAV_GROUPS.flatMap((group) => group.items)
+  .filter((item) => item.primary)
+  .sort((left, right) => left.order - right.order);

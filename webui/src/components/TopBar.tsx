@@ -1,10 +1,9 @@
-import { LogOut, Menu, Monitor, Moon, Sun } from "lucide-react";
+import { LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { useLogout } from "@/api/mutations";
 import { useHealth, useSession } from "@/api/queries";
 import { cn } from "@/lib/utils";
-import { useLayout } from "@/providers/layout-provider";
 import { useTheme, type Theme } from "@/providers/theme-provider";
 import { FocusClock } from "./FocusClock";
 import { StatusBadge } from "./StatusBadge";
@@ -29,7 +28,6 @@ const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
 
 export function TopBar() {
   const { theme, setTheme } = useTheme();
-  const { setMobileNavOpen } = useLayout();
   const health = useHealth();
   const session = useSession();
   const logout = useLogout();
@@ -41,19 +39,15 @@ export function TopBar() {
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 sm:gap-3">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="lg:hidden"
-        aria-label="Open navigation"
-        onClick={() => setMobileNavOpen(true)}
-      >
-        <Menu aria-hidden="true" className="size-4" />
-      </Button>
+      {/* The phone's navigation is the bottom bar, so the drawer
+          trigger is gone. The app's name is not a title either: the
+          page's own title is right below, and a name truncated to
+          "Genes..." is worse than no name. */}
+      <h1 className="hidden truncate text-body font-semibold text-ink sm:block">Genesis Productivity</h1>
 
-      <h1 className="truncate text-body font-semibold text-ink">Genesis Productivity</h1>
-
-      <StatusBadge tone={tone} className="gap-1.5">
+      {/* The API's health is the operator's business. It is on the
+          desktop, where there is room for it, and not on the phone. */}
+      <StatusBadge tone={tone} className="hidden gap-1.5 sm:inline-flex">
         <span
           aria-hidden="true"
           className={cn(
@@ -64,10 +58,15 @@ export function TopBar() {
         {label}
       </StatusBadge>
 
-      <div className="ml-auto flex items-center gap-1">
-        {/* The live focus clock: it lives here, so it is on every route. */}
+      {/* The live focus clock. On the phone it is on the left, alone:
+          the bar has the clock and the account, and the clock is the
+          thing a person glances at. On the desktop it is with the
+          other controls on the right. */}
+      <div className="order-first flex items-center gap-1 sm:order-none sm:ml-auto">
         <FocusClock />
+      </div>
 
+      <div className="ml-auto flex items-center gap-1 sm:ml-0">
         <div className="hidden sm:block">
           <ToggleGroup
             type="single"

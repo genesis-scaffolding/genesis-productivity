@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
@@ -34,9 +34,8 @@ const DEFAULT_STATUSES = ["needs-action", "in-progress"];
 export function Tasks() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const [creating, setCreating] = useState(false);
-
   const params = searchParams;
+
   const filters = taskFiltersFromSearchParams(params);
   const status = taskStatusFilterFromSearchParams(params);
   const sort = taskSortFromSearchParams(params);
@@ -63,6 +62,24 @@ export function Tasks() {
     }
     setSearchParams(next, { replace: true });
   }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
+
+  // The form's open state is the URL, like the filters and the sort.
+  // The phone's capture button is a link to `/tasks?new=1`, so the
+  // form belongs to this page and a URL is the only thing that can
+  // cross the pages without a provider.
+  const creating = params.get("new") === "1";
+
+  function openForm() {
+    const next = new URLSearchParams(params);
+    next.set("new", "1");
+    setSearchParams(next);
+  }
+
+  function closeForm() {
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    setSearchParams(next, { replace: true });
+  }
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;
@@ -132,11 +149,13 @@ export function Tasks() {
 
   return (
     <div className="space-y-6">
+      {/* On the phone the capture button in the bottom bar does the
+          adding, so the page does not carry a second one. */}
       <PageHeader
         title="Tasks"
         caption="Your global backlog and scheduled work."
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
+          <Button type="button" className="hidden sm:inline-flex" onClick={openForm}>
             <Plus aria-hidden="true" className="size-4" />
             Add task
           </Button>
@@ -167,7 +186,7 @@ export function Tasks() {
         <SeriesTable />
       </section>
 
-      <TaskFormDialog open={creating} onOpenChange={setCreating} />
+      <TaskFormDialog open={creating} onOpenChange={(open) => (open ? openForm() : closeForm())} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { MobileBar } from "./components/MobileBar";
 import { MobileNav } from "./components/MobileNav";
 import { PageContainer } from "./components/PageContainer";
 import { Sidebar } from "./components/Sidebar";
@@ -35,7 +36,11 @@ export function App() {
       <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {/* The bottom inset is the phone's floating bar's room. The
+            bar floats over the content, so the content column has to
+            end far enough below the last row that the bar never
+            hides it. ADR-039: the frame still never scrolls. */}
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-28 lg:pb-0">
           <PageContainer>
             <ErrorBoundary>
               <Outlet />
@@ -44,6 +49,7 @@ export function App() {
         </main>
       </div>
       <MobileNav />
+      <MobileBar />
     </div>
   );
 }

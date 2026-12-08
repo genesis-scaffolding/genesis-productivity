@@ -53,8 +53,18 @@ No third-party font request, so the app works offline and behind a
 firewall.
 
 `--font-display` is the slot for a second, display face. It points at
-the body family for now. The art direction pass will fill it, and
-because it is a token, that pass touches no component.
+the body family for now: a second family is a font package and a
+bundle, and the app does not take a dependency without the human's
+word. Because it is a token, a second family is one line of CSS when
+he says yes.
+
+**The display settings are the family's own.** The upper steps of the
+scale are set differently from the body: a little tighter, a little
+heavier, a little tighter in the leading. A page title set like body
+copy is a page title that does not read as a title, and the only
+difference between 16px body copy and a 28px title is then size.
+The figures are tabular, so a number that changes from 9 to 10 does
+not move the thing next to it.
 
 ## The colour
 
@@ -132,7 +142,9 @@ The rules:
   start and the recurrence are details.
 
 One card anatomy, for every list. A card that belongs to one page is
-a second design language.
+a second design language. The project card is a card too: its facts
+are pills, its description comes last, and its prefix is a tag and
+not part of the name.
 
 ## The table
 
@@ -171,6 +183,34 @@ The rules:
 - **A rule that does not fit is in the title.** The recurrence cell
   says "Monthly"; the whole rule - the frequency, how many copies
   are ahead and the role - is the cell's title.
+
+## The strip
+
+A strip is the numbers of a page, in one panel.
+
+```
+┌────────────────────────────────────────────────────────┐
+│  11          4           1           0                 │
+│  ASSIGNMENTS DEADLINES  APPOINTMENTS PROJECTS          │
+│  today or    next 7      next 7      in progress        │
+│  earlier     days, or                                 │
+│              overdue                                   │
+└────────────────────────────────────────────────────────┘
+```
+
+The rules:
+
+- **The numbers are a glance, not a destination.** Four KPI cards
+  took two thirds of a phone's screen before the first task. The
+  figures share one panel and one row of the grid: two across on a
+  phone, four across on a desktop.
+- **The strip says less than the sections below it.** The sections
+  say their window in full ("Active assignments (11). Assigned today
+  or earlier."), so the figure says the shortest honest window and
+  no more.
+- **A figure is a number, a name and a window.** The number is the
+  headline, the name says what it counts, and the caption says the
+  window it counts over.
 
 ## The tablet and the laptop
 

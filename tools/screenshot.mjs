@@ -38,15 +38,24 @@ const widths = (process.env.GENESIS_DEV_WIDTHS ?? DEV_WIDTHS_DEFAULT.join(","))
   .map((value) => Number(value.trim()))
   .filter(Boolean);
 
+/**
+ * The theme of the pictures.
+ *
+ * "dark" puts the app in its dark theme. The pictures are named
+ * after it, so a dark run does not overwrite a light one.
+ */
+const theme = process.env.GENESIS_DEV_THEME ?? null;
+
 mkdirSync(outDir, { recursive: true });
 
 let problems = 0;
 
 for (const width of widths) {
   for (const route of routes) {
-    const app = await openApp({ route, width, touch: width < 900 });
+    const app = await openApp({ route, width, touch: width < 900, theme });
     const slug = route === "/" ? "index" : route.replace(/^\//, "").replace(/\//g, "-");
-    const file = join(outDir, `${String(width).padStart(4, "0")}-${slug}.png`);
+    const suffix = theme === "dark" ? "-dark" : "";
+    const file = join(outDir, `${String(width).padStart(4, "0")}-${slug}${suffix}.png`);
 
     try {
       await app.page.screenshot({ path: file, fullPage: false });

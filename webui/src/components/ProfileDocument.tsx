@@ -139,7 +139,10 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
         }
       />
 
-      {path ? <p className="font-mono text-label text-ink-muted">{path}</p> : null}
+      {/* The path has no spaces in it, so it breaks anywhere: a long
+          path ran past the phone's edge and made the content column
+          scroll sideways (ADR-039). */}
+      {path ? <p className="font-mono text-label break-all text-ink-muted">{path}</p> : null}
 
       {mode === "edit" ? (
         <div className="space-y-4">

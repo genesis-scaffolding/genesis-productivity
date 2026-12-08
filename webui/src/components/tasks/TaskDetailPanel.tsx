@@ -81,7 +81,13 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
 
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" asChild>
-            <Link to={`/tasks/${encodeURIComponent(task.uid)}/edit`}>Edit</Link>
+            <Link
+              to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
+                `/tasks/${task.uid}`,
+              )}`}
+            >
+              Edit
+            </Link>
           </Button>
           <Button
             type="button"

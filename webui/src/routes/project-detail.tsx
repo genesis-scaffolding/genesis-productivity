@@ -178,7 +178,11 @@ export function ProjectDetail() {
         }
         actions={
           <Button type="button" asChild>
-            <Link to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}`}>
+            <Link
+              to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}&returnTo=${encodeURIComponent(
+                `/projects/${uid ?? ""}`,
+              )}`}
+            >
               <Plus aria-hidden="true" className="size-4" />
               Add task
             </Link>

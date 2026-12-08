@@ -85,7 +85,13 @@ export function MobileBar() {
             size="icon"
             className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
             aria-label="Add a task"
-            onClick={() => navigate("/tasks/new")}
+            onClick={() =>
+              // The form remembers where it was opened from, so the
+              // way back goes back.
+              navigate(
+                `/tasks/new?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
+              )
+            }
           >
             <Plus aria-hidden="true" className="size-6" />
           </Button>

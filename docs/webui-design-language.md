@@ -146,6 +146,13 @@ The rules:
   reorders it.
 - **The form does not stretch.** A form is a column of fields, and a
   field that is 900px wide is a field nobody reads to the end.
+- **The way back is at the top, above the title, and it says where it
+  goes**: "Back to the tasks", "Back to Today". A link that says
+  "Back" says where the button is; the person is deciding where to
+  land, and the name of the place is the decision.
+- **The form remembers where it was opened from**, so the way back
+  goes back. Every entry point passes it: the page's button, the
+  capture button, the row's menu.
 
 ## The spacing and the radius
 

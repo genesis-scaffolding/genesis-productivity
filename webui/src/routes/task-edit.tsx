@@ -1,6 +1,7 @@
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useTask } from "@/api/queries";
+import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
 import { TaskForm } from "@/components/tasks/TaskForm";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,8 +11,8 @@ import { safeInternalPath } from "@/lib/navigation";
  * The edit task page.
  *
  * The same form as the add page, with the task's own values in it.
- * The page is at `/tasks/<uid>/edit`, and the back link points at the
- * task it came from.
+ * The page is at `/tasks/<uid>/edit`, and the back link points at
+ * where the person came from.
  */
 export function TaskEdit() {
   const { uid } = useParams();
@@ -35,9 +36,7 @@ export function TaskEdit() {
     return (
       <div className="space-y-4">
         <PageHeader title="Task not found" />
-        <Link to="/tasks" className="text-brand underline underline-offset-2">
-          Back to the tasks
-        </Link>
+        <BackLink to="/tasks" />
       </div>
     );
   }
@@ -46,21 +45,17 @@ export function TaskEdit() {
 
   return (
     <div className="space-y-6">
+      <BackLink to={backTo} />
+
       <PageHeader title="Edit the task" caption={task.title} />
 
       <TaskForm
         task={task}
         showCancel={false}
         submitLabel="Save"
-        onSaved={() => navigate(`/tasks/${encodeURIComponent(task.uid)}`, { replace: true })}
+        onSaved={() => navigate(backTo, { replace: true })}
         onCancel={() => navigate(backTo)}
       />
-
-      <p className="text-body text-ink-muted">
-        <Link to={backTo} className="text-brand underline underline-offset-2">
-          Back to the task
-        </Link>
-      </p>
     </div>
   );
 }

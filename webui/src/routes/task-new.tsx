@@ -1,7 +1,9 @@
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
 import { TaskForm } from "@/components/tasks/TaskForm";
+import { safeInternalPath } from "@/lib/navigation";
 
 /**
  * The add task page.
@@ -19,25 +21,27 @@ export function TaskNew() {
 
   const project = searchParams.get("project") ?? "";
   const returnTo = searchParams.get("returnTo");
-  const backTo = returnTo && returnTo.startsWith("/") ? returnTo : "/tasks";
+  const backTo = safeInternalPath(returnTo, "/tasks");
 
   return (
     <div className="space-y-6">
+      <BackLink to={backTo} />
+
       <PageHeader title="Add a task" caption="What needs doing, and when." />
 
       <TaskForm
         defaultProjectId={project || null}
         showCancel={false}
         submitLabel="Add task"
-        onSaved={(task) => navigate(`/tasks/${encodeURIComponent(task.uid)}`, { replace: true })}
+        onSaved={(task) =>
+          // Back where the person came from, so the list they were
+          // looking at is the list they get. A form opened from
+          // outside the app has nowhere to go back to, so it opens
+          // the task it made.
+          navigate(returnTo ? backTo : `/tasks/${encodeURIComponent(task.uid)}`, { replace: true })
+        }
         onCancel={() => navigate(backTo)}
       />
-
-      <p className="text-body text-ink-muted">
-        <Link to={backTo} className="text-brand underline underline-offset-2">
-          Back to the tasks
-        </Link>
-      </p>
     </div>
   );
 }

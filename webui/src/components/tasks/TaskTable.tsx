@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
@@ -241,6 +241,9 @@ export function TaskTable({
 }: TaskTableProps) {
   const projectsQuery = useProjects();
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
+  // Where the table is, so the edit page can send the person back
+  // to this list and not to somewhere else.
+  const location = useLocation();
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
@@ -357,7 +360,11 @@ export function TaskTable({
             Log session
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link to={`/tasks/${encodeURIComponent(task.uid)}/edit`}>
+            <Link
+              to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
+                `${location.pathname}${location.search}`,
+              )}`}
+            >
               <Pencil aria-hidden="true" className="size-4" />
               Edit
             </Link>

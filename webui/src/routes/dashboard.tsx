@@ -5,7 +5,7 @@ import { useJournalPeriod, useProjectList, useProjects, useTaskList, type TaskLi
 import { JournalEditor } from "@/components/JournalEditor";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
+import { StatStrip } from "@/components/StatStrip";
 import { TaskBulkBar } from "@/components/tasks/TaskBulkBar";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { useSelectedTasks } from "@/components/tasks/use-selected-tasks";
@@ -350,30 +350,35 @@ export function Dashboard() {
     <div className={`space-y-6 ${bulkBarRoom}`}>
       <PageHeader title="Today" caption="What's on your plate." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Active assignments"
-          value={assignments.total}
-          caption="Assigned today or earlier"
-          to="/tasks?status=needs-action&status=in-progress"
-        />
-        <StatCard
-          label="Deadlines this week"
-          value={deadlines.total}
-          caption="Due in the next 7 days or overdue"
-        />
-        <StatCard
-          label="Appointments this week"
-          value={appointments.total}
-          caption="Scheduled in the next 7 days"
-        />
-        <StatCard
-          label="Active projects"
-          value={activeProjects}
-          caption="Projects currently in progress"
-          to="/projects?status=in-progress"
-        />
-      </div>
+      {/* The day's shape, in one strip. The windows are short here
+          because the sections below say them in full: the strip is a
+          glance, not a second description. */}
+      <StatStrip
+        figures={[
+          {
+            label: "Assignments",
+            value: assignments.total,
+            caption: "today or earlier",
+            to: "/tasks?status=needs-action&status=in-progress",
+          },
+          {
+            label: "Deadlines",
+            value: deadlines.total,
+            caption: "next 7 days, or overdue",
+          },
+          {
+            label: "Appointments",
+            value: appointments.total,
+            caption: "next 7 days",
+          },
+          {
+            label: "Projects",
+            value: activeProjects,
+            caption: "in progress",
+            to: "/projects?status=in-progress",
+          },
+        ]}
+      />
 
       <TaskSection
         title="Active assignments"

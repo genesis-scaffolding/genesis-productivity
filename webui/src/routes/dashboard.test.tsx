@@ -133,8 +133,8 @@ afterEach(() => {
 
 /** The value of the KPI card with this label. */
 function cardValue(label: string): string | undefined {
-  const card = screen.getByText(label).closest("[data-slot='card']");
-  return card?.querySelector("[data-slot='card-content'] p")?.textContent ?? undefined;
+  const figure = screen.getByText(label).closest("[data-slot='stat-figure']");
+  return figure?.querySelector("[data-slot='stat-value']")?.textContent ?? undefined;
 }
 
 function renderDashboard() {
@@ -251,15 +251,15 @@ describe("the dashboard", () => {
     stubFetch();
     renderDashboard();
 
-    // The four cards: the assignments, the deadlines, the
-    // appointments and the active projects. Every number is the
+    // The four figures of the strip: the assignments, the deadlines,
+    // the appointments and the active projects. Every number is the
     // envelope's `total`, not the number of rows that arrived.
     await waitFor(() => {
-      expect(cardValue("Active assignments")).toBe("3");
+      expect(cardValue("Assignments")).toBe("3");
     });
-    expect(cardValue("Deadlines this week")).toBe("5");
-    expect(cardValue("Appointments this week")).toBe("7");
-    expect(cardValue("Active projects")).toBe("2");
+    expect(cardValue("Deadlines")).toBe("5");
+    expect(cardValue("Appointments")).toBe("7");
+    expect(cardValue("Projects")).toBe("2");
   });
 
   it("asks the API for the active projects with the status filter", async () => {

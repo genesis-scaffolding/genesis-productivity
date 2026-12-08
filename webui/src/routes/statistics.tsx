@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { RecentSessionsTable } from "@/components/RecentSessionsTable";
-import { StatCard } from "@/components/StatCard";
+import { StatStrip } from "@/components/StatStrip";
 import { StatChart } from "@/components/StatChart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -109,28 +109,30 @@ export function Statistics() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Total time"
-          value={`${Math.round(kpis?.total_minutes ?? 0)} min`}
-          caption={`Across ${kpis?.session_count ?? 0} sessions`}
-        />
-        <StatCard
-          label="Sessions completed"
-          value={kpis?.session_count ?? 0}
-          caption="In the selected period"
-        />
-        <StatCard
-          label="Avg session"
-          value={`${Math.round(kpis?.avg_minutes ?? 0)} min`}
-          caption="Per session"
-        />
-        <StatCard
-          label="Tasks completed"
-          value={stats?.tasks_completed ?? 0}
-          caption="In the selected period"
-        />
-      </div>
+      <StatStrip
+        figures={[
+          {
+            label: "Total time",
+            value: `${Math.round(kpis?.total_minutes ?? 0)} min`,
+            caption: `Across ${kpis?.session_count ?? 0} sessions`,
+          },
+          {
+            label: "Sessions completed",
+            value: kpis?.session_count ?? 0,
+            caption: "In the selected period",
+          },
+          {
+            label: "Avg session",
+            value: `${Math.round(kpis?.avg_minutes ?? 0)} min`,
+            caption: "Per session",
+          },
+          {
+            label: "Tasks completed",
+            value: stats?.tasks_completed ?? 0,
+            caption: "In the selected period",
+          },
+        ]}
+      />
 
       <section className="space-y-3">
         <h3 className="text-lead font-semibold text-ink">By category</h3>

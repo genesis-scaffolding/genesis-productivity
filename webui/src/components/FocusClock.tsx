@@ -142,11 +142,11 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
         />
         {/* The label is dropped below lg: the top bar stays one row. */}
         {compact ? null : (
-          <span className="hidden max-w-40 truncate text-xs text-ink lg:inline">{sessionLabel(session)}</span>
+          <span className="hidden max-w-40 truncate text-label text-ink lg:inline">{sessionLabel(session)}</span>
         )}
         <span
           className={cn(
-            "font-mono text-xs tabular-nums",
+            "font-mono text-label tabular-nums",
             tone === "over" ? "text-danger" : tone === "warn" ? "text-amber-600 dark:text-amber-400" : "text-ink",
           )}
         >

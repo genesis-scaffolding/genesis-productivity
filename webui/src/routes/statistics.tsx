@@ -133,7 +133,7 @@ export function Statistics() {
       </div>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">By category</h3>
+        <h3 className="text-lead font-semibold text-ink">By category</h3>
         {!hasSessions ? (
           <EmptyState title="No completed sessions in this period yet." />
         ) : (
@@ -163,8 +163,8 @@ export function Statistics() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Daily activity</h3>
-        <p className="text-sm text-ink-muted">Hours per day, in local time, stacked by category.</p>
+        <h3 className="text-lead font-semibold text-ink">Daily activity</h3>
+        <p className="text-body text-ink-muted">Hours per day, in local time, stacked by category.</p>
         {!stats || stats.daily.length === 0 ? (
           <EmptyState title="No completed sessions in this period yet." />
         ) : (
@@ -177,8 +177,8 @@ export function Statistics() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">By task</h3>
-        <p className="text-sm text-ink-muted">Aligned sessions grouped by task.</p>
+        <h3 className="text-lead font-semibold text-ink">By task</h3>
+        <p className="text-body text-ink-muted">Aligned sessions grouped by task.</p>
         {!stats || stats.by_task.length === 0 ? (
           <EmptyState title="No aligned sessions in this period." />
         ) : (
@@ -211,7 +211,7 @@ export function Statistics() {
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Recent sessions</h3>
+          <h3 className="text-lead font-semibold text-ink">Recent sessions</h3>
           <Button type="button" variant="outline" size="sm" onClick={() => setLogging(true)}>
             Log past session
           </Button>
@@ -226,7 +226,7 @@ export function Statistics() {
           </Card>
         )}
         {unalignedCount > 0 ? (
-          <p className="text-sm text-ink-muted">
+          <p className="text-body text-ink-muted">
             Unaligned: {unalignedCount} sessions, {formatDuration(unalignedSeconds)} (the gym, the reading, and
             the other activities that are not tied to a task).
           </p>

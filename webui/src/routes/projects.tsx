@@ -125,7 +125,7 @@ export function Projects() {
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</span>
+          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</span>
           <Button
             type="button"
             size="sm"
@@ -168,7 +168,7 @@ export function Projects() {
         if (items.length === 0) return null;
         return (
           <section key={group} className="space-y-3">
-            <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+            <h3 className="text-lead font-semibold text-ink">
               {statusLabel(group)} ({items.length})
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -186,11 +186,11 @@ export function Projects() {
       })}
 
       {projects.length === 0 ? (
-        <p className="text-sm text-ink-muted">No projects to show.</p>
+        <p className="text-body text-ink-muted">No projects to show.</p>
       ) : null}
 
       {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
           <span>
             Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
           </span>

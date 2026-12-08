@@ -65,17 +65,17 @@ function DateField({ field, label, hint, inputType, id, draft, onDraft }: DateFi
   return (
     <div className="space-y-1.5" data-bulk-date-field={field} data-bulk-date-state={state.kind}>
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium text-ink">
+        <label htmlFor={id} className="text-body font-medium text-ink">
           {label}
         </label>
-        <span className={`shrink-0 text-xs font-medium ${stateClass(state)}`}>{stateText(state)}</span>
+        <span className={`shrink-0 text-label font-medium ${stateClass(state)}`}>{stateText(state)}</span>
       </div>
       <div className="flex items-center gap-2">
         <input
           id={id}
           type={inputType}
           aria-label={label}
-          className="h-12 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-sm text-ink outline-none focus:border-brand"
+          className="h-12 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-body text-ink outline-none focus:border-brand"
           value={draft.raw}
           onChange={(event) => onDraft(parseBulkDateDraft(field, event.target.value))}
         />
@@ -92,8 +92,8 @@ function DateField({ field, label, hint, inputType, id, draft, onDraft }: DateFi
           <X aria-hidden="true" className="size-4" />
         </button>
       </div>
-      <p className="text-xs text-ink-muted">{hint}</p>
-      {draft.error ? <p className="text-xs text-danger">{draft.error}</p> : null}
+      <p className="text-label text-ink-muted">{hint}</p>
+      {draft.error ? <p className="text-label text-danger">{draft.error}</p> : null}
     </div>
   );
 }
@@ -113,7 +113,7 @@ export function TaskBulkDates({ drafts, onChange }: TaskBulkDatesProps) {
 
   return (
     <div className="space-y-4" data-bulk-date-panel="">
-      <p className="text-sm text-ink-muted">
+      <p className="text-body text-ink-muted">
         Every field is independent. A field you leave alone keeps its value; a field you clear is sent
         as an explicit <span className="font-medium text-ink">null</span>.
       </p>

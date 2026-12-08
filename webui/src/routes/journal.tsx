@@ -196,8 +196,8 @@ export function Journal() {
 
       <section className="space-y-3">
         <div>
-          <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Today</h3>
-          <p className="text-sm text-ink-muted">
+          <h3 className="text-lead font-semibold text-ink">Today</h3>
+          <p className="text-body text-ink-muted">
             Jump straight to the entry that owns the current period.
           </p>
         </div>
@@ -214,7 +214,7 @@ export function Journal() {
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Type</span>
+          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Type</span>
           <Button
             type="button"
             size="sm"
@@ -295,7 +295,7 @@ export function Journal() {
       </div>
 
       {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
           <span>
             Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
           </span>

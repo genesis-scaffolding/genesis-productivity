@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
+import { PageHeader } from "@/components/PageHeader";
 import { SeriesTable } from "@/components/SeriesTable";
 import { Button } from "@/components/ui/button";
 import { TaskFormDialog } from "@/components/tasks/TaskFormDialog";
@@ -131,16 +132,16 @@ export function Tasks() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-ink">Tasks</h2>
-          <p className="text-sm text-ink-muted">Your global backlog and scheduled work.</p>
-        </div>
-        <Button type="button" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" className="size-4" />
-          Add task
-        </Button>
-      </header>
+      <PageHeader
+        title="Tasks"
+        caption="Your global backlog and scheduled work."
+        actions={
+          <Button type="button" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" className="size-4" />
+            Add task
+          </Button>
+        }
+      />
 
       <TaskTable
         rows={rows}
@@ -162,7 +163,7 @@ export function Tasks() {
       />
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">Recurrence series</h3>
+        <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">Recurrence series</h3>
         <SeriesTable />
       </section>
 

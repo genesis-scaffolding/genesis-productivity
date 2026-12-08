@@ -229,7 +229,7 @@ function dateEditor({ type, label, clearLabel }: DateEditorOptions) {
           type={type}
           aria-label={label}
           autoFocus
-          className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+          className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-body outline-none focus:border-brand"
           value={value}
           onChange={(event) => {
             const next = event.target.value;
@@ -393,7 +393,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         return (
           <span className="flex min-w-0 items-center gap-1" title={label}>
             {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
                 {prefix}
               </span>
             ) : null}
@@ -409,7 +409,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         return (
           <span className="flex min-w-0 flex-wrap items-center gap-1" title={label}>
             {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
                 {prefix}
               </span>
             ) : null}

@@ -51,7 +51,7 @@ export function TopBar() {
         <Menu aria-hidden="true" className="size-4" />
       </Button>
 
-      <h1 className="truncate text-sm font-semibold text-ink">Genesis Productivity</h1>
+      <h1 className="truncate text-body font-semibold text-ink">Genesis Productivity</h1>
 
       <StatusBadge tone={tone} className="gap-1.5">
         <span

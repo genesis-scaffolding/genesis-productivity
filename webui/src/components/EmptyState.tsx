@@ -19,8 +19,8 @@ export function EmptyState({ title, description, action, className }: EmptyState
         className,
       )}
     >
-      <p className="text-sm font-medium text-ink">{title}</p>
-      {description ? <p className="max-w-md text-sm text-ink-muted">{description}</p> : null}
+      <p className="text-body font-medium text-ink">{title}</p>
+      {description ? <p className="max-w-md text-body text-ink-muted">{description}</p> : null}
       {action ? <div className="pt-2">{action}</div> : null}
     </div>
   );

@@ -191,7 +191,7 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
           <Label htmlFor="task-form-status">Status</Label>
           <select
             id="task-form-status"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={status}
             onChange={(event) => setStatus(event.target.value as TaskStatus)}
           >
@@ -217,7 +217,7 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
           <Label htmlFor="task-form-project">Project</Label>
           <select
             id="task-form-project"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={projectId}
             disabled={isRecurrent}
             onChange={(event) => setProjectId(event.target.value)}
@@ -282,10 +282,10 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
 
       {!task ? (
         <fieldset className="space-y-3 rounded-[var(--radius)] border border-line p-3">
-          <legend className="px-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+          <legend className="px-1 text-label font-semibold tracking-wide text-ink-muted uppercase">
             Recurrence
           </legend>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-body">
             <input
               type="checkbox"
               checked={recurrent}
@@ -300,7 +300,7 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
                   <Label htmlFor="task-form-frequency">Repeats</Label>
                   <select
                     id="task-form-frequency"
-                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
                     value={frequency}
                     onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
                   >
@@ -326,7 +326,7 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
                   <Label htmlFor="task-form-anchor">Anchor</Label>
                   <select
                     id="task-form-anchor"
-                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+                    className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
                     value={anchor}
                     onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
                   >
@@ -349,7 +349,7 @@ function TaskFormBody({ task, projects, defaultProjectId, onSaved, onDone }: Tas
                   />
                 </div>
               </div>
-              <p className="text-sm text-ink-muted">
+              <p className="text-body text-ink-muted">
                 {preview.data
                   ? `Next occurrence: ${preview.data.next_occurrence_date} (${horizon} ahead)`
                   : "The anchor date is missing: set the anchored date field to make this task recurrent."}

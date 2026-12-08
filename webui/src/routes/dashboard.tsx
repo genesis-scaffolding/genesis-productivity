@@ -147,10 +147,10 @@ function TaskSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+        <h3 className="text-lead font-semibold text-ink">
           {title} ({section.total})
         </h3>
-        <p className="text-sm text-ink-muted">{description}</p>
+        <p className="text-body text-ink-muted">{description}</p>
       </div>
       <TaskTable
         rows={rows}
@@ -204,15 +204,15 @@ function DailyBriefing() {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+      <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">
         Daily briefing — {period.data?.date ?? ""}
       </h3>
       {period.isPending ? (
-        <p className="text-sm text-ink-muted">Looking for today's briefing...</p>
+        <p className="text-body text-ink-muted">Looking for today's briefing...</p>
       ) : entry ? (
         <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium text-ink">{entry.title ?? entry.date}</p>
+            <p className="text-body font-medium text-ink">{entry.title ?? entry.date}</p>
             <Button
               type="button"
               variant="outline"
@@ -226,7 +226,7 @@ function DailyBriefing() {
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-ink-muted">No briefing yet for today.</p>
+          <p className="text-body text-ink-muted">No briefing yet for today.</p>
           <Button type="button" variant="outline" size="sm" onClick={() => setWriting(true)}>
             Write briefing
           </Button>
@@ -405,7 +405,7 @@ export function Dashboard() {
         onSelectionChange={setSelectedIds}
       />
 
-      <p className="text-xs text-ink-muted">
+      <p className="text-label text-ink-muted">
         Every number and every table above is a separate query against the API, with the API's own filters.
       </p>
 

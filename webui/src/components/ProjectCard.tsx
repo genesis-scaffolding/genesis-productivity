@@ -27,7 +27,7 @@ export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-base font-semibold text-ink">
+        <CardTitle className="text-lead font-semibold text-ink">
           <Link to={`/projects/${encodeURIComponent(project.uid)}`} className="hover:underline">
             {project.name}
           </Link>
@@ -36,11 +36,11 @@ export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
       </CardHeader>
       <CardContent className="space-y-3">
         {project.description ? (
-          <p className="line-clamp-3 text-sm text-ink-muted">{project.description}</p>
+          <p className="line-clamp-3 text-body text-ink-muted">{project.description}</p>
         ) : (
-          <p className="text-sm text-ink-muted italic">No description.</p>
+          <p className="text-body text-ink-muted italic">No description.</p>
         )}
-        <p className="text-xs text-ink-muted">
+        <p className="text-label text-ink-muted">
           {project.deadline ? `Deadline: ${formatDate(project.deadline)}` : "No deadline"}
         </p>
         {onEdit || onDelete ? (

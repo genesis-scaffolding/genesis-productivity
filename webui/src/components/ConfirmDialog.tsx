@@ -57,7 +57,7 @@ export function ConfirmDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>
-            <div className="text-sm text-ink-muted">{description}</div>
+            <div className="text-body text-ink-muted">{description}</div>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

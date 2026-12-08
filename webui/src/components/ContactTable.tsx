@@ -56,7 +56,7 @@ export function ContactTable({ contacts, returnTo, onEdit, onDelete }: ContactTa
                   {contact.name}
                 </Link>
                 {contact.nickname ? (
-                  <span className="block truncate text-xs text-ink-muted">{contact.nickname}</span>
+                  <span className="block truncate text-label text-ink-muted">{contact.nickname}</span>
                 ) : null}
               </TableCell>
               <TableCell className="max-w-48 truncate text-ink-muted">

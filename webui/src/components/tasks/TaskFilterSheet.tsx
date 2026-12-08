@@ -67,7 +67,7 @@ export function TaskFilterSheet({
       <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl">
         <SheetHeader className="gap-1 border-b border-line p-4">
           <SheetTitle>Filters</SheetTitle>
-          <SheetDescription className="text-xs text-ink-muted">
+          <SheetDescription className="text-label text-ink-muted">
             What the task list shows.
           </SheetDescription>
         </SheetHeader>

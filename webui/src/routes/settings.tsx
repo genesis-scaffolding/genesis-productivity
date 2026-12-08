@@ -78,7 +78,7 @@ export function Settings() {
           ) : config.isError ? (
             <Card>
               <CardContent className="pt-6">
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className="text-body text-danger">
                   {config.error instanceof ApiError
                     ? config.error.message
                     : "The configuration could not be read."}
@@ -88,7 +88,7 @@ export function Settings() {
           ) : (
             sections.map((section) => (
               <section key={section} className="space-y-3">
-                <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+                <h3 className="text-lead font-semibold text-ink">
                   {sectionTitle(section)}
                 </h3>
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -101,7 +101,7 @@ export function Settings() {
                 {section === "onboarding" ? (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-sm font-semibold text-ink">Run setup again</CardTitle>
+                      <CardTitle className="text-body font-semibold text-ink">Run setup again</CardTitle>
                       <CardDescription>
                         The setup wizard asks its questions again. Your data stays as it is: your
                         profile, projects, tasks, journal entries and contacts are not touched.

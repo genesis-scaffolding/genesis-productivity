@@ -154,7 +154,7 @@ export function ProjectDetail() {
     return (
       <div className="space-y-4">
         <Breadcrumbs items={[{ label: "Productivity" }, { label: "Projects" }, { label: "Not found" }]} />
-        <h2 className="text-lg font-semibold text-ink">Project not found</h2>
+        <h2 className="text-title font-semibold text-ink">Project not found</h2>
         <Button variant="outline" size="sm" asChild>
           <Link to="/projects">Back to the projects</Link>
         </Button>
@@ -193,7 +193,7 @@ export function ProjectDetail() {
         </Button>
       </div>
 
-      {project.description ? <p className="text-sm text-ink-muted">{project.description}</p> : null}
+      {project.description ? <p className="text-body text-ink-muted">{project.description}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Progress" value={`${progressPercent}%`} progress={progressPercent} />
@@ -207,7 +207,7 @@ export function ProjectDetail() {
       </div>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Project tasks ({total})</h3>
+        <h3 className="text-lead font-semibold text-ink">Project tasks ({total})</h3>
         <TaskTable
           rows={rows}
           loading={tasksQuery.isPending}

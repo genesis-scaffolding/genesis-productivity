@@ -23,7 +23,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       )}
     >
       <div className={cn("flex h-14 items-center gap-2 border-b border-line px-3", collapsed && "justify-center px-0")}>
-        {!collapsed ? <span className="truncate text-sm font-semibold text-ink">Genesis Productivity</span> : null}
+        {!collapsed ? <span className="truncate text-body font-semibold text-ink">Genesis Productivity</span> : null}
         <Button
           variant="ghost"
           size="sm"

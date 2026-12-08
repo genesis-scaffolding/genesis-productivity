@@ -102,9 +102,9 @@ export function Focus() {
       </div>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Active sessions</h3>
+        <h3 className="text-lead font-semibold text-ink">Active sessions</h3>
         {running.isPending ? (
-          <p className="text-sm text-ink-muted">Looking for the running sessions...</p>
+          <p className="text-body text-ink-muted">Looking for the running sessions...</p>
         ) : sessions.length === 0 ? (
           <EmptyState
             title="No active sessions"

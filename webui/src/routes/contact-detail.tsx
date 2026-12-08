@@ -31,8 +31,8 @@ import { useToast } from "@/providers/toast-provider";
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
-      <p className="text-sm break-words text-ink">{value}</p>
+      <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
+      <p className="text-body break-words text-ink">{value}</p>
     </div>
   );
 }
@@ -41,13 +41,13 @@ function Field({ label, value }: { label: string; value: string }) {
 function ListField({ label, values }: { label: string; values: string[] }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
+      <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
       {values.length === 0 ? (
-        <p className="text-sm text-ink-muted">—</p>
+        <p className="text-body text-ink-muted">—</p>
       ) : (
         <ul className="space-y-0.5">
           {values.map((value) => (
-            <li key={value} className="text-sm break-words text-ink">
+            <li key={value} className="text-body break-words text-ink">
               {value}
             </li>
           ))}
@@ -96,7 +96,7 @@ export function ContactDetail() {
     return (
       <div className="space-y-4">
         <Breadcrumbs items={[{ label: "Productivity" }, { label: "Contacts" }, { label: "Not found" }]} />
-        <h2 className="text-lg font-semibold text-ink">Contact not found</h2>
+        <h2 className="text-title font-semibold text-ink">Contact not found</h2>
         <Button variant="outline" size="sm" asChild>
           <Link to="/contacts">Back to the contacts</Link>
         </Button>

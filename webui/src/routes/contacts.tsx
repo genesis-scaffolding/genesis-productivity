@@ -177,7 +177,7 @@ export function Contacts() {
       )}
 
       {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
           <span>
             Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
           </span>

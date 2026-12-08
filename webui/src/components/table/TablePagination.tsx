@@ -40,7 +40,7 @@ export function TablePagination({
   const totalPages = Math.max(1, Math.ceil(total / Math.max(pageSize, 1)));
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+    <div className="flex flex-wrap items-center justify-between gap-2 text-body text-ink-muted">
       <span>
         {shown} of {total}
       </span>

@@ -176,7 +176,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
           </div>
 
           {task !== NO_TASK ? (
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-body">
               <input
                 type="checkbox"
                 checked={completeTask}

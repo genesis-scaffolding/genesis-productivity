@@ -28,7 +28,35 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --font-heading: var(--font-sans);
+  --font-display: var(--font-sans);
   --font-sans: "Geist Variable", sans-serif;
+
+  /* The type scale.
+     Six steps, named by the job they do. A page title is not the
+     size of a table cell, and naming the roles is how that stops
+     being accidental: the class name says what the text IS, not how
+     big it happens to be. The sizes can change later without the
+     roles moving.
+
+       micro    11px  a badge, a timestamp, a chart label
+       label    12px  an uppercase field label, a button, a meta line
+       body     14px  body copy, a table cell
+       lead     16px  a section heading, a card title
+       title    20px  a card title, a figure's neighbour
+       figure   24px  the number that is the point of a card
+       display  28px  a page title
+
+     Tailwind's own `text-sm`, `text-xs` and the rest still exist:
+     the vendored primitives use them, and they are the same sizes.
+     The named scale is the language; the size-named classes are the
+     legacy vocabulary, and they are migrated as the pieces land. */
+  --text-micro: 0.6875rem;
+  --text-label: 0.75rem;
+  --text-body: 0.875rem;
+  --text-lead: 1rem;
+  --text-title: 1.25rem;
+  --text-figure: 1.5rem;
+  --text-display: 1.75rem;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

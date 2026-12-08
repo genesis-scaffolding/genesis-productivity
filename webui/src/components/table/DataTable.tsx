@@ -548,7 +548,7 @@ export function DataTable<T>({
 
   const cellPadding = density === "compact" ? "py-1.5" : "py-2.5";
   if (!loading && displayRows.length === 0) {
-    return <div className="rounded-[var(--radius)] border border-line bg-panel p-6 text-sm text-ink-muted">{emptyState ?? "Nothing to show."}</div>;
+    return <div className="rounded-[var(--radius)] border border-line bg-panel p-6 text-body text-ink-muted">{emptyState ?? "Nothing to show."}</div>;
   }
 
   return (
@@ -589,7 +589,7 @@ export function DataTable<T>({
                   {column.sortKey ? (
                     <button
                       type="button"
-                      className="flex w-full min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
+                      className="flex w-full min-w-0 items-center gap-1 text-label font-semibold tracking-wide uppercase hover:text-ink"
                       onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
                     >
                       {/* The button fills the cell, so it can never
@@ -609,7 +609,7 @@ export function DataTable<T>({
                       )}
                     </button>
                   ) : (
-                    <span className="block truncate text-xs font-semibold tracking-wide uppercase">
+                    <span className="block truncate text-label font-semibold tracking-wide uppercase">
                       {column.header}
                     </span>
                   )}
@@ -686,7 +686,7 @@ export function DataTable<T>({
                             ) : (
                               <input
                                 autoFocus
-                                className="w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+                                className="w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-body outline-none focus:border-brand"
                                 value={draft}
                                 onChange={(event) => setDraft(event.target.value)}
                                 onBlur={() => commitEdit(row, column)}
@@ -730,7 +730,7 @@ export function DataTable<T>({
         {sortableColumns.length > 0 ? (
           <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
+              <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
               <Select
                 value={sortField}
                 onValueChange={(value) => onSortChange([{ field: value, direction: sortDirection }])}
@@ -838,7 +838,7 @@ export function DataTable<T>({
                       an editable cell here: the table branch owns
                       the editing, the card branch owns the reading. */}
                   {headingColumn ? (
-                    <h3 className="min-w-0 text-base leading-snug font-semibold text-ink">
+                    <h3 className="min-w-0 text-lead leading-snug font-semibold text-ink">
                       {headingColumn.cardHref ? (
                         <Link
                           to={headingColumn.cardHref(row)}
@@ -862,10 +862,10 @@ export function DataTable<T>({
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                       {alwaysColumns.map((column) => (
                         <div key={column.id} className="flex min-w-0 items-baseline gap-1.5">
-                          <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                          <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
                             {column.header}
                           </span>
-                          <span className="min-w-0 text-sm">
+                          <span className="min-w-0 text-body">
                             {(column.cardRender ?? column.render)(row, { selected: isSelected })}
                           </span>
                         </div>
@@ -882,10 +882,10 @@ export function DataTable<T>({
                         column.hideBelow === "md" && "hidden",
                       )}
                     >
-                      <span className="shrink-0 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                      <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
                         {column.header}
                       </span>
-                      <span className="min-w-0 text-right text-sm">{(column.cardRender ?? column.render)(row, { selected: isSelected })}</span>
+                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected })}</span>
                     </div>
                   ))}
                 </div>

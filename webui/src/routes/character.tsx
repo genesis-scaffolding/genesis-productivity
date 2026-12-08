@@ -70,17 +70,17 @@ export function Character() {
             return (
               <Card key={stat.stat_id}>
                 <CardHeader>
-                  <CardTitle className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                  <CardTitle className="text-label font-semibold tracking-wide text-ink-muted uppercase">
                     {stat.name}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-1.5">
-                  <p className={inDeficit ? "text-lg font-semibold text-danger" : "text-lg font-semibold text-ink"}>
+                  <p className={inDeficit ? "text-title font-semibold text-danger" : "text-title font-semibold text-ink"}>
                     L{stat.level} · {stat.label}
                   </p>
-                  <p className="text-xs text-ink-muted">{stat.xp} XP total</p>
+                  <p className="text-label text-ink-muted">{stat.xp} XP total</p>
                   <Progress value={band.ratio * 100} aria-label={`${stat.name} level ${stat.level}`} />
-                  <p className="text-xs text-ink-muted">
+                  <p className="text-label text-ink-muted">
                     {stat.xp_to_next === null ? "Max level" : `${stat.xp_to_next} XP to next level`}
                   </p>
                 </CardContent>
@@ -91,7 +91,7 @@ export function Character() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+        <h3 className="text-lead font-semibold text-ink">
           Recent XP events ({events.length})
         </h3>
         {events.length === 0 ? (
@@ -124,7 +124,7 @@ export function Character() {
                         </Badge>
                       </TableCell>
                       <TableCell className="max-w-56 truncate">{event.reason}</TableCell>
-                      <TableCell className="font-mono text-xs text-ink-muted">
+                      <TableCell className="font-mono text-label text-ink-muted">
                         {event.source_task_id
                           ? `task:${event.source_task_id}`
                           : event.source_session_id

@@ -178,8 +178,8 @@ export function TaskFilters({
       ))}
       {/* The filter the caller fixed: it is read only, the caller owns it. */}
       {fixedFilters?.project ? (
-        <div className="flex items-center gap-1.5 text-sm text-ink-muted">
-          <span className="text-xs font-semibold tracking-wide uppercase">In project</span>
+        <div className="flex items-center gap-1.5 text-body text-ink-muted">
+          <span className="text-label font-semibold tracking-wide uppercase">In project</span>
           <span className="rounded-[var(--radius-sm)] bg-panel-muted px-2 py-0.5 text-ink">
             {projects.find((entry) => entry.uid === fixedFilters.project)?.name ?? fixedFilters.project}
           </span>

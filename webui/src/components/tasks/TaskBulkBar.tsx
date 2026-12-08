@@ -176,7 +176,7 @@ export function TaskBulkBar({
       </PopoverTrigger>
       <PopoverContent className="w-72" align="start">
         <ScrollArea className="max-h-64">
-          <ul className="space-y-1 pr-2 text-sm">
+          <ul className="space-y-1 pr-2 text-body">
             {selectedTasks.map((task) => (
               <li key={task.uid} className="truncate text-ink">
                 {task.title}
@@ -187,7 +187,7 @@ export function TaskBulkBar({
             ))}
           </ul>
           {selectedTasks.length < count ? (
-            <p className="pt-2 text-xs text-ink-muted">
+            <p className="pt-2 text-label text-ink-muted">
               {count - selectedTasks.length} of the selected tasks could not be read.
             </p>
           ) : null}
@@ -205,9 +205,9 @@ export function TaskBulkBar({
           className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 px-3 py-2 backdrop-blur"
         >
           <div className="mx-auto flex max-w-6xl items-center gap-2">
-            <span className="shrink-0 text-sm font-medium text-ink">{count} selected</span>
+            <span className="shrink-0 text-body font-medium text-ink">{count} selected</span>
             {offPage > 0 ? (
-              <span className="shrink-0 text-sm text-ink-muted">{offPage} not on this page</span>
+              <span className="shrink-0 text-body text-ink-muted">{offPage} not on this page</span>
             ) : null}
 
             {showList}
@@ -280,11 +280,11 @@ export function TaskBulkBar({
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-2">
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
+              <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
                 {count} selected
               </span>
               {offPage > 0 ? (
-                <span className="min-w-0 truncate text-sm text-ink-muted">
+                <span className="min-w-0 truncate text-body text-ink-muted">
                   {offPage} not on this page
                 </span>
               ) : null}

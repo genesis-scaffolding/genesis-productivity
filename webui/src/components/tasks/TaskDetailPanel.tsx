@@ -73,12 +73,12 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
     <div className="space-y-6">
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold text-ink">{task.title}</h2>
+          <h2 className="text-title font-semibold text-ink">{task.title}</h2>
           <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>
         </div>
 
         {task.description ? (
-          <p className="text-sm whitespace-pre-wrap text-ink-muted">{task.description}</p>
+          <p className="text-body whitespace-pre-wrap text-ink-muted">{task.description}</p>
         ) : null}
 
         <div className="flex flex-wrap gap-2">
@@ -98,12 +98,12 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
       </section>
 
       <section>
-        <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Details</h3>
+        <h3 className="mb-2 text-label font-semibold tracking-wide text-ink-muted uppercase">Details</h3>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {metadata.map(([label, value]) => (
             <div key={label} className="rounded-[var(--radius)] bg-panel-muted px-3 py-2">
-              <dt className="text-xs text-ink-muted">{label}</dt>
-              <dd className="text-sm text-ink">{value}</dd>
+              <dt className="text-label text-ink-muted">{label}</dt>
+              <dd className="text-body text-ink">{value}</dd>
             </div>
           ))}
         </dl>
@@ -111,30 +111,30 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
 
       {task.recurrence ? (
         <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Recurrence</h3>
-          <p className="text-sm text-ink">{recurrenceLabel(task)}</p>
-          <p className="text-sm text-ink-muted">
+          <h3 className="mb-2 text-label font-semibold tracking-wide text-ink-muted uppercase">Recurrence</h3>
+          <p className="text-body text-ink">{recurrenceLabel(task)}</p>
+          <p className="text-body text-ink-muted">
             This occurrence: {task.recurrence.occurrence_date ?? "—"} (index {task.recurrence.recurrence_index ?? "—"})
           </p>
-          <p className="text-sm text-ink-muted">
+          <p className="text-body text-ink-muted">
             Current occurrence: {seriesQuery.data?.current_task_uid ?? "—"}
           </p>
-          <p className="text-sm text-ink-muted">Series: {task.recurrence.series_uid}</p>
+          <p className="text-body text-ink-muted">Series: {task.recurrence.series_uid}</p>
         </section>
       ) : null}
 
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Journal entries</h3>
+          <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Journal entries</h3>
           <Button type="button" variant="outline" size="sm" onClick={() => setWritingEntry(true)}>
             <Plus aria-hidden="true" className="size-4" />
             Add journal entry
           </Button>
         </div>
         {journalsQuery.isPending ? (
-          <p className="text-sm text-ink-muted">Loading the entries...</p>
+          <p className="text-body text-ink-muted">Loading the entries...</p>
         ) : entries.length === 0 ? (
-          <p className="text-sm text-ink-muted">No journal entry is linked to this task.</p>
+          <p className="text-body text-ink-muted">No journal entry is linked to this task.</p>
         ) : (
           <ul className="space-y-2">
             {entries.map((entry) => (
@@ -145,11 +145,11 @@ export function TaskDetailPanel({ task, onDeleted }: TaskDetailPanelProps) {
                 <div className="min-w-0">
                   <Link
                     to={`/journal/${encodeURIComponent(entry.uid)}`}
-                    className="block truncate text-sm text-ink hover:underline"
+                    className="block truncate text-body text-ink hover:underline"
                   >
                     {entry.title || entry.date}
                   </Link>
-                  <p className="text-xs text-ink-muted">
+                  <p className="text-label text-ink-muted">
                     {entry.date}
                     {entry.type ? ` · ${entry.type}` : ""}
                   </p>

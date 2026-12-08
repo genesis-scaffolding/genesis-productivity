@@ -41,7 +41,7 @@ export function FilterChip({
   return (
     <span
       data-filter-chip=""
-      className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-panel-muted py-1 pr-1 pl-2.5 text-xs text-ink"
+      className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-panel-muted py-1 pr-1 pl-2.5 text-label text-ink"
     >
       <span className="min-w-0 truncate">{label}</span>
       {onRemove ? (
@@ -67,7 +67,7 @@ export function FilterChip({
  */
 function TriggerBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="min-w-0 truncate rounded-full bg-panel-muted px-2 py-0.5 text-xs text-ink">
+    <span className="min-w-0 truncate rounded-full bg-panel-muted px-2 py-0.5 text-label text-ink">
       {children}
     </span>
   );
@@ -107,7 +107,7 @@ export function TaskStatusList({
               onCheckedChange={() => toggle(value)}
               aria-label={statusLabel(value)}
             />
-            <span className="min-w-0 truncate text-sm text-ink">{statusLabel(value)}</span>
+            <span className="min-w-0 truncate text-body text-ink">{statusLabel(value)}</span>
           </label>
         </li>
       ))}
@@ -136,7 +136,7 @@ export function TaskProjectList({
         <button
           type="button"
           aria-pressed={project === ""}
-          className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-sm text-ink hover:bg-panel-muted"
+          className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-body text-ink hover:bg-panel-muted"
           onClick={() => onChange("")}
         >
           <span className="min-w-0 flex-1 truncate">Every project</span>
@@ -148,7 +148,7 @@ export function TaskProjectList({
           <button
             type="button"
             aria-pressed={project === entry.uid}
-            className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-sm text-ink hover:bg-panel-muted"
+            className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-body text-ink hover:bg-panel-muted"
             onClick={() => onChange(entry.uid)}
           >
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
@@ -183,7 +183,7 @@ export function TaskStatusControl({
   if (mode === "list") {
     return (
       <section className="space-y-1.5">
-        <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</h3>
+        <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</h3>
         <TaskStatusList status={status} onChange={onChange} />
       </section>
     );
@@ -236,7 +236,7 @@ export function TaskProjectControl({
   if (mode === "list") {
     return (
       <section className="space-y-1.5">
-        <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Project</h3>
+        <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Project</h3>
         <TaskProjectList project={project} projects={projects} onChange={onChange} />
       </section>
     );

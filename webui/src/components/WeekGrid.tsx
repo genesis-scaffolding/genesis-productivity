@@ -35,7 +35,7 @@ function EventCard({ event }: { event: EventOut }) {
   const time = eventTimeLabel(event.start, event.end);
   return (
     <div className="rounded-[var(--radius)] border border-line bg-panel p-2">
-      <p className="truncate text-sm font-medium text-ink">
+      <p className="truncate text-body font-medium text-ink">
         {event.task_id ? (
           <Link
             to={`/tasks/${encodeURIComponent(event.task_id)}`}
@@ -48,8 +48,8 @@ function EventCard({ event }: { event: EventOut }) {
           event.summary
         )}
       </p>
-      {time ? <p className="text-xs text-ink-muted">{time}</p> : null}
-      {event.location ? <p className="truncate text-xs text-ink-muted">{event.location}</p> : null}
+      {time ? <p className="text-label text-ink-muted">{time}</p> : null}
+      {event.location ? <p className="truncate text-label text-ink-muted">{event.location}</p> : null}
     </div>
   );
 }
@@ -58,9 +58,9 @@ function EventCard({ event }: { event: EventOut }) {
 function DayHeading({ day }: { day: WeekDay }) {
   return (
     <div className={cn("flex items-baseline gap-1.5", day.isToday && "text-brand")}>
-      <span className="text-sm font-semibold">{day.label}</span>
-      <span className="text-sm text-ink-muted">{day.dayNumber}</span>
-      {day.isToday ? <span className="text-xs font-semibold uppercase">Today</span> : null}
+      <span className="text-body font-semibold">{day.label}</span>
+      <span className="text-body text-ink-muted">{day.dayNumber}</span>
+      {day.isToday ? <span className="text-label font-semibold uppercase">Today</span> : null}
     </div>
   );
 }
@@ -80,7 +80,7 @@ export function WeekGrid({ days, events }: WeekGridProps) {
             <section key={day.date} className="min-w-0 space-y-2" data-day={day.date}>
               <DayHeading day={day} />
               {dayEvents.length === 0 ? (
-                <p className="text-xs text-ink-muted">—</p>
+                <p className="text-label text-ink-muted">—</p>
               ) : (
                 dayEvents.map((event) => <EventCard key={event.uid} event={event} />)
               )}
@@ -99,10 +99,10 @@ export function WeekGrid({ days, events }: WeekGridProps) {
           <section key={day.date} className="min-w-0 space-y-2" data-day={day.date}>
             <div className="flex items-baseline gap-2 border-b border-line pb-1">
               <DayHeading day={day} />
-              <span className="text-xs text-ink-muted">{day.monthDay}</span>
+              <span className="text-label text-ink-muted">{day.monthDay}</span>
             </div>
             {dayEvents.length === 0 ? (
-              <p className="text-xs text-ink-muted">Nothing scheduled.</p>
+              <p className="text-label text-ink-muted">Nothing scheduled.</p>
             ) : (
               dayEvents.map((event) => <EventCard key={event.uid} event={event} />)
             )}
@@ -132,7 +132,7 @@ export interface WeekNavigationProps {
 export function WeekNavigation({ week, onWeekChange, caption }: WeekNavigationProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-ink-muted">{caption}</p>
+      <p className="text-body text-ink-muted">{caption}</p>
       <div className="flex items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => onWeekChange(currentMondayIso())}>
           Today

@@ -38,7 +38,7 @@ export function NavList({ collapsed = false, onNavigate }: NavListProps) {
         return (
           <div key={group.label} className="mb-4">
             {collapsed ? null : (
-              <p className="px-2 pb-1 text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase">
+              <p className="px-2 pb-1 text-micro font-semibold tracking-wider text-ink-muted uppercase">
                 {group.label}
               </p>
             )}
@@ -52,7 +52,7 @@ export function NavList({ collapsed = false, onNavigate }: NavListProps) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cn(
-                        "flex items-center gap-3 rounded-[var(--radius)] px-2 py-2 text-sm transition",
+                        "flex items-center gap-3 rounded-[var(--radius)] px-2 py-2 text-body transition",
                         "coarse:min-h-11",
                         collapsed && "justify-center px-0",
                         isActive ? "bg-brand/10 text-brand" : "text-ink-muted hover:bg-panel-muted hover:text-ink",

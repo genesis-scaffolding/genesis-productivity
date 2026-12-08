@@ -392,7 +392,7 @@ export function TaskTable({
   return (
     <div className={`space-y-3 ${bulkBarRoom}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-muted">
+        <p className="text-body text-ink-muted">
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
         </p>
         <DropdownMenu>

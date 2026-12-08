@@ -105,7 +105,7 @@ export function Calendar() {
       ) : (
         <div className="space-y-3">
           {events.length === 0 ? (
-            <p className="text-sm text-ink-muted">No events in this week.</p>
+            <p className="text-body text-ink-muted">No events in this week.</p>
           ) : null}
           <WeekGrid days={days} events={events} />
         </div>

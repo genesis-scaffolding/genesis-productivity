@@ -32,14 +32,14 @@ export function StatCard({ label, value, caption, progress, to }: StatCardProps)
   const body = (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{label}</CardTitle>
+        <CardTitle className="text-label font-semibold tracking-wide text-ink-muted uppercase">{label}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
-        <p className="text-2xl font-semibold text-ink">{value}</p>
+        <p className="text-figure font-semibold text-ink">{value}</p>
         {progress === undefined ? null : (
           <Progress value={Math.min(Math.max(progress, 0), 100)} aria-label={label} />
         )}
-        {caption ? <p className="text-xs text-ink-muted">{caption}</p> : null}
+        {caption ? <p className="text-label text-ink-muted">{caption}</p> : null}
       </CardContent>
     </Card>
   );

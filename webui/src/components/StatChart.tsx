@@ -173,7 +173,7 @@ export function StatChart({ daily }: StatChartProps) {
 
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {STACK_ORDER.map((category) => (
-          <span key={category} className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <span key={category} className="flex items-center gap-1.5 text-label text-ink-muted">
             <span
               aria-hidden="true"
               className={`size-2.5 rounded-sm ${CATEGORY_SWATCH[category] ?? CATEGORY_SWATCH.other}`}

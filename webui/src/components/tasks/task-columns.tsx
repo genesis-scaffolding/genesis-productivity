@@ -6,10 +6,15 @@ import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
-import { dueLabel, formatDateTime, formatDay, formatMinutes } from "@/lib/format";
-import { priorityBand, priorityLabel } from "@/lib/priority";
+import { PriorityMark } from "@/components/PriorityMark";
+import {
+  assignedLabel,
+  dueLabel,
+  formatDayLabel,
+  formatDayTime,
+  formatMinutes,
+} from "@/lib/format";
 import { splitProjectName } from "@/lib/project";
-import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
 /** The options of the task column set. */
@@ -52,6 +57,20 @@ export function projectLabel(projects: ProjectOut[], projectId: string | null): 
  * did.
  */
 /** The summary of the recurrence of a task. */
+/**
+ * The frequency of a repeating task: "Monthly".
+ *
+ * The whole rule - the frequency, how many copies are ahead and the
+ * role - is too long for a table cell and is not what a reader
+ * scans for. The cell says the frequency and the title carries the
+ * rule.
+ */
+export function recurrenceFrequency(task: TaskOut): string {
+  const recurrence = task.recurrence;
+  if (!recurrence) return "";
+  return recurrence.frequency.charAt(0).toUpperCase() + recurrence.frequency.slice(1);
+}
+
 export function recurrenceLabel(task: TaskOut): string {
   const recurrence = task.recurrence;
   if (!recurrence) return "";
@@ -90,20 +109,20 @@ const NO_PROJECT = "none";
  * decides where a scrollbar is allowed to be.
  */
 
-// Status: the badge is 109px and the header needs 77px.
-const STATUS_WIDTH = 125;
-// Priority: the header needs 85px.
-const PRIORITY_WIDTH = 97;
+// Status: the badge is 88px, the cell's padding 16px, the header 77px.
+const STATUS_WIDTH = 112;
+// Priority: the header needs 85px; the band and its dot need 76px.
+const PRIORITY_WIDTH = 96;
 // Project: the header needs 87px; a long project name is cut off.
-const PROJECT_WIDTH = 150;
-// Deadline: the header needs 92px, the date 81px.
-const DEADLINE_WIDTH = 104;
-// Assigned: the date needs 107px, the header 94px.
-const ASSIGNED_WIDTH = 124;
-// Scheduled: the header needs 106px, the date and the time 165px.
-const SCHEDULED_WIDTH = 170;
-// Recurrence: the header needs 99px; a long rule is cut off.
-const RECURRENCE_WIDTH = 140;
+const PROJECT_WIDTH = 118;
+// Deadline: the header needs 92px, the date 62px.
+const DEADLINE_WIDTH = 94;
+// Assigned: the header needs 94px, the date 78px.
+const ASSIGNED_WIDTH = 100;
+// Scheduled: the header needs 106px, the day, the time and the length 140px.
+const SCHEDULED_WIDTH = 180;
+// Recurrence: the header needs 99px; the rule is in the title.
+const RECURRENCE_WIDTH = 100;
 
 /**
  * The width of the actions column.
@@ -120,7 +139,7 @@ export const ACTIONS_WIDTH = 46;
  * columns leave. It has a floor, so a narrow table gives it a
  * scrollbar of its own rather than a title of nothing.
  */
-export const TITLE_MIN_WIDTH = 210;
+export const TITLE_MIN_WIDTH = 150;
 
 /**
  * The width of the table the widths are designed for.
@@ -361,26 +380,13 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The priority is always shown on the card: how urgent a thing
       // is is one of the two facts a person scans a list for.
       cardAlways: true,
-      render: (task) => String(task.priority ?? 5),
-      // The card says the band, not the number. A number between 1
+      // The table says the band, not the number. A number between 1
       // and 9 is a ranking, and a ranking means nothing to read: the
-      // card says High, Medium or Low, with a dot that carries the
-      // colour.
-      cardRender: (task) => {
-        const band = priorityBand(task.priority);
-        return (
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-1.5 rounded-full",
-                band === "high" ? "bg-danger" : band === "low" ? "bg-ink-muted" : "bg-brand",
-              )}
-            />
-            {priorityLabel(task.priority)}
-          </span>
-        );
-      },
+      // column says High, Medium or Low, with a dot that carries the
+      // colour. The number is the cell's title, and the inline editor
+      // still takes it.
+      render: (task) => <PriorityMark priority={task.priority} />,
+      cardRender: (task) => <PriorityMark priority={task.priority} />,
       edit: editable("priority")
         ? {
             value: (task) => String(task.priority ?? 5),
@@ -429,6 +435,9 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The card has the whole width for the project, so the name
       // wraps there instead of being cut off.
       cardRender: (task) => {
+        // A task with no project has no project fact. The card says
+        // nothing rather than "(none)".
+        if (!task.project_id) return null;
         const label = projectLabel(projects, task.project_id);
         const { prefix, label: name } = splitProjectName(label);
         return (
@@ -459,13 +468,21 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Assigned",
       sortKey: "assigned_date",
       width: ASSIGNED_WIDTH,
-      // The assigned date is not on the card. It is the day the
-      // human works by, and the deadline already says when the thing
-      // is needed; the two dates side by side on a card is a form,
-      // not a summary. It is on the task's own page, and it is the
-      // table's sort key.
-      cardHidden: true,
-      render: (task) => task.assigned_date ?? "—",
+      // The assigned date is always shown on the card: it is the day
+      // the human works by. It is the intention he sets in advance,
+      // and a card that says "Overdue" without saying when he meant
+      // to do it is half the story.
+      cardAlways: true,
+      render: (task) => formatDayLabel(task.assigned_date),
+      // The card says the assigned day in words, the way it says the
+      // deadline: "For today", "For Fri", "For Dec 14". The word
+      // matters: the card carries two dates, and "For" is the one
+      // the human chose, "Due" is the one somebody else did.
+      cardRender: (task) => {
+        const label = assignedLabel(task.assigned_date);
+        if (!label) return <span className="text-ink-muted">No day</span>;
+        return <span>For {label}</span>;
+      },
       // The assigned date is a day on the wire, so the editor's value
       // is the day itself.
       edit: editable("assigned")
@@ -488,7 +505,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       width: DEADLINE_WIDTH,
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
-      render: (task) => formatDay(task.hard_deadline),
+      render: (task) => formatDayLabel(task.hard_deadline),
       // The card says the deadline in words: "Due today", "Due Fri",
       // "Overdue". A date is read as a date; a card is read as a
       // question, and the question is when.
@@ -527,7 +544,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       render: (task) =>
         task.scheduled_start ? (
           <span className="block truncate">
-            {formatDateTime(task.scheduled_start)}
+            {formatDayTime(task.scheduled_start)}
             {task.duration_minutes ? (
               <span className="text-ink-muted"> · {formatMinutes(task.duration_minutes)}</span>
             ) : null}
@@ -562,7 +579,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         if (!label) return "—";
         return (
           <span className="block truncate" title={label}>
-            {label}
+            {recurrenceFrequency(task)}
           </span>
         );
       },

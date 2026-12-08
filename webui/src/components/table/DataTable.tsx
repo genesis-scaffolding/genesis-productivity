@@ -746,12 +746,14 @@ export function DataTable<T>({
       </div>
 
       {/* The cards: below the table breakpoint. */}
-      <div className="space-y-2 table:hidden" role="list">
-        {/* The sort control: a sticky sub-header above the cards.
-            Below the table breakpoint the header row of the table is
-            not rendered, so the sort would be unreachable without it. */}
-        {sortableColumns.length > 0 ? (
-          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur">
+      {/* The sort control: a sticky sub-header above the cards.
+          Below the table breakpoint the header row of the table is
+          not rendered, so the sort would be unreachable without it.
+          It is outside the card grid: a grid would give it a cell of
+          its own, and the first card would start in the second
+          column, beside a sort control with an empty cell under it. */}
+      {sortableColumns.length > 0 ? (
+          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur table:hidden">
             <div className="flex items-center gap-2">
               <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
               <Select
@@ -786,6 +788,11 @@ export function DataTable<T>({
           </div>
         ) : null}
 
+      {/* The rows as cards. One column on a phone, two from the
+          tablet up: a card stretched across a laptop is a card with
+          a field of empty space beside it, and the eye reads the
+          space as part of the card. Two columns fill the width. */}
+      <div className="grid gap-2 md:grid-cols-2 table:hidden" role="list">
         {displayRows.map((row) => {
           const rowId = getRowId(row);
           const isSelected = selected.has(rowId);
@@ -894,11 +901,16 @@ export function DataTable<T>({
                       was replaced by. */}
                   {alwaysColumns.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {alwaysColumns.map((column) => (
-                        <Pill key={column.id}>
-                          {(column.cardRender ?? column.render)(row, { selected: isSelected })}
-                        </Pill>
-                      ))}
+                      {alwaysColumns.map((column) => {
+                        // A fact that has nothing to say is not a
+                        // fact: a card that says "(none)" in a pill
+                        // is a card with a hole in it.
+                        const content = (column.cardRender ?? column.render)(row, {
+                          selected: isSelected,
+                        });
+                        if (content === null || content === undefined || content === "") return null;
+                        return <Pill key={column.id}>{content}</Pill>;
+                      })}
                     </div>
                   ) : null}
 

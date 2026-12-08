@@ -524,16 +524,26 @@ describe("the layout branches", () => {
     expect(tableBranch?.className).not.toContain("md:");
 
     const cardBranch = screen.getByRole("list");
-    expect(cardBranch).toHaveClass("space-y-2");
+    // The cards are a grid: one column on a phone, two from the
+    // tablet up.
+    expect(cardBranch).toHaveClass("grid");
+    expect(cardBranch).toHaveClass("md:grid-cols-2");
     expect(cardBranch).toHaveClass("table:hidden");
-    expect(cardBranch.className).not.toContain("md:");
   });
 
-  it("keeps the sort control in the card branch", () => {
+  it("keeps the sort control in the card branch, outside the card grid", () => {
     render(<Harness />);
 
+    // The sort belongs to the card branch, so it disappears with it
+    // when the table takes over.
+    const sort = screen.getByLabelText("Sort the rows by");
+    expect(sort.closest(".table\\:hidden")).not.toBeNull();
+
+    // And it is not a card: in a grid it would take a cell of its own
+    // and the first card would start in the second column.
     const cardBranch = screen.getByRole("list");
-    expect(within(cardBranch).getByLabelText("Sort the rows by")).toBeInTheDocument();
+    expect(within(cardBranch).queryByLabelText("Sort the rows by")).toBeNull();
+    expect(cardBranch.firstElementChild?.getAttribute("role")).toBe("listitem");
   });
 });
 

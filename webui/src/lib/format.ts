@@ -13,6 +13,38 @@ export function formatDateTime(value: string | Date): string {
   return Number.isNaN(date.getTime()) ? "—" : dateTimeFormat.format(date);
 }
 
+/** A date and a time, without the year when the year is this one. */
+const dayTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** A date and a time, with the year. */
+const dayTimeYearFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/**
+ * A date and a time, in the table's voice.
+ *
+ * The year is dropped when it is this year: it is the year the
+ * reader is standing in, and the column is about the day.
+ */
+export function formatDayTime(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.getFullYear() === new Date().getFullYear()
+    ? dayTimeFormat.format(date)
+    : dayTimeYearFormat.format(date);
+}
+
 /** Render a date without the time part. */
 export function formatDate(value: string | Date): string {
   const date = typeof value === "string" ? new Date(value) : value;
@@ -43,9 +75,9 @@ export function formatMinutes(minutes: number | null | undefined): string {
   const total = Math.max(0, Math.round(minutes));
   const hours = Math.floor(total / 60);
   const rest = total % 60;
-  if (hours === 0) return `${rest} min`;
-  if (rest === 0) return `${hours} h`;
-  return `${hours} h ${rest} min`;
+  if (hours === 0) return `${rest}m`;
+  if (rest === 0) return `${hours}h`;
+  return `${hours}h ${rest}m`;
 }
 
 /** Render a number with thousands separators. */
@@ -99,6 +131,67 @@ export function formatDuration(seconds: number): string {
   return parts.join(" ");
 }
 
+/** The month and the day, in the browser's locale. */
+const monthDayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** The month, the day and the year, in the browser's locale. */
+const monthDayYearFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+/**
+ * The day a value falls on, in the browser's locale.
+ *
+ * "Dec 5" when the day is in this year, and "Dec 5, 2027" when it is
+ * not: the year is noise for the days around today and the fact that
+ * matters for the days that are not.
+ *
+ * A plain day (`YYYY-MM-DD`) is read as a local day: parsed as UTC,
+ * it would be the previous day for every timezone west of Greenwich.
+ */
+export function formatDayLabel(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  const plain = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const date = plain
+    ? new Date(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3]))
+    : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const thisYear = new Date().getFullYear();
+  return date.getFullYear() === thisYear
+    ? monthDayFormat.format(date)
+    : monthDayYearFormat.format(date);
+}
+
+/**
+ * The day the human meant to work on a thing, in words.
+ *
+ * The assigned date is the intention: the day he picked in advance.
+ * So it is said the way an intention is said, "today", "tomorrow",
+ * "Friday", and only then as a date.
+ *
+ * Returns null when there is no assigned date.
+ */
+export function assignedLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!plain) return null;
+  const date = new Date(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3]));
+  if (Number.isNaN(date.getTime())) return null;
+
+  const today = new Date();
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(date) - midnight(today)) / 86_400_000);
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days === -1) return "yesterday";
+  if (days > 1 && days < 7) {
+    return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+  }
+  return formatDayLabel(value);
+}
+
 /**
  * A deadline, in words.
  *
@@ -125,5 +218,5 @@ export function dueLabel(value: string | null | undefined): { text: string; over
     const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
     return { text: `Due ${weekday}`, overdue: false };
   }
-  return { text: `Due ${dayFormat.format(date)}`, overdue: false };
+  return { text: `Due ${formatDayLabel(date)}`, overdue: false };
 }

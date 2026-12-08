@@ -88,8 +88,8 @@ A card is a row, seen on a phone. It is not a narrower table.
 ```
 The overdue one                            the title, and a link to it
 Assigned in the past and already late.      one line of the description
-[Needs action] [● High] [Overdue]           the facts, as pills
-[genesis Genesis Productivity]
+[Needs action] [● High] [For Nov 29]        the facts, as pills
+[Overdue] [genesis Genesis Productivity]
 ```
 
 The rules:
@@ -100,18 +100,78 @@ The rules:
 - **The facts are pills, not label and value pairs.** "STATUS Needs
   action" is a form. "Needs action" is a fact. The label is what the
   form had; the card does not need it.
-- **A fact that is not there is not shown.** A dash is noise.
+- **A fact that is not there is not shown.** A dash is noise, and so
+  is a pill that says "(none)".
 - **The deadline is in words**: "Due today", "Due Fri", "Overdue". A
   date is read as a date, and a card is read as a question.
+- **The assigned date is in words too, and it says which date it
+  is**: "For today", "For Fri", "For Dec 14". The card carries two
+  dates and they must not be confused: "For" is the day the human
+  chose, "Due" is the day somebody else did.
 - **The priority is a band, not a number.** The priority is 1 to 9,
   9 the most urgent, 5 the default. A number between 1 and 9 is a
   ranking, and a ranking means nothing to read: the card says High,
   Medium or Low, with a dot that carries the colour.
-- **What is not on the card is on the row's own page.** The assigned
-  date, the scheduled start and the recurrence are details.
+- **What is not on the card is on the row's own page.** The scheduled
+  start and the recurrence are details.
 
 One card anatomy, for every list. A card that belongs to one page is
 a second design language.
+
+## The table
+
+A table is a table. It is dense, and it is the reason the table
+exists: nine facts side by side, one row each.
+
+```
+Title              Status  Priority  Assigned  Deadline  Project  Scheduled  Recurrence
+The overdue one    Needs…  ● High     Nov 29    Dec 5     genesis  —         —
+```
+
+The rules:
+
+- **The table says dates one way.** "Nov 29", "Dec 5", and "Jan 7,
+  2027" when the day is in another year. One format, so a reader
+  learns it once. The year is dropped when it is the year the reader
+  is standing in.
+- **The table says the priority the way the card says it**: a band
+  and a dot. A number in a column means nothing to read. The exact
+  number is in the cell's title, and the inline editor still takes
+  it.
+- **The columns have the width their content needs, and the title
+  takes what is left.** A share of the width squeezes a column until
+  its header is painted as an ellipsis. The title is the one flexible
+  column: a task title is the one thing in a row a reader has to
+  read.
+- **The table appears when it fits.** Nine columns need about
+  1,040px of table width, and the table is as wide as the content
+  column: with the 240px sidebar open and the gutters on each side,
+  that is 400px less than the viewport. So the table is a table from
+  1360px up. Below that the rows are cards.
+- **The table never scrolls sideways off the page.** Past the width
+  it needs, the table scrolls inside its own strip (ADR-039), and the
+  selection and the title stay pinned to the left and the row's
+  actions stay pinned to the right.
+- **A rule that does not fit is in the title.** The recurrence cell
+  says "Monthly"; the whole rule - the frequency, how many copies
+  are ahead and the role - is the cell's title.
+
+## The tablet and the laptop
+
+The band between the phone and the desktop is its own case, not the
+phone stretched.
+
+- **Below 1360px the rows are cards, in two columns from the tablet
+  up.** A card stretched across a laptop is a card with a field of
+  empty space beside it, and the eye reads the space as part of the
+  card. Two columns fill the width.
+- **From 1360px the rows are a table.** The table needs the room, and
+  a table that does not fit is a table with half its columns hidden
+  behind a scrollbar.
+- **The top bar arrives with the sidebar.** Between the phone and the
+  sidebar the bottom bar carries the navigation, the capture button
+  and the menu, and a second bar on top of it says the same thing
+  twice.
 
 ## The form
 
@@ -272,10 +332,13 @@ The desktop is untouched by any of this. The rail is the rail.
 
 ## What is not decided yet
 
-- The card anatomy: one card shared by every list, or a card per
-  page.
-- The detail page's identity line.
-- The calendar's shape.
-- The add-task form as a page rather than a dialog.
-- The wide-screen band (1024 to 1344px), where the desktop chrome and
-  the phone's card layout meet today.
+- The card's composition. The anatomy is settled - a title, a line
+  about it, the facts as pills - but the card still reads as a list
+  of facts rather than a composed thing. The human could not say what
+  was wrong with it, which is a sign that the problem is the
+  composition and not any one part of it.
+- The display face. `--font-display` points at the body font today.
+- The dark theme's art direction. The tokens are a complete swap, but
+  nothing in the app has been looked at in the dark theme since the
+  type scale changed.
+- The dashboard's KPI strip.

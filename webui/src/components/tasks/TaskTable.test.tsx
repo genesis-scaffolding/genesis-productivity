@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskOut } from "@/api/types";
+import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
 import { ToastProvider } from "@/providers/toast-provider";
 
@@ -51,10 +52,8 @@ const TASKS: Record<string, TaskOut> = {
   "t-3": task("t-3", "Three", "2026-01-15T12:00:00Z"),
 };
 
-/** The day of a deadline, as the browser's locale writes it. */
-const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).format(
-  new Date("2026-01-15T12:00:00Z"),
-);
+/** The day of a deadline, as the table's dates write it. */
+const DEADLINE_DAY = formatDayLabel(new Date("2026-01-15T12:00:00Z"));
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 

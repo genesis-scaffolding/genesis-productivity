@@ -38,12 +38,13 @@ export function TopBar() {
   const CurrentIcon = THEMES.find((option) => option.value === theme)?.Icon ?? Monitor;
 
   return (
-    /* The phone has no top bar. The bottom bar carries the
-       navigation and the capture button, and the page's own title is
-       the heading. What was left in the bar (the app's name, the
-       health badge, the clock and the account) either duplicated
-       what is below it or belongs in the menu. */
-    <header className="hidden h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 sm:flex sm:gap-3">
+    /* The phone has no top bar, and neither has the tablet below
+       the sidebar. The bottom bar carries the navigation and the
+       capture button, the page's own title is the heading, and the
+       menu carries the rest: the account, the theme, the focus
+       session. The top bar arrives with the sidebar, which is where
+       the app's name, the health badge and the clock belong. */
+    <header className="hidden h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 sm:gap-3 lg:flex">
       {/* The phone's navigation is the bottom bar, so the drawer
           trigger is gone. The app's name is not a title either: the
           page's own title is right below, and a name truncated to

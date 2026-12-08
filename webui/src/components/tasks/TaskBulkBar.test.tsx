@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { TaskBulkBar } from "./TaskBulkBar";
@@ -46,15 +47,17 @@ function renderBar() {
 
   const view = render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <TaskBulkBar
-          selectedIds={new Set(["t-1", "t-2"])}
-          selectedTasks={[]}
-          visibleIds={new Set(["t-1"])}
-          projects={[]}
-          onClear={vi.fn()}
-        />
-      </ToastProvider>
+      <LayoutProvider>
+        <ToastProvider>
+          <TaskBulkBar
+            selectedIds={new Set(["t-1", "t-2"])}
+            selectedTasks={[]}
+            visibleIds={new Set(["t-1"])}
+            projects={[]}
+            onClear={vi.fn()}
+          />
+        </ToastProvider>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 

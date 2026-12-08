@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskOut } from "@/api/types";
 import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { TaskTable } from "./TaskTable";
@@ -97,9 +98,11 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
 
   const view = render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <MemoryRouter>{table(rows, 1)}</MemoryRouter>
-      </ToastProvider>
+      <LayoutProvider>
+        <ToastProvider>
+          <MemoryRouter>{table(rows, 1)}</MemoryRouter>
+        </ToastProvider>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 
@@ -109,9 +112,11 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
     nextPage: (rows: TaskOut[]) =>
       view.rerender(
         <QueryClientProvider client={client}>
-          <ToastProvider>
-            <MemoryRouter>{table(rows, 2)}</MemoryRouter>
-          </ToastProvider>
+          <LayoutProvider>
+            <ToastProvider>
+              <MemoryRouter>{table(rows, 2)}</MemoryRouter>
+            </ToastProvider>
+          </LayoutProvider>
         </QueryClientProvider>,
       ),
   };

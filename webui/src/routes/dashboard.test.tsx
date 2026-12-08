@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import type { TaskOut } from "@/api/types";
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -142,11 +143,13 @@ function renderDashboard() {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/"]}>
-        <ToastProvider>
-          <Dashboard />
-        </ToastProvider>
-      </MemoryRouter>
+      <LayoutProvider>
+        <MemoryRouter initialEntries={["/"]}>
+          <ToastProvider>
+            <Dashboard />
+          </ToastProvider>
+        </MemoryRouter>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
   return { client, ...view };

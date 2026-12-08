@@ -27,13 +27,22 @@ import { Button } from "./ui/button";
  * task does not need a button that adds a task.
  */
 export function MobileBar() {
-  const { setMobileNavOpen } = useLayout();
+  const { setMobileNavOpen, bulkSelectionActive } = useLayout();
   const navigate = useNavigate();
   const location = useLocation();
 
   // On the form itself the capture button is the thing you are
   // already doing.
   const onTheForm = location.pathname === "/tasks/new" || location.pathname.endsWith("/edit");
+
+  // A selection takes the bottom of the phone.
+  //
+  // The bar and the bulk bar are both fixed to the bottom of the
+  // phone, and they were both there: the bulk bar's own row was
+  // behind the navigation pill. While a selection is up the
+  // navigation goes away - in a selection the job is the selection,
+  // the capture button is not wanted, and "Clear" is one tap away.
+  if (bulkSelectionActive) return null;
 
   return (
     <>

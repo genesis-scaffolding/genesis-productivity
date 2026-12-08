@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 
+import { cn } from "./lib/utils";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MobileBar } from "./components/MobileBar";
 import { MobileNav } from "./components/MobileNav";
@@ -29,18 +30,27 @@ import { useLayout } from "./providers/layout-provider";
  * decides where a scrollbar is allowed to be.
  */
 export function App() {
-  const { sidebarCollapsed, toggleSidebar } = useLayout();
+  const { sidebarCollapsed, toggleSidebar, bulkSelectionActive } = useLayout();
 
   return (
     <div className="flex h-dvh overflow-hidden overscroll-none bg-canvas">
       <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        {/* The bottom inset is the phone's floating bar's room. The
-            bar floats over the content, so the content column has to
-            end far enough below the last row that the bar never
-            hides it. ADR-039: the frame still never scrolls. */}
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-28 lg:pb-0">
+        {/* The bottom inset is the floating bar's room. The bar
+            floats over the content, so the content column has to end
+            far enough below the last row that the bar never hides
+            it. ADR-039: the frame still never scrolls.
+            A selection bar is taller than the navigation pill, so
+            the inset grows while one is up - on the desktop too,
+            where the bulk bar would otherwise cover the last row of
+            a list. */}
+        <main
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+            bulkSelectionActive ? "pb-36 lg:pb-16" : "pb-28 lg:pb-0",
+          )}
+        >
           <PageContainer>
             <ErrorBoundary>
               <Outlet />

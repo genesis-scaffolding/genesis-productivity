@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -84,14 +85,16 @@ function renderDetail(entry = "/projects/p-1") {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[entry]}>
-        <ToastProvider>
-          <Routes>
-            <Route path="/projects/:uid" element={<ProjectDetail />} />
-            <Route path="/projects" element={<p>The project list</p>} />
-          </Routes>
-        </ToastProvider>
-      </MemoryRouter>
+      <LayoutProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/projects/:uid" element={<ProjectDetail />} />
+              <Route path="/projects" element={<p>The project list</p>} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 }

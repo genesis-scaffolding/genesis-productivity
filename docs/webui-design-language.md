@@ -327,8 +327,21 @@ menu button, and the capture button beside them. The rules:
   What was left in the top bar either duplicated what was below it
   (the app's name) or belongs in the menu (the theme, the way out,
   the running focus session).
+- **A selection takes the bottom of the phone.** The bulk bar and
+  the navigation bar are both fixed to the bottom of the phone, and
+  two bars in the same place is one bar on top of the other: the
+  bulk bar's own row was behind the navigation pill. While a
+  selection is up the navigation goes away, the capture button with
+  it, and the selection bar owns the bottom. In a selection the job
+  is the selection, and "Clear" is one tap away.
+- **The bottom of the phone belongs to the work.** Every bar that
+  lives there - the navigation, the bulk bar, the sheet - is a thing
+  the thumb reaches for, and the content column has a bottom inset
+  that clears whichever one is up.
 
-The desktop is untouched by any of this. The rail is the rail.
+The desktop is untouched by any of this. The rail is the rail, and
+the bulk bar sits over the content column rather than over the rail:
+the rail is the navigation and the bar is the work.
 
 ## What is not decided yet
 

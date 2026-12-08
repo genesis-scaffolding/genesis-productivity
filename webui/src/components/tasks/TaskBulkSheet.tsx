@@ -421,7 +421,10 @@ export function TaskBulkSheet({
   if (!isDesktop) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl">
+        /* The sheet reaches the bottom of the phone, so its last row
+           clears the home indicator. The indicator is not the app's,
+           and a button under it is a button that cannot be pressed. */
+        <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="gap-1 border-b border-line p-4">
             <div className="flex items-center gap-2">
               {step === "menu" ? null : back}

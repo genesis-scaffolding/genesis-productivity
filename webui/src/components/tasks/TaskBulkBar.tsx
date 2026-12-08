@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
 import { ApiError } from "@/api/client";
@@ -10,7 +10,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
 import { useToast } from "@/providers/toast-provider";
+import { useLayout } from "@/providers/layout-provider";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
+import { cn } from "@/lib/utils";
 import { TaskBulkSheet } from "./TaskBulkSheet";
 import {
   buildAssignProjectItems,
@@ -75,6 +77,7 @@ export function TaskBulkBar({
   onClear,
 }: TaskBulkBarProps) {
   const isDesktop = useMediaQuery(MD_UP);
+  const { setBulkSelectionActive, sidebarCollapsed } = useLayout();
   const [surfaceOpen, setSurfaceOpen] = useState(false);
   // The surface is a new session every time it opens: the step and
   // the date drafts of the last session are gone. The counter is the
@@ -165,6 +168,20 @@ export function TaskBulkBar({
     setSurfaceOpen(true);
   }
 
+  /**
+   * The bar takes the bottom of the phone.
+   *
+   * The navigation bar is a fixed element at the bottom of the phone
+   * and so is this one. While the bar is up, the navigation goes
+   * away: in a selection the job is the selection, and two bars in
+   * the same place is one bar on top of the other.
+   */
+  useEffect(() => {
+    if (count === 0) return;
+    setBulkSelectionActive(true);
+    return () => setBulkSelectionActive(false);
+  }, [count, setBulkSelectionActive]);
+
   if (count === 0) return null;
 
   const showList = (
@@ -200,11 +217,20 @@ export function TaskBulkBar({
     <>
       {isDesktop ? (
         /* The desktop: one row, with the inline fast path. */
+        /* The desktop bar sits over the content column, not over the
+           rail: the rail is the navigation and the bar is the work,
+           and a bar across both puts its first label in the middle
+           of the navigation. */
         <div
           data-bulk-layout="desktop"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 px-3 py-2 backdrop-blur"
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 py-2 backdrop-blur",
+            sidebarCollapsed ? "lg:left-16" : "lg:left-60",
+          )}
         >
-          <div className="mx-auto flex max-w-6xl items-center gap-2">
+          {/* The bar's row lines up with the content column, so the
+              count sits where the content starts. */}
+          <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 sm:max-w-6xl sm:px-6 lg:px-8 2xl:max-w-7xl">
             <span className="shrink-0 text-body font-medium text-ink">{count} selected</span>
             {offPage > 0 ? (
               <span className="shrink-0 text-body text-ink-muted">{offPage} not on this page</span>
@@ -276,7 +302,7 @@ export function TaskBulkBar({
         /* The phone: two rows, and the actions live in the sheet. */
         <div
           data-bulk-layout="phone"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 px-3 py-2 backdrop-blur"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-2">
             <div className="flex items-center gap-2">

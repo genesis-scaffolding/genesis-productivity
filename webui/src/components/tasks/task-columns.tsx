@@ -74,10 +74,15 @@ const NO_PROJECT = "none";
  * narrower than its header has the header painted as an ellipsis at
  * the cell's edge.
  *
- * Each width is the width the column needs: its header - the label,
- * the sort chevron and the cell's padding - or its content, whichever
- * is wider. A column that is wider than it needs to be shows more of
- * its content; a column that is narrower truncates it.
+ * **Each number is the width its column needs, and the number it
+ * needs is written next to it.** A column needs the width of its
+ * header - the label, the sort chevron, the gap and the cell's
+ * padding - and a little more, so a header that is renamed does not
+ * immediately need a wider column; or the width of its content, when
+ * the content is the wider of the two. The headers are measured in
+ * the browser at the app's own font size; `tools/table-probe.mjs`
+ * checks that no header is cut off, and that is the guard against
+ * these numbers drifting.
  *
  * The title is the one flexible column: it takes the width the other
  * columns leave, because a task title is the one thing in a row a
@@ -86,13 +91,21 @@ const NO_PROJECT = "none";
  * narrower than the columns need: past that the table scrolls
  * sideways inside its own frame, and the page never does.
  */
+
+// Status: the badge is 109px and the header needs 77px.
 const STATUS_WIDTH = 125;
-const PRIORITY_WIDTH = 88;
-const PROJECT_WIDTH = 160;
-const DEADLINE_WIDTH = 98;
+// Priority: the header needs 85px.
+const PRIORITY_WIDTH = 97;
+// Project: the header needs 87px; a long project name is cut off.
+const PROJECT_WIDTH = 150;
+// Deadline: the header needs 92px, the date 81px.
+const DEADLINE_WIDTH = 104;
+// Assigned: the date needs 107px, the header 94px.
 const ASSIGNED_WIDTH = 124;
-const SCHEDULED_WIDTH = 110;
-const RECURRENCE_WIDTH = 150;
+// Scheduled: the header needs 106px, the date and the time 165px.
+const SCHEDULED_WIDTH = 170;
+// Recurrence: the header needs 99px; a long rule is cut off.
+const RECURRENCE_WIDTH = 140;
 
 /**
  * The width of the actions column.
@@ -109,7 +122,7 @@ export const ACTIONS_WIDTH = 46;
  * columns leave. It has a floor, so a narrow table gives it a
  * scrollbar of its own rather than a title of nothing.
  */
-export const TITLE_MIN_WIDTH = 220;
+export const TITLE_MIN_WIDTH = 210;
 
 /**
  * The width of the table the widths are designed for.

@@ -20,7 +20,10 @@ if (!baseUrl || !cookieValue) {
 }
 
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
-const WIDTHS = [1440, 1280, 1024];
+// The widths: one above the table breakpoint (1344px), so the table
+// is really measured, and the ones below it, where the rows are
+// cards.
+const WIDTHS = [1920, 1440, 1280];
 const host = new URL(baseUrl).hostname;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -66,6 +69,10 @@ for (const width of WIDTHS) {
         };
       });
       const doc = document.scrollingElement;
+      // The content column is the frame. The document is locked by
+      // the shell, so measuring it says nothing: the column is what
+      // would scroll sideways.
+      const main = document.querySelector("main");
       return {
         heads,
         tableWidth: table.getBoundingClientRect().width,
@@ -73,6 +80,8 @@ for (const width of WIDTHS) {
         wrapScrollWidth: wrap.scrollWidth,
         docScrollWidth: doc.scrollWidth,
         docClientWidth: doc.clientWidth,
+        mainScrollWidth: main?.scrollWidth ?? 0,
+        mainClientWidth: main?.clientWidth ?? 0,
       };
     });
 
@@ -98,10 +107,16 @@ for (const width of WIDTHS) {
     }
 
     // The page itself never scrolls sideways: the table scrolls
-    // inside its own frame.
+    // inside its own frame. The content column is the frame - the
+    // document is locked by the shell, so measuring it would say
+    // nothing.
+    check(
+      before.mainScrollWidth <= before.mainClientWidth + 1,
+      `the page scrolls sideways (the content column is ${before.mainScrollWidth} in ${before.mainClientWidth})`,
+    );
     check(
       before.docScrollWidth <= before.docClientWidth + 1,
-      `the page scrolls sideways (${before.docScrollWidth} > ${before.docClientWidth})`,
+      `the document scrolls sideways (${before.docScrollWidth} > ${before.docClientWidth})`,
     );
 
     // The sticky columns stay put when the table scrolls.

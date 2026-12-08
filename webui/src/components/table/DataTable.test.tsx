@@ -370,6 +370,63 @@ describe("the sticky columns", () => {
     expect(heads[3]?.style.position).toBe("sticky");
     expect(heads[3]?.style.right).toBe("0px");
   });
+
+  it("says that the table continues under a pinned column", () => {
+    const heads = renderTable();
+
+    // The shadow is what says so: the column under a pinned one is
+    // hidden, and without the shadow there is nothing to say it.
+    expect(heads[1]?.className).toContain("shadow-");
+    expect(heads[3]?.className).toContain("shadow-");
+  });
+
+  it("gives a pinned cell an opaque background", () => {
+    const heads = renderTable();
+
+    // A half-transparent tint lets the column under it show
+    // through, so the pinned cell is painted with the tint
+    // composited over the canvas.
+    expect(heads[1]?.className).toContain("bg-canvas");
+    expect(heads[1]?.className).not.toContain("bg-muted/50");
+  });
+});
+
+/**
+ * The name of a row.
+ *
+ * The identity is a uid, which tells nobody which task: "Select
+ * t-rs8ub6" is not a label.
+ */
+describe("the selection's label", () => {
+  function renderTable(getRowLabel?: (row: Row) => string) {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        getRowLabel={getRowLabel}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+  }
+
+  it("names the row when the caller names it", () => {
+    renderTable((row) => row.title);
+
+    expect(screen.getAllByLabelText("Select One")[0]).toBeInTheDocument();
+  });
+
+  it("falls back to the identity when the caller does not name it", () => {
+    renderTable();
+
+    expect(screen.getAllByLabelText("Select t-1")[0]).toBeInTheDocument();
+  });
 });
 
 /**

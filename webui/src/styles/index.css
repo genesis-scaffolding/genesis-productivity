@@ -83,6 +83,14 @@
   --success: oklch(60% 0.14 150);
   --radius: 0.625rem;
 
+  /* The colour of a hovered row.
+     The row itself is painted with a half-transparent tint, so the
+     columns scrolling under a pinned column showed through it. A
+     pinned cell has to be opaque, so it needs the tint composited
+     over the canvas rather than the tint itself. The custom property
+     is substituted where it is used, so it follows the theme. */
+  --row-hover: color-mix(in oklab, var(--panel-muted) 50%, var(--canvas));
+
   /* The shadcn tokens, derived from the template palette. See ADR-008. */
   --background: var(--canvas);
   --foreground: var(--ink);

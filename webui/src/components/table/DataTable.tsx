@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
@@ -83,15 +83,47 @@ export interface Column<T> {
   /** The column is editable in the cell. */
   edit?: ColumnEdit<T>;
   /**
-   * The width of the column, as a weight.
+   * The width of the column, in pixels.
    *
-   * The weight is a share of the table's width, not a CSS width: the
-   * table normalises the weights of the columns it was given, so the
-   * visible columns always fill the table, whatever the user has
-   * switched on and off. A column without a weight keeps the
-   * automatic layout.
+   * The width is a pixel width, not a share of the table's width: a
+   * status badge, a date and an icon all have a size, and a share
+   * squeezes them at a narrow table. A table whose columns have
+   * widths has one flexible column (the title), which takes the
+   * width the fixed columns leave. A table whose columns have no
+   * widths keeps the automatic layout, which sizes the columns by
+   * their content.
    */
   width?: number;
+  /**
+   * The column is the flexible one: it takes the width the fixed
+   * columns leave.
+   *
+   * It is the column that has no width of its own: the title, which
+   * is the one thing in a row that can be any length.
+   */
+  flexible?: boolean;
+  /**
+   * The column stays at the edge of the table when it scrolls.
+   *
+   * A table whose columns are as wide as they need to be is wider
+   * than the space it has, and it scrolls sideways. The columns that
+   * carry the row's identity and the row's actions stay put: a
+   * reader who scrolls to see a date still sees which task the date
+   * belongs to, and can still reach the row's menu.
+   *
+   * A sticky column may not come **after** a flexible one. The
+   * flexible column's width is what is left of the table, so it is
+   * not known until the table is laid out, and the offset of the
+   * column after it cannot be computed.
+   */
+  sticky?: "left" | "right";
+  /**
+   * The least this column is worth, in pixels.
+   *
+   * The table is never narrower than its fixed columns plus this, so
+   * the flexible column never collapses to nothing.
+   */
+  minWidth?: number;
   /** The alignment of the cell. */
   align?: "left" | "right" | "center";
   /** The column is hidden below this breakpoint on the card layout. */
@@ -141,6 +173,14 @@ export interface DataTableProps<T> {
   rows: Array<T>;
   /** The row identity. Never a row index. */
   getRowId: (row: T) => string;
+  /**
+   * A name for the row, for the selection's label.
+   *
+   * The identity is a uid, which is meaningless to a screen reader:
+   * "Select t-rs8ub6" tells nobody which task. Absent means the
+   * identity is the name.
+   */
+  getRowLabel?: (row: T) => string;
   /** The server-driven sort state. */
   sort: SortSpec[];
   /** The server-driven sort change. */
@@ -181,9 +221,7 @@ const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
  * The width of the table the widths are designed for.
  *
  * It is the widest table the app renders: the content column is
- * capped at 1280px and the gutters take 32px on each side. The
- * columns' widths are exact at this width, and they scale with the
- * table above it.
+ * capped at 1280px and the gutters take 32px on each side.
  */
 export const TABLE_DESIGN_WIDTH = 1216;
 
@@ -193,23 +231,6 @@ export const TABLE_DESIGN_WIDTH = 1216;
  * The root's font size is 16px, so 2.5rem is 40px.
  */
 const SELECTION_COLUMN_WIDTH_PX = 40;
-
-/**
- * The width of the selection column, as a share of the table.
- *
- * The strip is 2.5rem wide on a table of the design width, and the
- * weighted columns share the width it leaves.
- *
- * It is a share and not a length, because a length and percentage
- * columns cannot add up to 100%: a fixed-layout table that is wider
- * than its container scrolls sideways, and one that is narrower gives
- * the extra space to the last column. A percentage column is what a
- * browser honours: a `calc()` width is ignored in a fixed-layout
- * table, so the columns would all be the same width.
- */
-const SELECTION_COLUMN_SHARE = Number(
-  ((SELECTION_COLUMN_WIDTH_PX / TABLE_DESIGN_WIDTH) * 100).toFixed(4),
-);
 
 /**
  * The classes every cell carries.
@@ -226,36 +247,85 @@ const SELECTION_COLUMN_SHARE = Number(
 const CELL_CLIP = "overflow-hidden text-ellipsis";
 
 /**
+ * The classes of a cell that stays at the edge of the table.
+ *
+ * The background is opaque, so the columns scrolling under it do not
+ * show through, and it follows the row: a pinned cell that kept its
+ * own colour while the row was hovered or selected would look like a
+ * hole in the row.
+ *
+ * The hover colour is the tint composited over the canvas, not the
+ * tint itself: the row is painted with a half-transparent tint, and
+ * a pinned cell with the same half-transparent tint lets the column
+ * under it show through.
+ */
+const CELL_STICKY =
+  "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
+
+/**
+ * The classes of the table's selection checkbox.
+ *
+ * The box keeps its own size: the touch target rule of the base
+ * layer makes every button 44 by 44 on a touch device, and the
+ * table's selection column is 40px wide, so the cell clipped the
+ * overflow and the box was drawn as a tall rectangle with its right
+ * edge cut off. It showed on every touch device at the table's
+ * breakpoint, and on a tablet in landscape.
+ *
+ * The touch target is the **cell**, not the box: the cell is 40px
+ * wide and the row is 65px tall, and a tap anywhere in the cell
+ * toggles the row. The box is 16px and the cell clips the hit area
+ * the vendored checkbox brings, so the cell is the only way in.
+ *
+ * The auto margins centre the box in the cell. The cell cannot be
+ * made a flex container to centre it: a table cell with a flex
+ * display is no longer a cell, and the row's columns fall apart.
+ */
+const TABLE_CHECKBOX = "mx-auto";
+
+/**
  * The CSS width of every column.
  *
- * The weights the columns declare are shares, not percentages: they
- * are normalised over the width the table has left after the
- * selection column, so the visible columns always fill the table and
- * the table never overflows. A table with a column that declares no
- * weight keeps the automatic layout, and then no column has a width.
+ * The widths are pixel widths: a badge, a date and an icon have a
+ * size, and a share squeezes them at a narrow table. The flexible
+ * column has no width of its own, so the browser gives it what the
+ * fixed columns leave, and the table's minimum width keeps it from
+ * collapsing to nothing.
  *
- * The widths are plain percentages that add up to 100%: a
- * fixed-layout table hands the space it has left to the last column,
- * and a table whose columns are wider than the table scrolls
- * sideways. A `calc()` width is not honoured by a fixed-layout
- * table, so it cannot be used here.
+ * A table whose columns have no widths at all keeps the automatic
+ * layout, which sizes the columns by their content.
+ *
+ * **The table is as wide as its columns need to be, and it scrolls
+ * sideways in its own area when the column has not the room.** The
+ * page never scrolls sideways: the frame never scrolls in either
+ * direction and the content column scrolls vertically only. A wide
+ * element keeps its width and scrolls in its own area rather than
+ * being squeezed. ADR-039 decides this.
  */
-function columnWidths<T>(columns: Array<Column<T>>, selectable: boolean): Array<string | undefined> {
-  const weights = columns.map((column) => column.width);
-  if (weights.length === 0 || weights.some((weight) => weight === undefined)) {
+function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
+  if (!columns.some((column) => column.width !== undefined)) {
     return columns.map(() => undefined);
   }
-  const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0);
-  if (total <= 0) return columns.map(() => undefined);
-  const strip = selectable ? SELECTION_COLUMN_SHARE : 0;
-  const shares = weights.map((weight) => ((weight ?? 0) / total) * (100 - strip));
-  // The last column takes the rounding error, so the widths add up
-  // to 100% exactly.
-  const rounded = shares.map((share) => Number(share.toFixed(4)));
-  const last = rounded.length - 1;
-  const used = strip + rounded.slice(0, last).reduce((sum, share) => sum + share, 0);
-  rounded[last] = Number((100 - used).toFixed(4));
-  return rounded.map((share) => `${share}%`);
+  return columns.map((column) => (column.width === undefined ? undefined : `${column.width}px`));
+}
+
+/**
+ * The narrowest the table may be, in pixels.
+ *
+ * The fixed columns and the selection strip, plus the least the
+ * flexible column is worth. Below this the table's own strip scrolls
+ * sideways, which is the table's business and not the page's: the
+ * strip is the only thing that ever scrolls sideways, and the page
+ * never does. ADR-039.
+ */
+function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
+  const fixed = columns.reduce<number>(
+    (sum, column) => sum + (column.width ?? 0),
+    selectable ? SELECTION_COLUMN_WIDTH_PX : 0,
+  );
+  const flexible = columns.find((column) => column.flexible)?.minWidth ?? 0;
+  const total = fixed + flexible;
+  return total > 0 ? total : undefined;
 }
 
 /**
@@ -273,6 +343,7 @@ export function DataTable<T>({
   columns,
   rows,
   getRowId,
+  getRowLabel,
   sort,
   onSortChange,
   page,
@@ -308,6 +379,15 @@ export function DataTable<T>({
 
   const selected = selectedIds ?? new Set<string>();
   const pageIds = displayRows.map((row) => getRowId(row));
+
+  /**
+   * The name of a row, for the selection's label.
+   *
+   * The identity is a uid, which tells nobody which task: "Select
+   * t-rs8ub6" is not a label. The table's caller knows what its rows
+   * are, so it names them.
+   */
+  const rowLabel = (row: T): string => (getRowLabel ? getRowLabel(row) : getRowId(row));
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
   // The sortable columns, for the mobile sort control. The table's
@@ -318,8 +398,90 @@ export function DataTable<T>({
   // The width of every column, and the layout they ask for. The
   // fixed layout is the point of the widths: the content of a cell
   // cannot move a column, so the columns are the same on every page.
-  const widths = columnWidths(columns, selectable);
-  const fixed = widths.length > 0 && widths.every((width) => width !== undefined);
+  const widths = columnWidths(columns);
+  const minWidth = tableMinWidth(columns, selectable);
+  const fixed = widths.some((width) => width !== undefined);
+
+  // Where the sticky columns sit when the table scrolls sideways.
+  // The selection strip is the first one, and a sticky column sits
+  // after every sticky column before it.
+  //
+  // A flexible column has no width of its own: it takes what is
+  // left of the table, so it is not known until the table is laid
+  // out. A sticky column may not come after one (the `sticky`
+  // property says so), and the check is here because the rule is
+  // easy to break by accident.
+  const stickyLayout = columns
+    .map((column) => `${column.id}:${column.sticky ?? "-"}:${column.width ?? "-"}`)
+    .join("|");
+  const stickyEdges = useMemo(() => {
+    const left = new Map<string, number>();
+    const right = new Map<string, number>();
+    let leftEdge = selectable ? SELECTION_COLUMN_WIDTH_PX : 0;
+    let rightEdge = 0;
+    let flexibleSeen = false;
+    for (const column of columns) {
+      if (column.sticky === "left") {
+        if (flexibleSeen) {
+          console.error(
+            `The table has a sticky column after a flexible one: ${column.id}. Its offset cannot be computed.`,
+          );
+          continue;
+        }
+        left.set(column.id, leftEdge);
+        leftEdge += column.width ?? 0;
+      }
+      if (column.flexible) flexibleSeen = true;
+    }
+    flexibleSeen = false;
+    for (const column of [...columns].reverse()) {
+      if (column.sticky === "right") {
+        if (flexibleSeen) {
+          console.error(
+            `The table has a sticky column after a flexible one: ${column.id}. Its offset cannot be computed.`,
+          );
+          continue;
+        }
+        right.set(column.id, rightEdge);
+        rightEdge += column.width ?? 0;
+      }
+      if (column.flexible) flexibleSeen = true;
+    }
+    return { left, right };
+    // The columns' identity changes on every render, so the layout
+    // is the dependency, not the array.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stickyLayout, selectable]);
+
+  /**
+   * The style of a sticky cell.
+   *
+   * The cell keeps its place when the table scrolls. Its background
+   * is opaque, so the columns scrolling under it do not show
+   * through, and it follows the row's hover and selection.
+   */
+  function stickyStyle(column: Column<T>): CSSProperties | undefined {
+    const left = stickyEdges.left.get(column.id);
+    if (left !== undefined) return { position: "sticky", left, zIndex: 10 };
+    const right = stickyEdges.right.get(column.id);
+    if (right !== undefined) return { position: "sticky", right, zIndex: 10 };
+    return undefined;
+  }
+
+  /**
+   * The shadow of a sticky cell.
+   *
+   * The column under a pinned one is hidden, and the shadow is what
+   * says so: it reads as the table continuing under the cell, and it
+   * says that the table scrolls sideways. The shadow is on the edge
+   * the table scrolls under: the right edge of a pinned-left column,
+   * the left edge of a pinned-right one.
+   */
+  function stickyShadow(column: Column<T>): string {
+    if (stickyEdges.left.has(column.id)) return "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]";
+    if (stickyEdges.right.has(column.id)) return "shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.15)]";
+    return "";
+  }
 
   // The card layout (below the table breakpoint) splits the columns
   // in three: the heading, the fields that are always shown and the
@@ -393,40 +555,49 @@ export function DataTable<T>({
     <div className="space-y-3">
       {/* The table: from the table breakpoint up. */}
       <div className="hidden table:block">
-        <Table className={fixed ? "table-fixed" : undefined}>
+        <Table className={fixed ? "table-fixed" : undefined} style={minWidth ? { minWidth } : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
             <TableRow>
               {selectable ? (
                 <TableHead
-                  className={CELL_CLIP}
-                  style={{ width: `${SELECTION_COLUMN_SHARE}%` }}
+                  className={cn(CELL_CLIP, CELL_STICKY, "z-20")}
+                  style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px`, position: "sticky", left: 0, zIndex: 20 }}
                 >
                   <Checkbox
+                    className={TABLE_CHECKBOX}
                     checked={allOnPageSelected}
                     onCheckedChange={(checked) => togglePage(checked === true)}
-                    aria-label="Select every task on this page"
+                    aria-label="Select every row on this page"
                   />
                 </TableHead>
               ) : null}
               {columns.map((column, index) => (
                 <TableHead
                   key={column.id}
-                  className={CELL_CLIP}
-                  style={widths[index] ? { width: widths[index] } : undefined}
+                  className={cn(
+                    CELL_CLIP,
+                    stickyStyle(column) && CELL_STICKY,
+                    stickyStyle(column) && stickyShadow(column),
+                    stickyStyle(column) && "z-20",
+                  )}
+                  style={{
+                    ...(widths[index] ? { width: widths[index] } : {}),
+                    ...(stickyStyle(column) ? { ...stickyStyle(column), zIndex: 20 } : {}),
+                  }}
                 >
                   {column.sortKey ? (
                     <button
                       type="button"
-                      className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
+                      className="flex w-full min-w-0 items-center gap-1 text-xs font-semibold tracking-wide uppercase hover:text-ink"
                       onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
                     >
-                      {/* The label truncates: a header never grows a
-                          column and never paints over the next one.
-                          The chevron is 10px, so the label and the
-                          chevron fit a column that is exactly as
-                          wide as its header needs. */}
-                      <span className="min-w-0 truncate">{column.header}</span>
+                      {/* The button fills the cell, so it can never
+                          overflow it: a header that overflowed its
+                          cell was painted as a stray "..." at the
+                          cell's edge. The label truncates inside the
+                          button, and the chevron never shrinks. */}
+                      <span className="min-w-0 flex-1 truncate">{column.header}</span>
                       {sort[0]?.field === column.sortKey ? (
                         sort[0].direction === "asc" ? (
                           <ArrowUp aria-hidden="true" className="size-2.5 shrink-0" />
@@ -459,20 +630,50 @@ export function DataTable<T>({
                   const rowId = getRowId(row);
                   const isSelected = selected.has(rowId);
                   return (
-                    <TableRow key={rowId} data-state={isSelected ? "selected" : undefined}>
+                    <TableRow
+                      key={rowId}
+                      className="group/row"
+                      data-state={isSelected ? "selected" : undefined}
+                    >
                       {selectable ? (
-                        <TableCell className={CELL_CLIP}>
+                        <TableCell
+                          className={cn(
+                            CELL_CLIP,
+                            CELL_STICKY,
+                            "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]",
+                            "cursor-pointer",
+                          )}
+                          style={{ position: "sticky", left: 0, zIndex: 10 }}
+                          // The cell is the touch surface. The box
+                          // keeps its own size, so on a touch device
+                          // it would be a 16px target; the cell is
+                          // 40px wide and the row is 65px tall. A tap
+                          // on the box is the box's own.
+                          onClick={(event) => {
+                            const target = event.target as HTMLElement;
+                            if (target.closest('[role="checkbox"]')) return;
+                            toggleRow(rowId, !isSelected);
+                          }}
+                        >
                           <Checkbox
+                            className={TABLE_CHECKBOX}
                             checked={isSelected}
                             onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                            aria-label={`Select ${rowId}`}
+                            aria-label={`Select ${rowLabel(row)}`}
                           />
                         </TableCell>
                       ) : null}
                       {columns.map((column) => (
                         <TableCell
                           key={column.id}
-                          className={cn(cellPadding, ALIGNMENT[column.align ?? "left"], CELL_CLIP)}
+                          className={cn(
+                            cellPadding,
+                            ALIGNMENT[column.align ?? "left"],
+                            CELL_CLIP,
+                            stickyStyle(column) && CELL_STICKY,
+                            stickyStyle(column) && stickyShadow(column),
+                          )}
+                          style={stickyStyle(column)}
                         >
                           {editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
                             column.edit.editor ? (
@@ -569,18 +770,68 @@ export function DataTable<T>({
             <div
               key={rowId}
               role="listitem"
-              className="rounded-[var(--radius)] border border-line bg-panel p-3"
+              data-selected={isSelected ? "true" : undefined}
+              className={cn(
+                "relative rounded-[var(--radius)] border border-line bg-panel p-3",
+                // The card is the touch surface: a tap on anything
+                // that does nothing selects the row, and a tap on a
+                // link or a button does what it says.
+                selectable && "cursor-pointer",
+                isSelected && "border-brand bg-brand/5",
+              )}
+              onClick={
+                selectable
+                  ? (event) => {
+                      // A tap on something that does something is
+                      // not a tap on the card.
+                      const target = event.target as HTMLElement;
+                      if (
+                        target.closest(
+                          "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']",
+                        )
+                      ) {
+                        return;
+                      }
+                      toggleRow(rowId, !isSelected);
+                    }
+                  : undefined
+              }
             >
               <div className="flex items-start gap-2">
+                {/* The keyboard's way in.
+                    It is out of the way for a finger - the card is
+                    the touch surface - and it appears when it is
+                    focused, so the card is still reachable without a
+                    mouse.
+
+                    It is not `sr-only`: that hides the element with a
+                    clip, and unhiding it on focus also changed its
+                    position, so the card grew and the title
+                    rewrapped when the checkbox took the focus. It
+                    stays where it is and only changes its opacity,
+                    so the card never moves. It takes no pointer
+                    events either, so a tap in its corner reaches
+                    the card and does the same thing. */}
                 {selectable ? (
                   <Checkbox
-                    className="mt-1"
+                    className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
                     checked={isSelected}
                     onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                    aria-label={`Select ${rowId}`}
+                    aria-label={`Select ${rowLabel(row)}`}
                   />
                 ) : null}
-                <div className="min-w-0 flex-1 space-y-1.5">
+                {/* The mark of a selected row. The card tints and the
+                    mark says so, so the selection is visible at a
+                    glance and not only in the bulk bar. */}
+                {isSelected ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
+                  >
+                    <Check aria-hidden="true" className="size-3" />
+                  </span>
+                ) : null}
+                <div className={cn("min-w-0 flex-1 space-y-1.5", selectable && "pr-7")}>
                   {/* The heading: the row's identity. It is a link to
                       the row itself, so the card is openable with a
                       middle click (ADR-037 section 6.5 A). It is not

@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/providers/toast-provider";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 /**
  * The create and edit form of a contact.
@@ -396,7 +398,7 @@ export function ContactFormDialog({
 }: ContactFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={cn(DIALOG_BOUND, "sm:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>{contact ? "Edit contact" : "New contact"}</DialogTitle>
           <DialogDescription>

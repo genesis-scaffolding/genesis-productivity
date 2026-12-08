@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -51,7 +53,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={cn(DIALOG_BOUND, "sm:max-w-md")}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>

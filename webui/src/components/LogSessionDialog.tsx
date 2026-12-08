@@ -25,6 +25,8 @@ import {
 import { toLocalInput } from "@/lib/datetime";
 import { TIME_LOG_CATEGORIES, categoryLabel } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 /** The marker of "the session is not aligned to a task". */
 const NO_TASK = "none";
@@ -140,7 +142,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* One column, pinned to the dialog's width: a child can never
           widen the dialog. */}
-      <DialogContent className="grid-cols-1 sm:max-w-xl">
+      <DialogContent className={cn(DIALOG_BOUND, "grid-cols-1 sm:max-w-xl")}>
         <DialogHeader>
           <DialogTitle>Log a past session</DialogTitle>
           <DialogDescription>

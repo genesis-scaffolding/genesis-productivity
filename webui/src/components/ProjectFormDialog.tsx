@@ -17,6 +17,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 export interface ProjectFormDialogProps {
   /** The dialog is open. */
@@ -178,7 +180,7 @@ function ProjectFormBody({
 export function ProjectFormDialog({ open, onOpenChange, project = null, onSaved }: ProjectFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className={cn(DIALOG_BOUND, "sm:max-w-xl")}>
         <DialogHeader>
           <DialogTitle>{project ? "Edit project" : "New project"}</DialogTitle>
           <DialogDescription>

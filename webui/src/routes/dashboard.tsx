@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { useJournalPeriod, useProjectList, useTaskList, type TaskListQuery } from "@/api/queries";
+import { useJournalPeriod, useProjectList, useProjects, useTaskList, type TaskListQuery } from "@/api/queries";
 import { JournalEditor } from "@/components/JournalEditor";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
+import { TaskBulkBar } from "@/components/tasks/TaskBulkBar";
 import { TaskTable } from "@/components/tasks/TaskTable";
+import { useSelectedTasks } from "@/components/tasks/use-selected-tasks";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +20,8 @@ import {
 import { EMPTY_TASK_FILTERS } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT } from "@/lib/task-sort";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 /**
  * The dashboard.
@@ -112,6 +116,10 @@ interface TaskSectionProps {
   section: DashboardSection;
   /** Where the "Open" affordance of a row points. */
   openHref: (uid: string) => string;
+  /** The page's selection. */
+  selectedIds: Set<string>;
+  /** The page's selection change. */
+  onSelectionChange: (ids: Set<string>) => void;
 }
 
 /**
@@ -120,8 +128,20 @@ interface TaskSectionProps {
  * The table is the same component the tasks page and the project page
  * use. The difference is that every filter control is hidden here:
  * the section's window is the filter.
+ *
+ * The selection is the page's: the sections share it, so a task
+ * selected in one section is still selected in the others, and the
+ * page draws one bar for all of them.
  */
-function TaskSection({ title, description, emptyState, section, openHref }: TaskSectionProps) {
+function TaskSection({
+  title,
+  description,
+  emptyState,
+  section,
+  openHref,
+  selectedIds,
+  onSelectionChange,
+}: TaskSectionProps) {
   const rows = useMemo(() => section.rows?.items ?? [], [section.rows]);
 
   return (
@@ -148,6 +168,16 @@ function TaskSection({ title, description, emptyState, section, openHref }: Task
         defaultSort={section.sort}
         hiddenFilters={["status", "project", "q", "from", "to"]}
         openHref={(task) => openHref(task.uid)}
+        // The dashboard's tables are selectable: the human asked to be
+        // able to bulk edit a task where he sees it, and the dashboard
+        // is where the day's work is. The selection is the page's, so
+        // the sections share it, and the bar is the page's too: the
+        // bar is fixed to the bottom of the screen, so two of them
+        // would cover each other.
+        selectable
+        selectedIds={selectedIds}
+        onSelectionChange={onSelectionChange}
+        bulkBar={false}
         emptyState={emptyState}
       />
     </section>
@@ -209,7 +239,7 @@ function DailyBriefing() {
           if (!open) setWriting(false);
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
           <DialogHeader>
             <DialogTitle>Write the briefing</DialogTitle>
             <DialogDescription>
@@ -236,9 +266,18 @@ function DailyBriefing() {
  * The dashboard.
  *
  * The landing page: what is on your plate.
+ *
+ * The page owns the selection of its three tables: the sections share
+ * it, so a task selected in one section is still selected in the
+ * others, and the page draws one bulk bar for all of them. The bar is
+ * fixed to the bottom of the screen, so a bar per section would cover
+ * the bar below it.
  */
 export function Dashboard() {
   const location = useLocation();
+
+  // The page's selection: the three sections share it.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   function taskHref(uid: string) {
     const returnTo = `${location.pathname}${location.search}`;
@@ -286,8 +325,29 @@ export function Dashboard() {
     }),
   );
 
+  // Every row on the screen: the rows of the three sections together.
+  // The bar names the selected tasks, and it marks the ones that are
+  // not on the screen as such, so it needs to know all of them.
+  const rowsOnScreen = useMemo(
+    () => [
+      ...(assignments.rows?.items ?? []),
+      ...(deadlines.rows?.items ?? []),
+      ...(appointments.rows?.items ?? []),
+    ],
+    [assignments.rows, deadlines.rows, appointments.rows],
+  );
+  const { selectedTasks, visibleIds } = useSelectedTasks(rowsOnScreen, selectedIds);
+
+  // Every project, for the bar's project action.
+  const allProjectsQuery = useProjects();
+  const allProjects = useMemo(() => allProjectsQuery.data?.items ?? [], [allProjectsQuery.data]);
+
+  // The bar is fixed to the bottom of the screen, so the page needs
+  // room under it: without the room the last row hides behind it.
+  const bulkBarRoom = selectedIds.size > 0 ? "pb-24 md:pb-14" : "";
+
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${bulkBarRoom}`}>
       <PageHeader title="Dashboard" caption="What's on your plate." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -321,6 +381,8 @@ export function Dashboard() {
         emptyState="No overdue or today assignments."
         section={assignments}
         openHref={taskHref}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
       />
 
       <TaskSection
@@ -329,6 +391,8 @@ export function Dashboard() {
         emptyState="Nothing due in the next 7 days."
         section={deadlines}
         openHref={taskHref}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
       />
 
       <TaskSection
@@ -337,6 +401,8 @@ export function Dashboard() {
         emptyState="Nothing scheduled in the next 7 days."
         section={appointments}
         openHref={taskHref}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
       />
 
       <p className="text-xs text-ink-muted">
@@ -344,6 +410,16 @@ export function Dashboard() {
       </p>
 
       <DailyBriefing />
+
+      {/* The page's one bar: the three sections share the selection
+          it acts on, so there is one bar and not one per section. */}
+      <TaskBulkBar
+        selectedIds={selectedIds}
+        selectedTasks={selectedTasks}
+        visibleIds={visibleIds}
+        projects={allProjects}
+        onClear={() => setSelectedIds(new Set())}
+      />
     </div>
   );
 }

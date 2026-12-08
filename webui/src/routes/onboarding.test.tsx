@@ -86,7 +86,7 @@ function renderWizard(entry: string, completed = false, skipped = false) {
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  render(
+  const { container } = render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <MemoryRouter initialEntries={[entry]}>
@@ -97,7 +97,7 @@ function renderWizard(entry: string, completed = false, skipped = false) {
     </QueryClientProvider>,
   );
 
-  return fetchMock;
+  return { fetchMock, container };
 }
 
 afterEach(() => {
@@ -105,6 +105,15 @@ afterEach(() => {
 });
 
 describe("the onboarding wizard", () => {
+  it("brings its own scroll container, because the document is locked", () => {
+    const { container } = renderWizard("/setup");
+    const page = container.firstElementChild as HTMLElement;
+
+    expect(page.className).toContain("overflow-y-auto");
+    expect(page.className).toContain("h-dvh");
+    expect(page.className).not.toContain("min-h-screen");
+  });
+
   it("shows the step the URL names", () => {
     renderWizard("/setup?step=projects");
 
@@ -143,7 +152,7 @@ describe("the onboarding wizard", () => {
 
   it("writes the decision when the wizard is skipped", async () => {
     const user = userEvent.setup();
-    const fetchMock = renderWizard("/setup");
+    const { fetchMock } = renderWizard("/setup");
 
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
 

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { useProjects, useTasksByIds } from "@/api/queries";
+import { useProjects } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -31,20 +31,68 @@ import {
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
 import { TaskFormDialog } from "./TaskFormDialog";
-import { buildTaskColumns, ACTIONS_WEIGHT } from "./task-columns";
+import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
+import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 
+/**
+ * The columns the table showed before every column was on by default.
+ *
+ * The stored value was written on every mount, so a browser that had
+ * never been asked anything held exactly this set. It is
+ * indistinguishable from a choice, so it is migrated to the new
+ * default: the human asked for every column, and a browser that
+ * stored the old default never asked for anything.
+ */
+const PREVIOUS_DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
+  "title",
+  "status",
+  "priority",
+  "project",
+  "deadline",
+];
+
+/** The version of the stored format. The old one was a bare array. */
+const COLUMN_STORAGE_VERSION = 2;
+
+/** True when two column sets hold the same ids. */
+function sameColumns(left: TaskColumnId[], right: TaskColumnId[]): boolean {
+  return left.length === right.length && left.every((id) => right.includes(id));
+}
+
+/**
+ * The columns the browser holds.
+ *
+ * The stored value is `{ v, columns }`. A value in the old format (a
+ * bare array) is a browser that predates the version: it is read as
+ * the old default, so it moves to the new one, and any other choice
+ * the human made in it is kept.
+ */
 function readStoredColumns(): TaskColumnId[] {
   try {
     const raw = window.localStorage.getItem(COLUMN_STORAGE_KEY);
     if (!raw) return DEFAULT_TASK_COLUMNS;
     const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const stored = (parsed as { v?: unknown; columns?: unknown });
+      if (stored.v !== COLUMN_STORAGE_VERSION || !Array.isArray(stored.columns)) {
+        return DEFAULT_TASK_COLUMNS;
+      }
+      const columns = stored.columns.filter((value): value is TaskColumnId =>
+        (TASK_COLUMN_IDS as readonly string[]).includes(value as string),
+      );
+      return columns.length > 0 ? columns : DEFAULT_TASK_COLUMNS;
+    }
     if (!Array.isArray(parsed)) return DEFAULT_TASK_COLUMNS;
     const columns = parsed.filter((value): value is TaskColumnId =>
       (TASK_COLUMN_IDS as readonly string[]).includes(value as string),
     );
+    // The old format: the set the table showed by default is the one
+    // a browser that was never asked anything holds. It moves to the
+    // new default; anything else was a choice and is kept.
+    if (sameColumns(columns, PREVIOUS_DEFAULT_TASK_COLUMNS)) return DEFAULT_TASK_COLUMNS;
     return columns.length > 0 ? columns : DEFAULT_TASK_COLUMNS;
   } catch {
     return DEFAULT_TASK_COLUMNS;
@@ -99,7 +147,34 @@ export interface TaskTableProps {
   // --- the selection and the actions -------------------------------------
   /** The table offers the selection. */
   selectable?: boolean;
-  /** The bulk actions the bar offers. */
+  /**
+   * The selection, when the caller owns it.
+   *
+   * The table keeps its own selection when the caller does not pass
+   * this and the change below: a table on a page of its own owns the
+   * selection, and it must not survive a navigation.
+   *
+   * A page that draws more than one table owns the selection itself:
+   * the sections share it, so the selection of one section is the
+   * selection of the page.
+   */
+  selectedIds?: Set<string>;
+  /** The selection change, when the caller owns the selection. */
+  onSelectionChange?: (ids: Set<string>) => void;
+  /**
+   * The table draws its own bulk bar.
+   *
+   * The bar is fixed to the bottom of the screen, so two of them
+   * cover each other. A page that draws more than one table draws
+   * one bar for the page and passes `false` here.
+   */
+  bulkBar?: boolean;
+  /**
+   * The bulk actions the bar offers.
+   *
+   * The list covers the surface's actions too: the date action
+   * carries the assigned date, the deadline and the scheduled start.
+   */
   bulkActions?: TaskBulkActionId[];
   /**
    * Where the "Open" affordance of a row points.
@@ -128,9 +203,11 @@ export interface TaskTableProps {
  * affordance is an anchor built from the `openHref` the caller gives
  * it, so the URL of the row is the browser's, not the router's.
  *
- * The selection lives here, in one `useState`: it is not shareable and
- * it must not survive a navigation. It is keyed by the task uid, never
- * by the row index (ADR-034).
+ * The selection lives here, in one `useState`, unless the caller owns
+ * it: a page with more than one table holds the selection itself and
+ * hands it to every table, so the sections share one selection and one
+ * bar. The selection is keyed by the task uid, never by the row index
+ * (ADR-034).
  */
 export function TaskTable({
   rows,
@@ -152,9 +229,14 @@ export function TaskTable({
   onColumnsChange,
   density = "comfortable",
   selectable = false,
+  selectedIds,
+  onSelectionChange,
+  bulkBar = true,
   bulkActions,
   openHref,
-  editableColumns = ["title", "status", "priority", "project", "deadline", "assigned", "scheduled"],
+  // The title is not in the list: it is a link to the task, not a
+  // cell that opens an editor.
+  editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
 }: TaskTableProps) {
@@ -165,18 +247,38 @@ export function TaskTable({
   const deleteTask = useDeleteTask();
   const toast = useToast();
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
   const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
   const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
   const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
 
+  // The caller may own the selection: a page that draws more than one
+  // table holds the selection itself and hands it to every table, so
+  // the sections share one selection and one bar. Without the caller
+  // the table keeps its own, exactly as before.
+  const callerSelectedIds = selectedIds;
+  const callerSelectionChange = onSelectionChange;
+  const callerOwnsSelection = callerSelectedIds !== undefined && callerSelectionChange !== undefined;
+  const effectiveSelectedIds = callerOwnsSelection ? callerSelectedIds : ownSelectedIds;
+
+  function changeSelection(ids: Set<string>) {
+    if (callerOwnsSelection && callerSelectionChange) {
+      callerSelectionChange(ids);
+      return;
+    }
+    setOwnSelectedIds(ids);
+  }
+
   const activeColumns = columns ?? internalColumns;
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(internalColumns));
+      window.localStorage.setItem(
+        COLUMN_STORAGE_KEY,
+        JSON.stringify({ v: COLUMN_STORAGE_VERSION, columns: internalColumns }),
+      );
     } catch {
       // The column choice is a convenience; a browser that refuses to
       // store it still works.
@@ -233,7 +335,10 @@ export function TaskTable({
   const actionsColumn: Column<TaskOut> = {
     id: "actions",
     header: "",
-    width: ACTIONS_WEIGHT,
+    width: ACTIONS_WIDTH,
+    // The row's menu stays at the right edge: it is the row's most
+    // used affordance and it must not scroll out of reach.
+    sticky: "right",
     render: (task) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -271,27 +376,21 @@ export function TaskTable({
   };
 
   const allColumns = [...visibleColumns, actionsColumn];
-  const visibleIds = useMemo(() => new Set(rows.map((task) => task.uid)), [rows]);
 
   // The selection survives a page change and a filter change, so the
   // selected tasks are not always the tasks on the page. The ones
   // that are not on the page are read from the API, so the bulk bar
   // can name them before it acts on them.
-  const offPageIds = useMemo(
-    () => [...selectedIds].filter((uid) => !visibleIds.has(uid)),
-    [selectedIds, visibleIds],
-  );
-  const offPageQueries = useTasksByIds(offPageIds);
-  const selectedTasks = useMemo(() => {
-    const onPage = rows.filter((task) => selectedIds.has(task.uid));
-    const offPage = offPageQueries
-      .map((query) => query.data)
-      .filter((task): task is TaskOut => task !== undefined);
-    return [...onPage, ...offPage];
-  }, [rows, selectedIds, offPageQueries]);
+  const { selectedTasks, visibleIds } = useSelectedTasks(rows, effectiveSelectedIds);
+
+  // The bulk bar is fixed to the bottom of the screen, so the list
+  // needs room under it: without the room the last row of the table
+  // hides behind the bar. A table that does not draw the bar itself
+  // leaves the room to the page that draws it.
+  const bulkBarRoom = selectable && bulkBar && effectiveSelectedIds.size > 0 ? "pb-24 md:pb-14" : "";
 
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${bulkBarRoom}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ink-muted">
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
@@ -332,6 +431,9 @@ export function TaskTable({
         columns={allColumns}
         rows={rows}
         getRowId={(task) => task.uid}
+        // The selection's label is the task's name: "Select
+        // t-rs8ub6" tells nobody which task.
+        getRowLabel={(task) => task.title}
         sort={effectiveSort}
         onSortChange={onSortChange}
         page={page}
@@ -339,8 +441,8 @@ export function TaskTable({
         total={total}
         onPageChange={onPageChange}
         selectable={selectable}
-        selectedIds={selectedIds}
-        onSelectionChange={setSelectedIds}
+        selectedIds={effectiveSelectedIds}
+        onSelectionChange={changeSelection}
         loading={loading}
         density={density}
         caption={caption}
@@ -348,14 +450,14 @@ export function TaskTable({
         onEditError={(message) => toast.push(message, "danger")}
       />
 
-      {selectable ? (
+      {selectable && bulkBar ? (
         <TaskBulkBar
-          selectedIds={selectedIds}
+          selectedIds={effectiveSelectedIds}
           selectedTasks={selectedTasks}
           visibleIds={visibleIds}
           projects={projects}
           actions={bulkActions}
-          onClear={() => setSelectedIds(new Set())}
+          onClear={() => changeSelection(new Set())}
         />
       ) : null}
 

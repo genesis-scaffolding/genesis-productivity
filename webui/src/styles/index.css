@@ -8,11 +8,14 @@
 
 @theme inline {
   /* The breakpoint of the wide data tables.
-     The task table has nine columns and needs about 1,040px of table
-     width to be readable, so it is a table from 1200px up. Below that
+     The task table has nine columns and needs about 1,010px of table
+     width to be readable, and the table is as wide as the content
+     column: with the sidebar open that is 320px less than the
+     viewport. The table is therefore a table from 1344px up, which
+     is the width at which it fits without being cut off. Below that
      the rows are cards. It is a theme value, so the rule is named
      instead of being a magic number in a class. */
-  --breakpoint-table: 75rem;
+  --breakpoint-table: 84rem;
 
   --color-canvas: var(--canvas);
   --color-panel: var(--panel);
@@ -80,6 +83,14 @@
   --success: oklch(60% 0.14 150);
   --radius: 0.625rem;
 
+  /* The colour of a hovered row.
+     The row itself is painted with a half-transparent tint, so the
+     columns scrolling under a pinned column showed through it. A
+     pinned cell has to be opaque, so it needs the tint composited
+     over the canvas rather than the tint itself. The custom property
+     is substituted where it is used, so it follows the theme. */
+  --row-hover: color-mix(in oklab, var(--panel-muted) 50%, var(--canvas));
+
   /* The shadcn tokens, derived from the template palette. See ADR-008. */
   --background: var(--canvas);
   --foreground: var(--ink);
@@ -137,6 +148,18 @@
     height: 100%;
   }
 
+  /* The document never scrolls.
+     The app frame is the app: it is sized to the visible area and it
+     does not move, so the document is locked. Only the content
+     scrolls, inside the frame. The two pages outside the frame (the
+     sign-in page and the setup wizard) bring their own scroll
+     container, so they still scroll. */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     font-family: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -167,6 +190,23 @@
     [role="menuitemcheckbox"] {
       min-height: 44px;
       min-width: 44px;
+    }
+
+    /* The exception: a checkbox in a table cell.
+       The rule above resizes the checkbox itself, and a table's
+       selection column is 40px wide, so the cell clipped the
+       overflow and the box was drawn as a tall rectangle with its
+       right edge cut off. It showed up on every touch device at the
+       table's breakpoint, and on a tablet in landscape.
+
+       A table row is not a phone control: the cell is the touch
+       surface, it is 40px wide and the row is 65px tall, and the
+       checkbox brings its own hit area. So the box keeps its own
+       size here. */
+    td [role="checkbox"],
+    th [role="checkbox"] {
+      min-height: 1rem;
+      min-width: 1rem;
     }
   }
 }

@@ -62,6 +62,12 @@ const FIRST_STEP: { id: string; label: string } = { id: "purpose", label: "Welco
  *     PATCH /api/v1/user-config   {"onboarding": {"completed": true}}
  *
  * and the skip control writes the same decision with `skipped: true`.
+ *
+ * The wizard is outside the shell, so it brings its own scroll
+ * container: the document is locked (see `styles/index.css`), and the
+ * wizard scrolls inside its own box. The box is the visible area
+ * (`h-dvh`), not the large viewport (`min-h-screen`), so the wizard
+ * is never taller than the screen.
  */
 export function Onboarding() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -149,7 +155,7 @@ export function Onboarding() {
   }
 
   return (
-    <div className="flex min-h-screen items-start justify-center bg-canvas px-4 py-10">
+    <div className="flex h-dvh items-start justify-center overflow-y-auto bg-canvas px-4 py-10">
       <Card className="w-full max-w-3xl">
         <CardHeader>
           <CardTitle>Setup</CardTitle>
@@ -215,8 +221,8 @@ export function Onboarding() {
  */
 function Terminal({ skipped }: { skipped: boolean }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <Card className="w-full max-w-2xl">
+    <div className="flex h-dvh items-center justify-center overflow-y-auto bg-canvas px-4">
+      <Card className="my-auto w-full max-w-2xl">
         <CardHeader>
           <CardTitle>Setup</CardTitle>
           <CardDescription>{skipped ? "Setup skipped." : "Setup complete."}</CardDescription>

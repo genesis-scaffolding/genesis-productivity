@@ -27,6 +27,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { toDayInput, toLocalInput } from "@/lib/datetime";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
+import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { cn } from "@/lib/utils";
 
 const FREQUENCIES: RecurrenceFrequency[] = ["daily", "weekly", "monthly", "yearly"];
 const ANCHORS: RecurrenceAnchor[] = ["assigned_date", "hard_deadline", "scheduled_start"];
@@ -393,7 +395,7 @@ export function TaskFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={cn(DIALOG_BOUND, "sm:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
           <DialogDescription>

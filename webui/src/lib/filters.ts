@@ -8,6 +8,8 @@
  * limit`.
  */
 
+import { statusLabel } from "./status";
+
 export interface TaskFilters {
   /** The statuses, as a list. */
   status: string[];
@@ -47,6 +49,21 @@ export interface TaskStatusFilter {
   statuses: string[];
   /** True when every status is selected. */
   all: boolean;
+}
+
+/**
+ * The label of a status selection.
+ *
+ * The status control shows the selection on its trigger, so an active
+ * filter is visible without reading the list: the name of the first
+ * status and the number of the others, or "All" when nothing is
+ * selected (which means every status).
+ */
+export function statusSelectionLabel(status: TaskStatusFilter): string {
+  if (status.all || status.statuses.length === 0) return "All";
+  const [first, ...rest] = status.statuses;
+  const name = first === undefined ? "All" : statusLabel(first);
+  return rest.length > 0 ? `${name} +${rest.length}` : name;
 }
 
 /** The status filter of a query string. */

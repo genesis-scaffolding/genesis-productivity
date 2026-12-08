@@ -100,7 +100,7 @@ def test_the_shared_default_sort_declares_the_levels_that_sort_the_missing_last(
     """The declaration, not a sentinel value, says what a missing
     value sorts as."""
     assert {level.field for level in TASK_TABLE_DEFAULT_SORT if level.missing_sorts_last} == {
-        "hard_deadline",
+        "assigned_date",
         "created",
     }
     assert SORT_NONE_DEFAULTS == {"priority": 5}

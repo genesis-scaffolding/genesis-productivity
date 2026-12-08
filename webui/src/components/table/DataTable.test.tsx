@@ -195,16 +195,18 @@ describe("the generic table", () => {
 /**
  * The column widths.
  *
- * The widths are weights: the table normalises the weights of the
- * columns it was given, so the visible columns always fill the table.
- * The layout is then fixed, so the content of a cell cannot move a
+ * The widths are pixel widths: a badge, a date and an icon have a
+ * size, and a share squeezes them at a narrow table. The flexible
+ * column takes what the fixed columns leave, and the table has a
+ * minimum width so the flexible column never collapses to nothing.
+ * The layout is fixed, so the content of a cell cannot move a
  * column.
  */
 describe("the column widths", () => {
-  const WEIGHTED_COLUMNS: Array<Column<Row>> = [
-    { id: "title", header: "Title", width: 32, render: (row) => row.title },
-    { id: "status", header: "Status", width: 12, render: () => "Needs action" },
-    { id: "priority", header: "Priority", width: 8, render: () => "5" },
+  const SIZED_COLUMNS: Array<Column<Row>> = [
+    { id: "title", header: "Title", flexible: true, minWidth: 140, render: (row) => row.title },
+    { id: "status", header: "Status", width: 125, render: () => "Needs action" },
+    { id: "priority", header: "Priority", width: 86, render: () => "5" },
   ];
 
   function renderTable(columns: Array<Column<Row>>, selectable = false) {
@@ -225,53 +227,246 @@ describe("the column widths", () => {
     return screen.getAllByRole("columnheader");
   }
 
-  it("renders the widths of the columns it was given, normalised to 100%", () => {
-    const heads = renderTable(WEIGHTED_COLUMNS);
+  it("gives every sized column the width it asked for", () => {
+    const heads = renderTable(SIZED_COLUMNS);
 
-    // 32 + 12 + 8 = 52: the shares of the weights.
-    expect(heads.map((head) => head.style.width)).toEqual([
-      "61.5385%",
-      "23.0769%",
-      "15.3846%",
-    ]);
-
-    const total = heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0);
-    expect(total).toBeCloseTo(100);
+    expect(heads.map((head) => head.style.width)).toEqual(["", "125px", "86px"]);
   });
 
-  it("uses the fixed layout when every column declares a weight", () => {
-    renderTable(WEIGHTED_COLUMNS);
+  it("leaves the flexible column to take what is left", () => {
+    const heads = renderTable(SIZED_COLUMNS);
+
+    expect(heads[0]?.style.width).toBe("");
+  });
+
+  it("uses the fixed layout when the columns have widths", () => {
+    renderTable(SIZED_COLUMNS);
 
     // The content of a cell cannot move a column: the widths are the
     // same on every page.
     expect(screen.getByRole("table")).toHaveClass("table-fixed");
   });
 
-  it("keeps the automatic layout when a column declares no weight", () => {
+  it("keeps the automatic layout when a column declares no width", () => {
     const heads = renderTable(COLUMNS);
 
     expect(screen.getByRole("table")).not.toHaveClass("table-fixed");
     expect(heads[0]?.style.width).toBe("");
   });
 
-  it("takes the selection column out of the width the columns share", () => {
-    const heads = renderTable(WEIGHTED_COLUMNS, true);
+  it("gives the selection column a strip of its own", () => {
+    const heads = renderTable(SIZED_COLUMNS, true);
 
-    // The selection column is a strip of its own.
-    expect(heads[0]?.style.width).toBe("3.2895%");
+    expect(heads[0]?.style.width).toBe("40px");
+  });
 
-    // The other columns share what is left of the table.
-    const shares = heads
-      .slice(1)
-      .map((head) => Number.parseFloat(head.style.width) / 100);
-    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1 - 0.032895);
+  it("is never narrower than its columns and the least the title is worth", () => {
+    renderTable(SIZED_COLUMNS, true);
 
-    // Every width is a plain percentage: a fixed-layout table does
-    // not honour a calc() width, so it would give every column the
-    // same width.
-    for (const head of heads) {
-      expect(head.style.width).toMatch(/^[0-9.]+%$/);
-    }
+    // 125 + 86 + the selection strip of 40, plus the title's floor.
+    expect(screen.getByRole("table").style.minWidth).toBe("391px");
+  });
+});
+
+/**
+ * The header.
+ *
+ * The button of a sortable header fills its cell, so it can never
+ * overflow it. A header that overflowed its cell was painted as a
+ * stray "..." at the cell's edge, and the more columns the table had
+ * the more of them there were.
+ */
+describe("the header", () => {
+  const SORTABLE: Array<Column<Row>> = [
+    { id: "title", header: "Title", sortKey: "title", width: 200, render: (row) => row.title },
+    { id: "status", header: "Status", sortKey: "status", width: 125, render: () => "Needs action" },
+  ];
+
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={SORTABLE}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("fills the cell with the button of a sortable header", () => {
+    const heads = renderTable();
+
+    const button = heads[0]?.querySelector("button");
+    expect(button?.className).toContain("w-full");
+  });
+
+  it("lets the label of the header truncate, and keeps the chevron", () => {
+    const heads = renderTable();
+
+    const label = heads[0]?.querySelector("span");
+    expect(label?.className).toContain("truncate");
+    expect(heads[0]?.querySelector("svg")).not.toBeNull();
+  });
+});
+
+/**
+ * The sticky columns.
+ *
+ * A table whose columns are as wide as they need to be is wider than
+ * the space it has, and it scrolls sideways. The columns that carry
+ * the row's identity and the row's actions stay at the edges, so a
+ * reader who scrolls to see a date still sees the task it belongs to
+ * and can still reach the row's menu.
+ */
+describe("the sticky columns", () => {
+  const STICKY: Array<Column<Row>> = [
+    { id: "title", header: "Title", flexible: true, minWidth: 140, sticky: "left", render: (row) => row.title },
+    { id: "status", header: "Status", width: 125, render: () => "Needs action" },
+    { id: "actions", header: "", width: 46, sticky: "right", render: () => null },
+  ];
+
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={STICKY}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+    return screen.getAllByRole("columnheader");
+  }
+
+  it("pins the left column after the selection strip", () => {
+    const heads = renderTable();
+
+    // The selection strip is 40px wide, so the title sits at 40.
+    expect(heads[1]?.style.position).toBe("sticky");
+    expect(heads[1]?.style.left).toBe("40px");
+  });
+
+  it("pins the selection strip at the left edge", () => {
+    const heads = renderTable();
+
+    expect(heads[0]?.style.position).toBe("sticky");
+    expect(heads[0]?.style.left).toBe("0px");
+  });
+
+  it("pins the right column at the right edge", () => {
+    const heads = renderTable();
+
+    expect(heads[3]?.style.position).toBe("sticky");
+    expect(heads[3]?.style.right).toBe("0px");
+  });
+
+  it("says that the table continues under a pinned column", () => {
+    const heads = renderTable();
+
+    // The shadow is what says so: the column under a pinned one is
+    // hidden, and without the shadow there is nothing to say it.
+    expect(heads[1]?.className).toContain("shadow-");
+    expect(heads[3]?.className).toContain("shadow-");
+  });
+
+  it("gives a pinned cell an opaque background", () => {
+    const heads = renderTable();
+
+    // A half-transparent tint lets the column under it show
+    // through, so the pinned cell is painted with the tint
+    // composited over the canvas.
+    expect(heads[1]?.className).toContain("bg-canvas");
+    expect(heads[1]?.className).not.toContain("bg-muted/50");
+  });
+});
+
+/**
+ * The selection checkbox.
+ *
+ * The base layer makes every button 44 by 44 on a touch device, and
+ * the table's selection column is 40px wide, so the cell clipped the
+ * overflow and the box was drawn as a tall rectangle with its right
+ * edge cut off. It showed on every touch device at the table's
+ * breakpoint.
+ */
+describe("the selection checkbox", () => {
+  function renderTable() {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+  }
+
+  it("keeps its own size and is centred in the cell", () => {
+    renderTable();
+
+    const checkbox = screen.getAllByRole("checkbox")[0];
+    expect(checkbox).toBeDefined();
+    // The auto margins centre it. The cell cannot be made a flex
+    // container to centre it: a table cell with a flex display is no
+    // longer a cell, and the row's columns fall apart.
+    expect(checkbox?.className).toContain("mx-auto");
+    // The touch target is the cell, so the box keeps its own size.
+    expect(checkbox?.className).not.toContain("min-h-4");
+  });
+});
+
+/**
+ * The name of a row.
+ *
+ * The identity is a uid, which tells nobody which task: "Select
+ * t-rs8ub6" is not a label.
+ */
+describe("the selection's label", () => {
+  function renderTable(getRowLabel?: (row: Row) => string) {
+    render(
+      <DataTable<Row>
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        getRowLabel={getRowLabel}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+        selectable
+      />,
+    );
+  }
+
+  it("names the row when the caller names it", () => {
+    renderTable((row) => row.title);
+
+    expect(screen.getAllByLabelText("Select One")[0]).toBeInTheDocument();
+  });
+
+  it("falls back to the identity when the caller does not name it", () => {
+    renderTable();
+
+    expect(screen.getAllByLabelText("Select t-1")[0]).toBeInTheDocument();
   });
 });
 

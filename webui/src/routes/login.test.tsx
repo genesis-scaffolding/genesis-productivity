@@ -34,7 +34,7 @@ function renderLogin(entry: string) {
     vi.fn(async () => jsonResponse({ username: "alice" })),
   );
 
-  render(
+  const { container } = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <Login />
@@ -42,6 +42,8 @@ function renderLogin(entry: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+
+  return container;
 }
 
 async function signIn(user: ReturnType<typeof userEvent.setup>) {
@@ -55,6 +57,15 @@ afterEach(() => {
 });
 
 describe("the sign-in page", () => {
+  it("brings its own scroll container, because the document is locked", () => {
+    const container = renderLogin("/login");
+    const page = container.firstElementChild as HTMLElement;
+
+    expect(page.className).toContain("overflow-y-auto");
+    expect(page.className).toContain("h-dvh");
+    expect(page.className).not.toContain("min-h-screen");
+  });
+
   it("returns the user to the page they came from", async () => {
     const user = userEvent.setup();
     renderLogin("/login?next=%2Ftasks%3Fstatus%3Dopen");

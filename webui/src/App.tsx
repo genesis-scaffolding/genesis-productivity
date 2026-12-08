@@ -20,6 +20,12 @@ import { useLayout } from "./providers/layout-provider";
  * smaller than its content inside the flex column, and
  * `overscroll-contain` stops the gesture at its end instead of
  * handing it to the document, which would move the frame.
+ *
+ * **The frame never scrolls, in either direction, and the content
+ * column never scrolls sideways.** A wide element inside the column
+ * keeps the width it needs and scrolls sideways in its own area
+ * instead: the task table is the one that does it today. ADR-039
+ * decides where a scrollbar is allowed to be.
  */
 export function App() {
   const { sidebarCollapsed, toggleSidebar } = useLayout();

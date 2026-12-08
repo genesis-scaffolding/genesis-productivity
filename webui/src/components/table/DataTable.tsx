@@ -273,6 +273,13 @@ const CELL_STICKY =
  *
  * A table whose columns have no widths at all keeps the automatic
  * layout, which sizes the columns by their content.
+ *
+ * **The table is as wide as its columns need to be, and it scrolls
+ * sideways in its own area when the column has not the room.** The
+ * page never scrolls sideways: the frame never scrolls in either
+ * direction and the content column scrolls vertically only. A wide
+ * element keeps its width and scrolls in its own area rather than
+ * being squeezed. ADR-039 decides this.
  */
 function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
   if (!columns.some((column) => column.width !== undefined)) {
@@ -286,7 +293,9 @@ function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
  *
  * The fixed columns and the selection strip, plus the least the
  * flexible column is worth. Below this the table's own strip scrolls
- * sideways, which is the table's business and not the page's.
+ * sideways, which is the table's business and not the page's: the
+ * strip is the only thing that ever scrolls sideways, and the page
+ * never does. ADR-039.
  */
 function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
   const fixed = columns.reduce<number>(

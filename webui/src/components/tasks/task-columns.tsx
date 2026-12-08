@@ -89,7 +89,8 @@ const NO_PROJECT = "none";
  * reader has to read, and a truncated title makes the row hard to
  * tell from its neighbours. It has a floor, so the table is never
  * narrower than the columns need: past that the table scrolls
- * sideways inside its own frame, and the page never does.
+ * sideways inside its own frame, and the page never does. ADR-039
+ * decides where a scrollbar is allowed to be.
  */
 
 // Status: the badge is 109px and the header needs 77px.

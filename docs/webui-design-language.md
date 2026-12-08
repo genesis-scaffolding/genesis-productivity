@@ -1,5 +1,12 @@
 # The design language
 
+> The app as it stands after the redesign, in pictures:
+> [the phone](screenshots/ux-redesign/tasks-phone.png),
+> [the tablet](screenshots/ux-redesign/tasks-ipad.png),
+> [the desktop](screenshots/ux-redesign/tasks-desktop.png),
+> [the dashboard on a phone](screenshots/ux-redesign/dashboard-phone.png) and
+> [on a desktop](screenshots/ux-redesign/dashboard-desktop.png).
+
 How the SPA looks, and why. It is written **as the pieces land**, not
 before them: a language written by someone who has not seen the
 result is a wish list, and this one has to survive contact with a

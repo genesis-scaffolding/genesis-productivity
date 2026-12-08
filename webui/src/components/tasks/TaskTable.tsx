@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { useProjects, useTasksByIds } from "@/api/queries";
+import { useProjects } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -33,6 +33,7 @@ import { TaskFilters as TaskFilterControls } from "./TaskFilters";
 import { TaskFormDialog } from "./TaskFormDialog";
 import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
+import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 
@@ -147,6 +148,28 @@ export interface TaskTableProps {
   /** The table offers the selection. */
   selectable?: boolean;
   /**
+   * The selection, when the caller owns it.
+   *
+   * The table keeps its own selection when the caller does not pass
+   * this and the change below: a table on a page of its own owns the
+   * selection, and it must not survive a navigation.
+   *
+   * A page that draws more than one table owns the selection itself:
+   * the sections share it, so the selection of one section is the
+   * selection of the page.
+   */
+  selectedIds?: Set<string>;
+  /** The selection change, when the caller owns the selection. */
+  onSelectionChange?: (ids: Set<string>) => void;
+  /**
+   * The table draws its own bulk bar.
+   *
+   * The bar is fixed to the bottom of the screen, so two of them
+   * cover each other. A page that draws more than one table draws
+   * one bar for the page and passes `false` here.
+   */
+  bulkBar?: boolean;
+  /**
    * The bulk actions the bar offers.
    *
    * The list covers the surface's actions too: the date action
@@ -180,9 +203,11 @@ export interface TaskTableProps {
  * affordance is an anchor built from the `openHref` the caller gives
  * it, so the URL of the row is the browser's, not the router's.
  *
- * The selection lives here, in one `useState`: it is not shareable and
- * it must not survive a navigation. It is keyed by the task uid, never
- * by the row index (ADR-034).
+ * The selection lives here, in one `useState`, unless the caller owns
+ * it: a page with more than one table holds the selection itself and
+ * hands it to every table, so the sections share one selection and one
+ * bar. The selection is keyed by the task uid, never by the row index
+ * (ADR-034).
  */
 export function TaskTable({
   rows,
@@ -204,6 +229,9 @@ export function TaskTable({
   onColumnsChange,
   density = "comfortable",
   selectable = false,
+  selectedIds,
+  onSelectionChange,
+  bulkBar = true,
   bulkActions,
   openHref,
   // The title is not in the list: it is a link to the task, not a
@@ -219,12 +247,29 @@ export function TaskTable({
   const deleteTask = useDeleteTask();
   const toast = useToast();
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
   const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
   const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
   const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
+
+  // The caller may own the selection: a page that draws more than one
+  // table holds the selection itself and hands it to every table, so
+  // the sections share one selection and one bar. Without the caller
+  // the table keeps its own, exactly as before.
+  const callerSelectedIds = selectedIds;
+  const callerSelectionChange = onSelectionChange;
+  const callerOwnsSelection = callerSelectedIds !== undefined && callerSelectionChange !== undefined;
+  const effectiveSelectedIds = callerOwnsSelection ? callerSelectedIds : ownSelectedIds;
+
+  function changeSelection(ids: Set<string>) {
+    if (callerOwnsSelection && callerSelectionChange) {
+      callerSelectionChange(ids);
+      return;
+    }
+    setOwnSelectedIds(ids);
+  }
 
   const activeColumns = columns ?? internalColumns;
 
@@ -331,29 +376,18 @@ export function TaskTable({
   };
 
   const allColumns = [...visibleColumns, actionsColumn];
-  const visibleIds = useMemo(() => new Set(rows.map((task) => task.uid)), [rows]);
 
   // The selection survives a page change and a filter change, so the
   // selected tasks are not always the tasks on the page. The ones
   // that are not on the page are read from the API, so the bulk bar
   // can name them before it acts on them.
-  const offPageIds = useMemo(
-    () => [...selectedIds].filter((uid) => !visibleIds.has(uid)),
-    [selectedIds, visibleIds],
-  );
-  const offPageQueries = useTasksByIds(offPageIds);
-  const selectedTasks = useMemo(() => {
-    const onPage = rows.filter((task) => selectedIds.has(task.uid));
-    const offPage = offPageQueries
-      .map((query) => query.data)
-      .filter((task): task is TaskOut => task !== undefined);
-    return [...onPage, ...offPage];
-  }, [rows, selectedIds, offPageQueries]);
+  const { selectedTasks, visibleIds } = useSelectedTasks(rows, effectiveSelectedIds);
 
   // The bulk bar is fixed to the bottom of the screen, so the list
   // needs room under it: without the room the last row of the table
-  // hides behind the bar.
-  const bulkBarRoom = selectable && selectedIds.size > 0 ? "pb-24 md:pb-14" : "";
+  // hides behind the bar. A table that does not draw the bar itself
+  // leaves the room to the page that draws it.
+  const bulkBarRoom = selectable && bulkBar && effectiveSelectedIds.size > 0 ? "pb-24 md:pb-14" : "";
 
   return (
     <div className={`space-y-3 ${bulkBarRoom}`}>
@@ -397,6 +431,9 @@ export function TaskTable({
         columns={allColumns}
         rows={rows}
         getRowId={(task) => task.uid}
+        // The selection's label is the task's name: "Select
+        // t-rs8ub6" tells nobody which task.
+        getRowLabel={(task) => task.title}
         sort={effectiveSort}
         onSortChange={onSortChange}
         page={page}
@@ -404,8 +441,8 @@ export function TaskTable({
         total={total}
         onPageChange={onPageChange}
         selectable={selectable}
-        selectedIds={selectedIds}
-        onSelectionChange={setSelectedIds}
+        selectedIds={effectiveSelectedIds}
+        onSelectionChange={changeSelection}
         loading={loading}
         density={density}
         caption={caption}
@@ -413,14 +450,14 @@ export function TaskTable({
         onEditError={(message) => toast.push(message, "danger")}
       />
 
-      {selectable ? (
+      {selectable && bulkBar ? (
         <TaskBulkBar
-          selectedIds={selectedIds}
+          selectedIds={effectiveSelectedIds}
           selectedTasks={selectedTasks}
           visibleIds={visibleIds}
           projects={projects}
           actions={bulkActions}
-          onClear={() => setSelectedIds(new Set())}
+          onClear={() => changeSelection(new Set())}
         />
       ) : null}
 

@@ -113,6 +113,20 @@ def _build_mock_facade() -> object:
             self.game = GameConfig(enabled=True)
             self.recurrence = RecurrenceConfig()
 
+    class _MockNotify:
+        """Records the notifications the facade sends.
+
+        The API tests must not reach the network. The recorder lets a
+        test assert that a session start or a session stop notified.
+        ADR-040.
+        """
+
+        def __init__(self) -> None:
+            self.sends: list[tuple[str, str, list[str]]] = []
+
+        def send(self, title: str, message: str, *, priority: int = 3, tags: list[str] | None = None) -> None:
+            self.sends.append((title, message, list(tags or [])))
+
     class _MockProfileFacade:
         """Minimal profile facade for the mock backend.
 
@@ -158,9 +172,13 @@ def _build_mock_facade() -> object:
             # to the mock caldav directly for the same reason.
             self._game = None
             self._configs = None
+            self._notify = _MockNotify()
             # Expose configs on the caldav too so tests that yield
             # ``mock.caldav`` can still toggle ``game.enabled``.
             self.caldav.__dict__["configs"] = self.configs
+            # The same for the notification recorder: a test that
+            # yields ``mock.caldav`` can assert what was notified.
+            self.caldav.__dict__["notify"] = self._notify
 
         @property
         def game(self):
@@ -178,6 +196,11 @@ def _build_mock_facade() -> object:
             if self._configs is None:
                 self._configs = _MockConfigs()
             return self._configs
+
+        @property
+        def notify(self):
+            """The notification recorder (ADR-040)."""
+            return self._notify
 
         def shutdown(self) -> None:
             pass
@@ -275,12 +298,31 @@ def _build_mock_facade() -> object:
             """Return the summary row of every recurrence series."""
             return self.caldav.list_series_summaries()
 
+        def update_task(self, uid, update):
+            """Write a task and fire the XP event when it is completed.
+
+            Mirrors ``Facade.update_task`` (ADR-040).
+            """
+            from genesis.entities import TaskStatus
+
+            completing = update.status == TaskStatus.COMPLETED
+            updated = self.caldav.update_task(uid, update)
+            if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
+                self._fire_xp_safely(
+                    self.record_xp_event,
+                    task_id=uid,
+                    occurred_at=updated.completed_at,
+                )
+            return updated
+
         def complete_task(self, uid):
             from genesis.entities import TaskStatus, TaskUpdate
 
-            return self.caldav.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
+            return self.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
 
         def stop_session(self, uid, *, completed_at, category=None):
+            from genesis.notify import messages
+
             updated = self.caldav.stop_time_log_entry(uid, completed_at=completed_at, category=category)
             if updated is not None:
                 self._fire_xp_safely(
@@ -288,13 +330,22 @@ def _build_mock_facade() -> object:
                     session_id=uid,
                     occurred_at=completed_at,
                 )
+                title, message, tags = messages.session_finished(updated, task_title=self._task_title(updated))
+                self.notify.send(title, message, tags=tags)
             return updated
+
+        def _task_title(self, entry):
+            if not entry.task_id:
+                return None
+            task = self.caldav.get_task(entry.task_id)
+            return task.title if task is not None else None
 
         def start_session(self, *, label, mode, duration_minutes=None, category=None, task_id=None, description=None):
             from datetime import timedelta as _td
 
             from genesis.caldav.ical import now_utc
             from genesis.entities import TimeLogEntryCreate, TimeLogMode, TimeLogStatus
+            from genesis.notify import messages
 
             now = now_utc()
             mode_enum = TimeLogMode(mode)
@@ -305,7 +356,7 @@ def _build_mock_facade() -> object:
                 due = now + _td(minutes=duration_minutes)
             from genesis.category.enums import TimeLogCategory
 
-            return self.caldav.create_time_log_entry(
+            entry = self.caldav.create_time_log_entry(
                 TimeLogEntryCreate(
                     label=label,
                     start=now,
@@ -317,6 +368,18 @@ def _build_mock_facade() -> object:
                     description=description,
                 )
             )
+            task_title = None
+            if task_id is not None:
+                from genesis.entities import TaskStatus, TaskUpdate
+
+                task = self.caldav.get_task(task_id)
+                if task is not None:
+                    task_title = task.title
+                    if task.status != TaskStatus.IN_PROGRESS:
+                        self.caldav.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
+            title, message, tags = messages.session_started(entry, task_title=task_title)
+            self.notify.send(title, message, tags=tags)
+            return entry
 
         def lodge_completed_session(
             self, *, label, start, duration_minutes, category=None, task_id=None, description=None

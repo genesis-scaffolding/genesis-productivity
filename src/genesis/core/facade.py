@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,12 +31,14 @@ from ..configs import (
     resolve_ntfy_layers,
 )
 from ..dav.server import ServerManager
+from ..notify import messages
 
 if TYPE_CHECKING:
     from ..backup.facade import BackupFacade
     from ..caldav.facade import CalDAVFacade
     from ..carddav.facade import CardDAVFacade
     from ..category.enums import TimeLogCategory
+    from ..entities import TaskUpdate
     from ..focus_scheduler.scheduler import FocusScheduler
     from ..game.facade import GameClassificationError, GameDisabled, GameFacade
     from ..journal.facade import JournalFacade
@@ -437,12 +440,31 @@ class Facade:
         """
         from ..entities import TaskStatus, TaskUpdate
 
-        updated = self.caldav.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
-        if updated is not None:
+        return self.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
+
+    def update_task(self, uid: str, update: TaskUpdate):
+        """Update a task and fire the XP event when it is completed.
+
+        The domain method for a task write. The XP event rides along
+        with it: a task that transitions to COMPLETED earns XP, with
+        the domain's ``completed_at`` as the event time. The XP
+        failure is logged but does not propagate; the task is updated
+        either way.
+
+        The domain's ``ValueError`` (a write the recurrence series
+        owns) propagates: the caller maps it to a 409.
+
+        ADR-040.
+        """
+        from ..entities import TaskStatus
+
+        completing = update.status == TaskStatus.COMPLETED
+        updated = self.caldav.update_task(uid, update)
+        if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
             self._fire_xp_safely(
                 self.record_xp_event,
                 task_id=uid,
-                occurred_at=datetime.now(UTC),
+                occurred_at=updated.completed_at or datetime.now(UTC),
             )
         return updated
 
@@ -453,12 +475,17 @@ class Facade:
         completed_at: datetime | None,
         category: TimeLogCategory | None = None,
     ):
-        """Stop a session and fire the XP event.
+        """Stop a session, fire the XP event, and notify the user.
 
         Equivalent to ``caldav.stop_time_log_entry(uid, ...)`` plus
         ``record_xp_event(session_id=uid, ...)``. XP failure is
         logged but does not propagate. The session's recorded end is
         the domain's rule (ADR-014), not the caller's.
+
+        The notification fires only when the stop won the If-Match
+        race: the loser gets ``None`` back and sends nothing, so one
+        session produces exactly one notification whichever side
+        stopped it. ADR-040.
         """
         updated = self.caldav.stop_time_log_entry(
             uid,
@@ -471,6 +498,7 @@ class Facade:
                 session_id=uid,
                 occurred_at=completed_at or datetime.now(UTC),
             )
+            self._notify_safely(lambda: messages.session_finished(updated, task_title=self._task_title(updated)))
         return updated
 
     def start_session(
@@ -520,12 +548,17 @@ class Facade:
         )
 
         # Flip aligned task to IN_PROGRESS (mirrors the focus page).
+        task = None
         if task_id is not None:
             from ..entities import TaskStatus, TaskUpdate
 
             task = self.caldav.get_task(task_id)
             if task is not None and task.status != TaskStatus.IN_PROGRESS:
                 self.caldav.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
+
+        self._notify_safely(
+            lambda: messages.session_started(entry, task_title=task.title if task is not None else None)
+        )
 
         return entry
 
@@ -544,11 +577,16 @@ class Facade:
         Creates a time log entry that is already COMPLETED: both
         ``due`` and ``completed_at`` are ``start + duration``.
         Fires the XP event. Returns the created entry.
+
+        No notification: a retrospective log is a backfill of work
+        that already happened, not an event the user is waiting on.
+        ADR-040.
         """
         from ..category.enums import TimeLogCategory
         from ..entities import TimeLogEntryCreate, TimeLogMode, TimeLogStatus
+        from ..tz import to_utc
 
-        start_utc = start if start.tzinfo else start.replace(tzinfo=UTC)
+        start_utc = to_utc(start)
         end_utc = start_utc + timedelta(minutes=duration_minutes)
 
         category_enum = TimeLogCategory(category) if category is not None else TimeLogCategory.OTHER
@@ -597,6 +635,36 @@ class Facade:
             # Anything else: log loudly so we see it, but do not
             # break the caller.
             logger.warning("XP event fire failed: %s", exc)
+
+    def _notify_safely(self, builder: Callable[[], tuple[str, str, list[str]]]) -> None:
+        """Build a notification and post it to ntfy. Never raises.
+
+        Used by ``start_session`` and ``stop_session`` so a dead ntfy
+        server never rolls back the productivity write. The transport
+        raises; this wrapper logs and swallows, the same policy the
+        XP event uses. ADR-040.
+        """
+        try:
+            title, message, tags = builder()
+            self.notify.send(title, message, tags=tags)
+        except Exception as exc:
+            logger.warning("ntfy notification failed: %s", exc)
+
+    def _task_title(self, entry) -> str | None:
+        """Return the title of the task a session is aligned to.
+
+        ``None`` when the session is unaligned or the task is gone
+        (a legitimate race). The title names the work in the
+        notification, where the session label alone may not.
+        """
+        if not entry.task_id:
+            return None
+        try:
+            task = self.caldav.get_task(entry.task_id)
+        except Exception as exc:
+            logger.warning("task title lookup failed for %s: %s", entry.task_id, exc)
+            return None
+        return task.title if task is not None else None
 
     def _ensure_scheduler_running(self) -> None:
         """Start the focus scheduler thread for this user.

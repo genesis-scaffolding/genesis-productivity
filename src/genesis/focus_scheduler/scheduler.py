@@ -250,13 +250,17 @@ class FocusScheduler:
     # -------------------------------------------------------------------------
 
     def _maybe_auto_stop(self, s: TimeLogEntry, now: datetime) -> None:
-        """Auto-stop an expired countdown and fire the finished notification.
+        """Auto-stop an expired countdown.
 
         Fires only when :meth:`Facade.stop_session` returns a
         truthy value (the If-Match win). When it returns
         ``None`` we lost the race to another device / process;
-        silently skip the notify so the race winner fires
-        exactly once.
+        silently skip so the race winner acts exactly once.
+
+        The finished notification is sent by ``stop_session``
+        itself (ADR-040): the facade owns the side effects of the
+        domain event, so a manual stop and an auto-stop notify the
+        same way.
         """
         if s.mode != TimeLogMode.COUNTDOWN:
             return
@@ -282,9 +286,6 @@ class FocusScheduler:
             # already stopped this session; that side fires the
             # notification.
             return
-
-        task_title = self._task_title(s)
-        self._notify_safely(lambda s=s, tt=task_title: messages.session_finished(s, task_title=tt))
 
     # -------------------------------------------------------------------------
     # Milestone notifications

@@ -126,6 +126,14 @@ export interface TaskTableProps {
   onStatusChange: (status: TaskStatusFilter) => void;
   /** The filter controls to hide, because the caller fixed them. */
   hiddenFilters?: Array<keyof TaskFilters>;
+  /**
+   * The columns this table does not have.
+   *
+   * A project's own page lists that project's tasks, so the project
+   * column says the same thing in every row. The column is not there
+   * and the chooser does not offer it.
+   */
+  hiddenColumns?: TaskColumnId[];
 
   // --- the sort ----------------------------------------------------------
   /** The server-driven sort. */
@@ -221,6 +229,7 @@ export function TaskTable({
   status,
   onStatusChange,
   hiddenFilters = [],
+  hiddenColumns = [],
   sort,
   onSortChange,
   defaultSort,
@@ -316,7 +325,7 @@ export function TaskTable({
       buildTaskColumns({
         projects,
         editableColumns,
-        showProject: activeColumns.includes("project"),
+        showProject: activeColumns.includes("project") && !hiddenColumns.includes("project"),
         onPatch: patch,
         openHref,
       }),
@@ -327,8 +336,13 @@ export function TaskTable({
   );
 
   const visibleColumns = useMemo(
-    () => taskColumns.filter((column) => activeColumns.includes(column.id as TaskColumnId)),
-    [taskColumns, activeColumns],
+    () =>
+      taskColumns.filter(
+        (column) =>
+          activeColumns.includes(column.id as TaskColumnId) &&
+          !hiddenColumns.includes(column.id as TaskColumnId),
+      ),
+    [taskColumns, activeColumns, hiddenColumns],
   );
 
   const effectiveSort = sort.length > 0 ? sort : (defaultSort ?? []);
@@ -411,7 +425,7 @@ export function TaskTable({
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Columns</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {TASK_COLUMN_IDS.map((columnId) => (
+            {TASK_COLUMN_IDS.filter((columnId) => !hiddenColumns.includes(columnId)).map((columnId) => (
               <DropdownMenuCheckboxItem
                 key={columnId}
                 checked={activeColumns.includes(columnId)}

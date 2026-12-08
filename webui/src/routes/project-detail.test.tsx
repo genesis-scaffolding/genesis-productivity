@@ -104,9 +104,10 @@ describe("the project detail", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
     });
-    expect(screen.getByText("25%")).toBeInTheDocument();
-    expect(screen.getByText("4")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
+    // The facts are one row of chips, not four cards with a label and
+    // a number.
+    expect(screen.getByText("25% done")).toBeInTheDocument();
+    expect(screen.getByText("3 of 4 open")).toBeInTheDocument();
   });
 
   it("asks the API for the project's tasks with the project as a fixed filter", async () => {
@@ -120,7 +121,7 @@ describe("the project detail", () => {
     expect(taskCall).toContain("project_id=p-1");
   });
 
-  it("hides the project filter control and shows the fixed project", async () => {
+  it("hides the project filter control and the fixed project", async () => {
     stubFetch();
     renderDetail();
 
@@ -130,8 +131,10 @@ describe("the project detail", () => {
     // The control is gone, because the project is not the user's
     // choice here.
     expect(document.querySelector("#task-project")).toBeNull();
-    // The fixed filter is shown as a read-only chip.
-    expect(screen.getByText("In project")).toBeInTheDocument();
+    // The fixed filter is not shown either: on a project's own page
+    // the chip says the name of the page, and the page says it
+    // better.
+    expect(screen.queryByText("In project")).toBeNull();
   });
 
   it("links back to the project list", async () => {

@@ -154,6 +154,33 @@ The rules:
   goes back. Every entry point passes it: the page's button, the
   capture button, the row's menu.
 
+## The detail page
+
+A detail page is a page about one thing. It has a way back, a title,
+**an identity line**, the thing's own words, and then its content.
+
+```
+‹ Back to the projects
+
+[genesis]  Genesis Productivity
+[Needs action] [5 of 7 open] [14% done] [Due Mar 8, 2027]
+The productivity system itself: the SPA, the API, the CLI.
+
+The tasks
+```
+
+The rules:
+
+- **The identity line is one row of chips.** The facts about the
+  thing, and nothing else. Four cards, each with a label and a
+  number, is a dashboard; a detail page is not a dashboard.
+- **The name is said once.** The breadcrumb does not repeat the
+  title, and the table on a project's page does not have a project
+  column: every row of it would say the same thing.
+- **A prefix in the name is a tag.** "[genesis] Genesis Productivity"
+  is a name with a category marker on it, and the marker is shown as
+  a tag, not as part of the words.
+
 ## The spacing and the radius
 
 Tailwind's scale, used as it is. The radius is one value (`--radius`,

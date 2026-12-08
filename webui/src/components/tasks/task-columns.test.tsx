@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ProjectOut, TaskOut, TaskUpdateBody } from "@/api/types";
 import { DataTable } from "@/components/table/DataTable";
+import { splitProjectName } from "@/lib/project";
 
 import {
   ACTIONS_WIDTH,
   buildTaskColumns,
-  splitProjectName,
   TITLE_MIN_WIDTH,
 } from "./task-columns";
 

@@ -3,9 +3,9 @@ import { Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { useProjectSummary, useTaskList } from "@/api/queries";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
+import { Pill } from "@/components/Pill";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { formatDate } from "@/lib/format";
+import { splitProjectName } from "@/lib/project";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 import { statusLabel, statusTone } from "@/lib/status";
 import { safeInternalPath } from "@/lib/navigation";
@@ -151,33 +152,35 @@ export function ProjectDetail() {
   if (summaryQuery.isError || !summaryQuery.data) {
     return (
       <div className="space-y-4">
-        <Breadcrumbs items={[{ label: "Productivity" }, { label: "Projects" }, { label: "Not found" }]} />
-        <h2 className="text-title font-semibold text-ink">Project not found</h2>
-        <Button variant="outline" size="sm" asChild>
-          <Link to="/projects">Back to the projects</Link>
-        </Button>
+        <PageHeader title="Project not found" />
+        <BackLink to="/projects" />
       </div>
     );
   }
 
   const project = summaryQuery.data;
   const progressPercent = Math.round(project.progress * 100);
+  const { prefix, label: name } = splitProjectName(project.name);
 
   return (
     <div className="space-y-6">
+      <BackLink to={backTo} />
+
+      {/* On the phone the capture button in the bottom bar does the
+          adding, so the page does not carry a second one. */}
       <PageHeader
-        title={project.name}
-        breadcrumbs={
-          <Breadcrumbs
-            items={[
-              { label: "Productivity" },
-              { label: "Projects", to: "/projects" },
-              { label: project.name },
-            ]}
-          />
+        title={
+          <span className="flex flex-wrap items-baseline gap-2">
+            {prefix ? (
+              <span className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label align-middle text-ink-muted">
+                {prefix}
+              </span>
+            ) : null}
+            {name}
+          </span>
         }
         actions={
-          <Button type="button" asChild>
+          <Button type="button" className="hidden sm:inline-flex" asChild>
             <Link
               to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}&returnTo=${encodeURIComponent(
                 `/projects/${uid ?? ""}`,
@@ -190,28 +193,26 @@ export function ProjectDetail() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
+      {/* The identity line: the facts about the project, in one row.
+          They used to be four cards, each with a label and a number,
+          and the page read as a dashboard. */}
+      <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone={statusTone(project.status)}>{statusLabel(project.status)}</StatusBadge>
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={backTo}>Back to the projects</Link>
-        </Button>
+        <Pill size="body">
+          {project.open_tasks} of {project.total_tasks} open
+        </Pill>
+        <Pill size="body">{progressPercent}% done</Pill>
+        <Pill size="body">
+          {project.deadline ? `Due ${formatDate(project.deadline)}` : "No deadline"}
+        </Pill>
       </div>
 
-      {project.description ? <p className="text-body text-ink-muted">{project.description}</p> : null}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Progress" value={`${progressPercent}%`} progress={progressPercent} />
-        <StatCard label="Tasks" value={project.total_tasks} />
-        <StatCard label="Open" value={project.open_tasks} />
-        <StatCard
-          label="Deadline"
-          value={project.deadline ? formatDate(project.deadline) : "None"}
-          caption={project.start_date ? `Started: ${formatDate(project.start_date)}` : undefined}
-        />
-      </div>
+      {project.description ? (
+        <p className="max-w-2xl text-body text-ink-muted">{project.description}</p>
+      ) : null}
 
       <section className="space-y-3">
-        <h3 className="text-lead font-semibold text-ink">Project tasks ({total})</h3>
+        <h3 className="text-lead font-semibold text-ink">The tasks</h3>
         <TaskTable
           rows={rows}
           loading={tasksQuery.isPending}
@@ -228,6 +229,7 @@ export function ProjectDetail() {
           onSortChange={setSort}
           defaultSort={TASK_TABLE_DEFAULT_SORT}
           hiddenFilters={["project"]}
+          hiddenColumns={["project"]}
           selectable
           openHref={(task) => {
             const back = `/projects/${encodeURIComponent(uid ?? "")}`;

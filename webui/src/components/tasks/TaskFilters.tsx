@@ -176,8 +176,11 @@ export function TaskFilters({
       {chips.map((chip) => (
         <FilterChip key={chip.id} label={chip.label} onRemove={chip.remove} />
       ))}
-      {/* The filter the caller fixed: it is read only, the caller owns it. */}
-      {fixedFilters?.project ? (
+      {/* The filter the caller fixed: it is read only, the caller owns
+          it. It is not shown when the project filter is hidden: on a
+          project's own page the chip says the name of the page, and
+          the page says it better. */}
+      {fixedFilters?.project && !hiddenFilters.includes("project") ? (
         <div className="flex items-center gap-1.5 text-body text-ink-muted">
           <span className="text-label font-semibold tracking-wide uppercase">In project</span>
           <span className="rounded-[var(--radius-sm)] bg-panel-muted px-2 py-0.5 text-ink">

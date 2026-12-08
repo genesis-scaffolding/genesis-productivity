@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 export interface PageHeaderProps {
-  /** The page's title. */
-  title: string;
+  /** The page's title. A node, so a page can put a tag in it. */
+  title: ReactNode;
   /** The one-line explanation under the title. */
   caption?: string;
   /** The trail above the title. */

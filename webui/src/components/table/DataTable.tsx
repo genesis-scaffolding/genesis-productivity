@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
 import { cn } from "@/lib/utils";
+import { Pill } from "@/components/Pill";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -894,12 +895,9 @@ export function DataTable<T>({
                   {alwaysColumns.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {alwaysColumns.map((column) => (
-                        <span
-                          key={column.id}
-                          className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-panel-muted px-2 py-0.5 text-label text-ink"
-                        >
+                        <Pill key={column.id}>
                           {(column.cardRender ?? column.render)(row, { selected: isSelected })}
-                        </span>
+                        </Pill>
                       ))}
                     </div>
                   ) : null}

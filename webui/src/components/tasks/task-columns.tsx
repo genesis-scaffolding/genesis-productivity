@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
 import { dueLabel, formatDateTime, formatDay, formatMinutes } from "@/lib/format";
 import { priorityBand, priorityLabel } from "@/lib/priority";
+import { splitProjectName } from "@/lib/project";
 import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
@@ -50,12 +51,6 @@ export function projectLabel(projects: ProjectOut[], projectId: string | null): 
  * A name without a prefix has no tag, and it renders as it always
  * did.
  */
-export function splitProjectName(name: string): { prefix: string; label: string } {
-  const match = /^\[([^\]]+)\]\s*(.*)$/.exec(name);
-  if (!match) return { prefix: "", label: name };
-  return { prefix: match[1] ?? "", label: match[2] ?? "" };
-}
-
 /** The summary of the recurrence of a task. */
 export function recurrenceLabel(task: TaskOut): string {
   const recurrence = task.recurrence;

@@ -348,7 +348,7 @@ export function Dashboard() {
 
   return (
     <div className={`space-y-6 ${bulkBarRoom}`}>
-      <PageHeader title="Dashboard" caption="What's on your plate." />
+      <PageHeader title="Today" caption="What's on your plate." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

@@ -57,7 +57,7 @@ export function MobileBar() {
             variant="ghost"
             size="icon"
             className="min-h-11 min-w-11 rounded-full text-ink-muted"
-            aria-label="More"
+            aria-label="Menu"
             onClick={() => setMobileNavOpen(true)}
           >
             <MoreHorizontal aria-hidden="true" className="size-4" />

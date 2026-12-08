@@ -61,10 +61,10 @@ export const NAV_GROUPS: Array<NavGroup> = [
   {
     label: "Productivity",
     items: [
-      { label: "Dashboard", to: "/", icon: LayoutDashboard, order: 10, primary: true },
-      { label: "Focus", to: "/focus", icon: Timer, order: 20 },
+      { label: "Today", to: "/", icon: LayoutDashboard, order: 10, primary: true },
+      { label: "Focus", to: "/focus", icon: Timer, order: 20, primary: true },
       { label: "Projects", to: "/projects", icon: FolderKanban, order: 30 },
-      { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40, primary: true },
+      { label: "Tasks", to: "/tasks", icon: ListTodo, order: 40 },
       { label: "Calendar", to: "/calendar", icon: CalendarDays, order: 50 },
       { label: "Journal", to: "/journal", icon: NotebookPen, order: 60, primary: true },
       { label: "Contacts", to: "/contacts", icon: ContactRound, order: 70 },

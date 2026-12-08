@@ -92,8 +92,8 @@ Tailwind's scale, used as it is. The radius is one value (`--radius`,
 navigation, two shapes, one registry: `webui/src/nav.ts` marks the
 items that are `primary`, and they are the ones in the bar.
 
-The bar is a floating pill with three destinations and "More", and the
-capture button beside it. The rules:
+The bar is a floating pill with **Today, Focus and Journal**, the
+menu button, and the capture button beside them. The rules:
 
 - **The bar floats; the content ends above it.** The content column
   has a bottom inset on the phone, so the last row of a list is
@@ -104,14 +104,19 @@ capture button beside it. The rules:
   task on a phone: the page does not carry a second "Add task" button.
 - **The bar's items carry a label.** Four icons with no labels is a
   row of guesses.
-- **Everything else is under "More"**, in a sheet from the bottom. A
-  sheet comes up from the thumb, and it is the shape the phone's other
-  surfaces already use.
-- **The top bar on a phone carries the focus clock and the account,
-  and nothing else.** The app's name is not a title: the page's own
-  title is right below it, and a name truncated to "Genes..." is worse
-  than no name. The API's health badge is the operator's business and
-  it is on the desktop, where there is room for it.
+- **The menu shows the whole navigation**, the bar's own items
+  included. A menu that shows half the navigation is a menu that has
+  to be checked twice. It is a sheet from the bottom: a sheet comes up
+  from the thumb, and it is the shape the phone's other surfaces
+  already use.
+- **A sheet has no close button.** It is dismissed by tapping outside
+  it, which is what a finger expects. A button in the corner of a
+  sheet is a thing to look at rather than a thing to press.
+- **The phone has no top bar.** The bottom bar carries the navigation
+  and the capture button, and the page's own title is the heading.
+  What was left in the top bar either duplicated what was below it
+  (the app's name) or belongs in the menu (the theme, the way out,
+  the running focus session).
 
 The desktop is untouched by any of this. The rail is the rail.
 

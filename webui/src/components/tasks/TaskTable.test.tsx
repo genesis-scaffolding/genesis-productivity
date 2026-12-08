@@ -124,6 +124,14 @@ afterEach(() => {
 });
 
 describe("the task table's selection", () => {
+  it("names the row by its title, so the label says which task", () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+
+    // "Select t-1" tells nobody which task; the label is the title.
+    expect(screen.getAllByLabelText("Select One").length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("Select t-1")).toBeNull();
+  });
+
   it("offers the row as a real link", async () => {
     const user = userEvent.setup();
     renderTable([TASKS["t-1"] as TaskOut]);
@@ -143,8 +151,10 @@ describe("the task table's selection", () => {
     const { fetchMock, nextPage } = renderTable([TASKS["t-1"] as TaskOut]);
 
     // Select the task of the first page. The table and the card
-    // layout both render the row, so there are two checkboxes.
-    const checkboxes = screen.getAllByLabelText("Select t-1");
+    // layout both render the row, so there are two checkboxes. The
+    // label is the task's name, not its uid: "Select t-1" tells
+    // nobody which task.
+    const checkboxes = screen.getAllByLabelText("Select One");
     await user.click(checkboxes[0] as HTMLElement);
 
     // The page changes: the task is not on it any more, but the

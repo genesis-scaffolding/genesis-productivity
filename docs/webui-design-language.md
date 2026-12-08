@@ -181,6 +181,40 @@ The rules:
   is a name with a category marker on it, and the marker is shown as
   a tag, not as part of the words.
 
+## The calendar
+
+A calendar answers two questions: what is **scheduled** (an event with
+a time) and what is **planned** (a task assigned to a day). They are
+different kinds of thing and they are shown apart.
+
+```
+[‹]  7–13 Dec  [›]  [This week]
+
+ M   T   W   T   F   S   S
+ 7   8   9  10  11  12  13      ← the strip of days
+
+Tuesday  Dec 8  TODAY
+─────────────────────────
+SCHEDULED
+  9:30 AM–11:00 AM  A task with a scheduled start
+PLANNED
+  Pay the rent
+```
+
+The rules:
+
+- **The phone gets the strip and one day.** The desktop gets the
+  week, as seven columns. They are different structures, not the same
+  markup in a narrower box.
+- **The strip of days is the week.** The day on screen is filled, and
+  today is marked. A calendar you have to read is a table.
+- **The week is in the URL, and the day is too.** Both are
+  shareable, and the browser's back button walks them.
+- **The day's caption is a date, not a URL.** "7–13 Dec", not
+  "2026-12-07 to 2026-12-13".
+- **A day says what is on it.** "Nothing on this day", not seven
+  dashes.
+
 ## The spacing and the radius
 
 Tailwind's scale, used as it is. The radius is one value (`--radius`,

@@ -49,7 +49,7 @@ const TASKS = [
     title: "Write the report",
     description: null,
     status: "needs-action",
-    assigned_date: null,
+    assigned_date: MONDAY_ISO,
     hard_deadline: null,
     scheduled_start: MONDAY.toISOString(),
     duration_minutes: 30,
@@ -132,7 +132,7 @@ describe("the calendar page", () => {
     expect(call).toContain("sort=start%3Aasc");
   });
 
-  it("asks the API for the tasks of the week", async () => {
+  it("asks the API for the tasks planned in the week", async () => {
     const calls = stubFetch();
     renderCalendar();
 
@@ -140,9 +140,10 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
     });
 
+    // The planned tasks are the ones assigned to a day of the week.
     const call = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
-    expect(call).toContain("scheduled_start_start=");
-    expect(call).toContain("scheduled_start_end=");
+    expect(call).toContain("assigned_date_start=");
+    expect(call).toContain("assigned_date_end=");
   });
 
   it("shows the seven days of the week", async () => {
@@ -169,7 +170,7 @@ describe("the calendar page", () => {
     expect(document.querySelector('[data-layout="grid"]')).not.toBeNull();
   });
 
-  it("shows the week as a one-column agenda below md", async () => {
+  it("shows the strip of days and the day's plan below md", async () => {
     stubFetch();
     stubMatchMedia(false);
     renderCalendar();
@@ -178,30 +179,25 @@ describe("the calendar page", () => {
       expect(screen.getByText("Standup")).toBeInTheDocument();
     });
 
-    expect(document.querySelector('[data-layout="agenda"]')).not.toBeNull();
+    // The phone gets the strip and one day, not the grid.
     expect(document.querySelector('[data-layout="grid"]')).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Monday/ }).length).toBeGreaterThan(0);
   });
 
-  it("shows the week's scheduled tasks in the detail expander", async () => {
+  it("shows the day's events and the day's planned tasks", async () => {
     stubFetch();
+    stubMatchMedia(false);
     renderCalendar();
 
     await waitFor(() => {
-      expect(screen.getAllByText("Write the report").length).toBeGreaterThan(0);
-    });
-  });
-
-  it("hides the detail expander when it is closed", async () => {
-    stubFetch();
-    renderCalendar();
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Write the report").length).toBeGreaterThan(0);
+      expect(screen.getByText("Standup")).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /this week in detail/i }));
-
-    expect(screen.queryAllByText("Write the report")).toHaveLength(0);
+    // The event is scheduled, the task is planned: two kinds of
+    // thing, shown apart.
+    expect(screen.getByText("Scheduled")).toBeInTheDocument();
+    expect(screen.getByText("Planned")).toBeInTheDocument();
+    expect(screen.getByText("Write the report")).toBeInTheDocument();
   });
 
   it("walks the weeks with the navigation", async () => {
@@ -212,12 +208,12 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/events"))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
+    await userEvent.click(screen.getByRole("button", { name: "The next week" }));
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 8, 14)))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Next week" }));
+    await userEvent.click(screen.getByRole("button", { name: "The next week" }));
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 8, 21)))).toBe(true);
     });
@@ -236,7 +232,7 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.startsWith("/api/v1/productivity/events"))).toBe(true);
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Previous week" }));
+    await userEvent.click(screen.getByRole("button", { name: "The previous week" }));
 
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 7, 31)))).toBe(true);

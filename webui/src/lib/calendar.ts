@@ -166,6 +166,27 @@ export function weekDays(monday: string): WeekDay[] {
 }
 
 /**
+ * The caption of a week, in the browser's locale.
+ *
+ * "7–13 Dec", and "28 Dec – 3 Jan" when the week crosses a month.
+ * The raw days ("2026-12-07 to 2026-12-13") are a URL, not a thing to
+ * read.
+ */
+export function weekCaption(monday: string): string {
+  const days = weekDays(monday);
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return "";
+  const firstDate = fromIsoDate(first.date);
+  const lastDate = fromIsoDate(last.date);
+  if (firstDate === null || lastDate === null) return "";
+  const month = new Intl.DateTimeFormat(undefined, { month: "short" }).format(firstDate);
+  const lastMonth = new Intl.DateTimeFormat(undefined, { month: "short" }).format(lastDate);
+  if (month === lastMonth) return `${first.dayNumber}–${last.dayNumber} ${month}`;
+  return `${first.monthDay} – ${last.monthDay}`;
+}
+
+/**
  * The calendar day of an instant, in the browser's timezone.
  *
  * The event times are rendered in local time, so the day a event

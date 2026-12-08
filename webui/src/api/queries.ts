@@ -184,6 +184,8 @@ export interface TaskListQuery {
   to?: string;
   /** The end of the assignment window (`YYYY-MM-DD` day). */
   assigned_date_end?: string;
+  /** The start of the assigned window (a calendar day). */
+  assigned_date_start?: string;
   /** The start of the scheduled window (an ISO timestamp). */
   scheduled_start_start?: string;
   /** The end of the scheduled window (an ISO timestamp). */
@@ -212,6 +214,7 @@ export function useTaskList(query: TaskListQuery) {
         end: query.to ? `${query.to}T23:59:59Z` : undefined,
       },
       assigned_date: {
+        start: query.assigned_date_start,
         end: query.assigned_date_end,
       },
       scheduled_start: {

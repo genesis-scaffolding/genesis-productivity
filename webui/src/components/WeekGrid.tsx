@@ -1,26 +1,19 @@
-import { Link } from "react-router-dom";
-
-import type { EventOut } from "@/api/types";
-import { Button } from "@/components/ui/button";
-import { useMediaQuery, MD_UP } from "@/hooks/use-media-query";
-import { addDaysIso, currentMondayIso, eventTimeLabel, localDayOf, type WeekDay } from "@/lib/calendar";
+import type { EventOut, TaskOut } from "@/api/types";
+import { CalendarEvent } from "./CalendarEvent";
 import { cn } from "@/lib/utils";
-
-/**
- * The week grid.
- *
- * From `md` up the week is seven columns, one per day, each with its
- * heading and its events. Below `md` the same week is a one-column
- * agenda: the days follow each other, each with its heading and its
- * events. The two are different structures, so the layout is chosen
- * by the viewport (`useMediaQuery`) and not by a class alone.
- */
+import { addDaysIso, currentMondayIso, localDayOf, type WeekDay } from "@/lib/calendar";
 
 export interface WeekGridProps {
   /** The seven days of the week, from the Monday. */
   days: WeekDay[];
   /** The events of the week. */
   events: EventOut[];
+  /** The tasks assigned in the week, by the day they are assigned to. */
+  planned: Map<string, TaskOut[]>;
+  /** The day the strip has selected. */
+  selected?: string;
+  /** The day was chosen. */
+  onSelect?: (date: string) => void;
 }
 
 /** The events of one day, in the order they start. */
@@ -30,82 +23,56 @@ function eventsOfDay(events: EventOut[], day: WeekDay): EventOut[] {
     .sort((left, right) => left.start.localeCompare(right.start));
 }
 
-/** The card of one event. */
-function EventCard({ event }: { event: EventOut }) {
-  const time = eventTimeLabel(event.start, event.end);
-  return (
-    <div className="rounded-[var(--radius)] border border-line bg-panel p-2">
-      <p className="truncate text-body font-medium text-ink">
-        {event.task_id ? (
-          <Link
-            to={`/tasks/${encodeURIComponent(event.task_id)}`}
-            className="hover:underline"
-            title="Open the task"
-          >
-            {event.summary}
-          </Link>
-        ) : (
-          event.summary
-        )}
-      </p>
-      {time ? <p className="text-label text-ink-muted">{time}</p> : null}
-      {event.location ? <p className="truncate text-label text-ink-muted">{event.location}</p> : null}
-    </div>
-  );
-}
-
-/** The heading of one day. */
-function DayHeading({ day }: { day: WeekDay }) {
-  return (
-    <div className={cn("flex items-baseline gap-1.5", day.isToday && "text-brand")}>
-      <span className="text-body font-semibold">{day.label}</span>
-      <span className="text-body text-ink-muted">{day.dayNumber}</span>
-      {day.isToday ? <span className="text-label font-semibold uppercase">Today</span> : null}
-    </div>
-  );
-}
-
 /**
  * The week grid.
+ *
+ * Seven columns, one per day, each with its heading, its events and
+ * the tasks planned for it. The phone does not get this: it gets the
+ * strip and the day's plan, which is a different structure and not the
+ * same markup in a narrower box.
  */
-export function WeekGrid({ days, events }: WeekGridProps) {
-  const wide = useMediaQuery(MD_UP);
-
-  if (wide) {
-    return (
-      <div className="grid grid-cols-7 gap-2" data-layout="grid">
-        {days.map((day) => {
-          const dayEvents = eventsOfDay(events, day);
-          return (
-            <section key={day.date} className="min-w-0 space-y-2" data-day={day.date}>
-              <DayHeading day={day} />
-              {dayEvents.length === 0 ? (
-                <p className="text-label text-ink-muted">—</p>
-              ) : (
-                dayEvents.map((event) => <EventCard key={event.uid} event={event} />)
-              )}
-            </section>
-          );
-        })}
-      </div>
-    );
-  }
-
+export function WeekGrid({ days, events, planned, selected, onSelect }: WeekGridProps) {
   return (
-    <div className="space-y-4" data-layout="agenda">
+    <div className="grid grid-cols-7 gap-2" data-layout="grid">
       {days.map((day) => {
         const dayEvents = eventsOfDay(events, day);
+        const dayTasks = planned.get(day.date) ?? [];
+        const isSelected = selected === day.date;
         return (
-          <section key={day.date} className="min-w-0 space-y-2" data-day={day.date}>
-            <div className="flex items-baseline gap-2 border-b border-line pb-1">
-              <DayHeading day={day} />
-              <span className="text-label text-ink-muted">{day.monthDay}</span>
-            </div>
-            {dayEvents.length === 0 ? (
-              <p className="text-label text-ink-muted">Nothing scheduled.</p>
-            ) : (
-              dayEvents.map((event) => <EventCard key={event.uid} event={event} />)
-            )}
+          <section
+            key={day.date}
+            className={cn("min-w-0 space-y-2 rounded-[var(--radius)] p-1", isSelected && "bg-brand/5")}
+            data-day={day.date}
+          >
+            <button
+              type="button"
+              onClick={() => onSelect?.(day.date)}
+              className={cn(
+                "flex w-full items-baseline gap-1.5 rounded-[var(--radius-sm)] px-1 py-0.5 text-left",
+                day.isToday ? "text-brand" : "text-ink",
+              )}
+            >
+              <span className="text-body font-semibold">{day.label}</span>
+              <span className="text-body text-ink-muted">{day.dayNumber}</span>
+            </button>
+
+            {dayEvents.length === 0 && dayTasks.length === 0 ? (
+              <p className="px-1 text-label text-ink-muted">—</p>
+            ) : null}
+
+            {dayEvents.map((event) => (
+              <CalendarEvent key={event.uid} event={event} />
+            ))}
+
+            {dayTasks.length > 0 ? (
+              <ul className="space-y-0.5 px-1">
+                {dayTasks.map((task) => (
+                  <li key={task.uid} className="truncate text-label text-ink-muted">
+                    {task.title}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         );
       })}
@@ -114,7 +81,8 @@ export function WeekGrid({ days, events }: WeekGridProps) {
 }
 
 /**
- * The navigation of the week: Today, Previous and Next.
+ * The navigation of the week: the week on screen and the two
+ * buttons that move it.
  *
  * The week is the URL's `week` parameter, so the three buttons are
  * three links' worth of state and the browser's back button works.
@@ -131,29 +99,33 @@ export interface WeekNavigationProps {
 /** The navigation of the week. */
 export function WeekNavigation({ week, onWeekChange, caption }: WeekNavigationProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-body text-ink-muted">{caption}</p>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => onWeekChange(currentMondayIso())}>
-          Today
-        </Button>
-        <Button
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1">
+        <button
           type="button"
-          variant="outline"
-          size="sm"
           onClick={() => onWeekChange(addDaysIso(week, -7))}
+          aria-label="The previous week"
+          className="flex size-9 items-center justify-center rounded-full border border-line bg-panel text-ink-muted hover:bg-panel-muted"
         >
-          Previous week
-        </Button>
-        <Button
+          <span aria-hidden="true">‹</span>
+        </button>
+        <p className="text-body font-semibold whitespace-nowrap text-ink">{caption}</p>
+        <button
           type="button"
-          variant="outline"
-          size="sm"
           onClick={() => onWeekChange(addDaysIso(week, 7))}
+          aria-label="The next week"
+          className="flex size-9 items-center justify-center rounded-full border border-line bg-panel text-ink-muted hover:bg-panel-muted"
         >
-          Next week
-        </Button>
+          <span aria-hidden="true">›</span>
+        </button>
       </div>
+      <button
+        type="button"
+        onClick={() => onWeekChange(currentMondayIso())}
+        className="min-h-9 rounded-full border border-line bg-panel px-3 text-body whitespace-nowrap text-ink-muted hover:bg-panel-muted"
+      >
+        This week
+      </button>
     </div>
   );
 }

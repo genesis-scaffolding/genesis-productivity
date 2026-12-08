@@ -111,6 +111,13 @@
   --success: oklch(60% 0.14 150);
   --radius: 0.625rem;
 
+  /* The floating bar's shadow.
+     A shadow has to be painted in the ink, not in black: black on a
+     dark theme is invisible, and the bar is the one thing that
+     floats over the content, so it is the one thing that has to
+     separate itself from it. */
+  --bar-shadow: 0 10px 28px -10px oklch(24% 0.02 260 / 0.28);
+
   /* The colour of a hovered row.
      The row itself is painted with a half-transparent tint, so the
      columns scrolling under a pinned column showed through it. A
@@ -167,6 +174,7 @@
   --brand-ink: oklch(16% 0.02 260);
   --danger: oklch(68% 0.17 25);
   --success: oklch(72% 0.15 150);
+  --bar-shadow: 0 10px 28px -10px oklch(0% 0 0 / 0.65);
 }
 
 @layer base {

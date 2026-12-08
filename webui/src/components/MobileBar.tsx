@@ -30,12 +30,22 @@ export function MobileBar() {
   const navigate = useNavigate();
 
   return (
-    <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(1rem+env(safe-area-inset-bottom))] lg:hidden"
-      aria-label="Main navigation"
-    >
+    <>
+      {/* The fade under the bar.
+          A shadow alone does not separate a floating bar from a page
+          that scrolls under it: the content arrives at the bar's edge
+          at full contrast. The fade lets the content go quiet as it
+          goes under. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-canvas via-canvas/70 to-transparent lg:hidden"
+      />
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(1rem+env(safe-area-inset-bottom))] lg:hidden"
+        aria-label="Main navigation"
+      >
       <div className="pointer-events-auto flex items-center gap-2">
-        <nav className="flex items-center gap-0.5 rounded-full border border-line bg-panel p-1 shadow-lg shadow-black/5">
+        <nav className="flex items-center gap-0.5 rounded-full border border-line bg-panel p-1 shadow-[var(--bar-shadow)]">
           {PRIMARY_NAV.map((item) => (
             <NavLink
               key={item.to}
@@ -66,13 +76,14 @@ export function MobileBar() {
 
         <Button
           size="icon"
-          className="size-14 min-h-14 min-w-14 rounded-full shadow-lg shadow-black/10"
+          className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
           aria-label="Add a task"
           onClick={() => navigate("/tasks?new=1")}
         >
           <Plus aria-hidden="true" className="size-6" />
         </Button>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

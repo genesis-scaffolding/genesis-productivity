@@ -5,28 +5,21 @@
 // fit its cell, does the table scroll inside its own frame, and do
 // the sticky columns stay put when it does.
 //
-//   node tools/table-probe.mjs <baseUrl> <cookieValue> [route...]
+//   node tools/table-probe.mjs [route...]
 //
 // It exits non-zero and names the check that failed, so it is a test
 // and not a report.
 
-import { chromium } from "/home/gentran/Documents/iegems-website/tools/slideforge/node_modules/playwright-chromium/index.mjs";
+import { openApp } from "./browser.mjs";
 
-const [, , baseUrl, cookieValue, ...routes] = process.argv;
-
-if (!baseUrl || !cookieValue) {
-  console.error("usage: node table-probe.mjs <baseUrl> <cookie> [route...]");
-  process.exit(2);
-}
+const routes = process.argv.slice(2);
 
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
 // The widths: one above the table breakpoint (1344px), so the table
 // is really measured, and the ones below it, where the rows are
 // cards.
 const WIDTHS = [1920, 1440, 1280];
-const host = new URL(baseUrl).hostname;
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
 let failures = 0;
 
 function check(ok, message) {
@@ -42,19 +35,9 @@ for (const width of WIDTHS) {
   // table's selection checkbox up to 44 by 44 inside a 40px cell,
   // which the cell clipped into a rectangle.
   for (const touch of [false, true]) {
-  const context = await browser.newContext({
-    viewport: { width, height: 900 },
-    isMobile: touch,
-    hasTouch: touch,
-  });
-  await context.addCookies([
-    { name: "genesis_session", value: cookieValue, domain: host, path: "/", secure: false, httpOnly: true },
-  ]);
-
-  for (const route of PAGES) {
-    const page = await context.newPage();
-    await page.goto(baseUrl + route, { waitUntil: "networkidle" });
-    await page.waitForTimeout(900);
+    for (const route of PAGES) {
+    const app = await openApp({ route, width, height: 900, touch });
+    const page = app.page;
 
     const before = await page.evaluate(() => {
       const table = document.querySelector("table");
@@ -99,7 +82,7 @@ for (const width of WIDTHS) {
       // Below the table breakpoint the rows are cards, so there is no
       // table to measure.
       console.log(`${String(width).padStart(4)} ${route.padEnd(8)} cards (no table)`);
-      await page.close();
+      await app.close();
       continue;
     }
 
@@ -172,13 +155,10 @@ for (const width of WIDTHS) {
       check(!box.over, `the selection checkbox (${box.w}px) is wider than its cell (${box.cell}px)`);
     }
 
-    await page.close();
-  }
-  await context.close();
+    await app.close();
+    }
   }
 }
-
-await browser.close();
 
 if (failures > 0) {
   console.log(`\nFAIL: ${failures} check(s) failed.`);

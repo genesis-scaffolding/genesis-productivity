@@ -137,6 +137,82 @@ prod:  ## Build the SPA and serve it from FastAPI
 	uv run uvicorn genesis.api.app:app --host $(API_HOST) --port $(API_PORT)
 
 # -----------------------------------------------------------------------------
+# The dev instance
+# -----------------------------------------------------------------------------
+#
+# The dev instance is what an agent (or a human) looks at while the
+# web UI is being worked on. It holds FAKE data only: the fixture in
+# docs/dev-fixture.json is committed, and `make dev-reset` puts the
+# instance back to it. It never reads or writes a real instance, which
+# is what makes it safe to bind to 0.0.0.0 and hand the URL to
+# someone on the LAN.
+#
+# The SPA is served by vite's dev server, which proxies /api and
+# /health to the API, so the browser sees one origin and the cookie
+# works exactly as it does in production. There is no build step in
+# the loop, so there is no stale bundle to be fooled by.
+#
+# See docs/webui-dev-workflow.md for the whole procedure.
+
+DEV_HOME ?= .dev/home
+DEV_API_PORT ?= 8767
+DEV_VITE_PORT ?= 5173
+DEV_DAV_PORT ?= 5237
+DEV_HOST ?= 0.0.0.0
+DEV_SHOTS ?= .dev/screens
+WIDTHS ?= 390,768,1024,1280,1440
+
+export DEV_HOME DEV_API_PORT DEV_VITE_PORT DEV_DAV_PORT DEV_HOST
+
+dev-seed:  ## Seed the dev instance with the fixture (docs/dev-fixture.json)
+	@uv run python scripts/dev_seed.py --home $(DEV_HOME)
+
+dev-reset:  ## Put the dev instance back to the fixture
+	@scripts/dev_server.sh stop
+	@uv run python scripts/dev_seed.py --home $(DEV_HOME) --reset
+
+dev-up:  ## Start the dev instance (the API and the SPA)
+	@test -f $(DEV_HOME)/DEV-INSTANCE || $(MAKE) dev-seed
+	@DEV_HOME=$(abspath $(DEV_HOME)) scripts/dev_server.sh start
+
+dev-down:  ## Stop the dev instance
+	@DEV_HOME=$(abspath $(DEV_HOME)) scripts/dev_server.sh stop
+
+dev-info:  ## Print where the dev instance is and how to talk to it
+	@DEV_HOME=$(abspath $(DEV_HOME)) scripts/dev_server.sh status
+
+dev-cookie:  ## Print a session cookie for the dev user
+	@XDG_DATA_HOME=$(abspath $(DEV_HOME))/share uv run python -c \
+		"from genesis.session.cookie import sign_session; print(sign_session('dev_user'))"
+
+webui-browser:  ## Install the browser Playwright drives (once per machine)
+	@npx playwright install chromium
+
+webui-shot:  ## Screenshot the dev instance (ROUTE=/tasks WIDTHS=390,1440)
+	@mkdir -p $(DEV_SHOTS)
+	@GENESIS_DEV_URL=http://127.0.0.1:$(DEV_VITE_PORT) \
+	 GENESIS_DEV_SHOTS=$(DEV_SHOTS) \
+	 GENESIS_DEV_WIDTHS="$(WIDTHS)" \
+	 GENESIS_DEV_COOKIE="$$($(MAKE) --no-print-directory dev-cookie)" \
+	 node tools/screenshot.mjs $(ROUTE)
+
+# The probes. They drive the dev instance in a real browser and assert
+# what a unit test cannot see: that a header fits its cell, that the
+# frame never scrolls, that the sticky columns stay put. They are a
+# net under the screenshots, not a replacement for them.
+PROBE_ENV = GENESIS_DEV_URL=http://127.0.0.1:$(DEV_VITE_PORT) \
+	GENESIS_DEV_COOKIE="$$($(MAKE) --no-print-directory dev-cookie)"
+
+webui-probe:  ## Run every browser probe against the dev instance
+	@$(PROBE_ENV) node tools/frame-probe.mjs $(ROUTES)
+	@$(PROBE_ENV) node tools/table-probe.mjs $(ROUTES)
+	@$(PROBE_ENV) node tools/scroll-probe.mjs $(ROUTES)
+
+webui-shot-bulk:  ## Screenshot the bulk bar (the selection and the action surface)
+	@mkdir -p $(DEV_SHOTS)
+	@$(PROBE_ENV) GENESIS_DEV_SHOTS=$(DEV_SHOTS) node tools/screenshot-bulk.mjs $(ROUTE)
+
+# -----------------------------------------------------------------------------
 # Utility
 # -----------------------------------------------------------------------------
 

@@ -6,54 +6,27 @@
 // two pictures per width: the bar with the selection, and the action
 // surface the phone's bar opens.
 //
-//   node screenshot-bulk.mjs <baseUrl> <cookieValue> <outDir> [route...]
+//   node tools/screenshot-bulk.mjs [route...]
 //
 // The cookie is minted by the repo's own signing code.
 
-import { chromium } from "/home/gentran/Documents/iegems-website/tools/slideforge/node_modules/playwright-chromium/index.mjs";
+import { openApp } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const [, , baseUrl, cookieValue, outDir, ...routes] = process.argv;
-
-if (!baseUrl || !cookieValue || !outDir) {
-  console.error("usage: node screenshot-bulk.mjs <baseUrl> <cookie> <outDir> [route...]");
-  process.exit(2);
-}
+const routes = process.argv.slice(2);
 
 const WIDTHS = [390, 768, 1024, 1280, 1440];
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
+const outDir = process.env.GENESIS_DEV_SHOTS ?? ".dev/screens";
 
-const host = new URL(baseUrl).hostname;
 mkdirSync(outDir, { recursive: true });
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
-
 for (const width of WIDTHS) {
-  const context = await browser.newContext({
-    viewport: { width, height: 900 },
-    deviceScaleFactor: 1,
-  });
-  await context.addCookies([
-    {
-      name: "genesis_session",
-      value: cookieValue,
-      domain: host,
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-    },
-  ]);
-  const page = await context.newPage();
-
   for (const route of PAGES) {
+    const app = await openApp({ route, width, touch: width < 900 });
+    const page = app.page;
     const slug = route === "/" ? "index" : route.replace(/^\//, "").replace(/\//g, "-");
-    try {
-      await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle", timeout: 30000 });
-    } catch {
-      // A page that never goes idle is still worth a picture.
-    }
-    await page.waitForTimeout(700);
 
     // The selection: the checkbox is the first thing of every row.
     // The card layout and the table layout are both in the DOM, so
@@ -125,9 +98,7 @@ for (const width of WIDTHS) {
           `  surface: ${surface ? `${surface.placement} ${surface.width}x${surface.height} rows:${surface.rows} scroller:${surface.scroller}` : "none"}`,
       );
     }
+    await app.close();
   }
-  await context.close();
 }
-
-await browser.close();
 console.log("done");

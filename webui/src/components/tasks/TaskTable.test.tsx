@@ -189,7 +189,34 @@ describe("the task table's selection", () => {
  *
  * The card names the task and links to it, and it always shows the
  * status badge and the deadline (plan 7.7).
- */describe("the task table's cards", () => {
+ *//**
+ * The phone.
+ *
+ * The phone draws the list automatically: a table on a phone is a
+ * table that scrolls sideways and a finger has to hunt for the column
+ * it wants.
+ */
+describe("the task table on a phone", () => {
+  it("draws the cards even when the reader asked for the table", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "table");
+
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+  });
+});
+
+describe("the task table's cards", () => {
   it("renders the title as the card's heading", () => {
     renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 

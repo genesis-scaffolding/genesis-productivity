@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { DataTable, tableMinWidth, type Column } from "@/components/table/DataTable";
-import { ViewModeToggle } from "@/components/ViewModeToggle";
+import { ViewModeButton } from "@/components/ViewModeButton";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,7 +24,7 @@ import {
 import { useToast } from "@/providers/toast-provider";
 import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
 import { useViewMode } from "@/hooks/use-view-mode";
-import type { ViewChoice } from "@/lib/view-mode";
+import type { ViewChoice, ViewMode } from "@/lib/view-mode";
 import type { SortSpec } from "@/lib/query-params";
 import {
   DEFAULT_TASK_COLUMNS,
@@ -447,10 +447,23 @@ export function TaskTable({
   // table's own minimum width, and cards when it is not. The list's
   // owner measures the column it is in, so a sidebar that collapses
   // gives the list the room it was waiting for.
-  const { mode, containerRef } = useViewMode({
+  const { mode, autoMode, containerRef } = useViewMode({
     choice: view,
     minWidth: tableMinWidth(allColumns, selectable) ?? 0,
   });
+
+  /**
+   * The button offers the other view.
+   *
+   * It writes the automatic behaviour when that would give the view
+   * it offers, so the automatic behaviour is always one click away:
+   * a list that is drawn as cards because the reader asked for the
+   * cards is one click from the list deciding again.
+   */
+  function chooseOtherView() {
+    const other: ViewMode = mode === "table" ? "cards" : "table";
+    onViewChange?.(other === autoMode ? "auto" : other);
+  }
 
   // The selection survives a page change and a filter change, so the
   // selected tasks are not always the tasks on the page. The ones
@@ -471,7 +484,7 @@ export function TaskTable({
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
         </p>
         <div className="flex items-center gap-2">
-          {onViewChange ? <ViewModeToggle choice={view} onChange={onViewChange} /> : null}
+          {onViewChange ? <ViewModeButton mode={mode} onChange={chooseOtherView} /> : null}
           <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" size="sm">

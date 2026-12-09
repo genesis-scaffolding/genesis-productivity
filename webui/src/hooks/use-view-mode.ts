@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
+import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
 import type { ViewChoice, ViewMode } from "@/lib/view-mode";
 
 export type { ViewMode };
@@ -14,6 +15,8 @@ export interface ViewModeOptions {
 export interface ViewModeState {
   /** The way the list is drawn. */
   mode: ViewMode;
+  /** The way the list is drawn when the list decides. */
+  autoMode: ViewMode;
   /** The ref of the element that holds the list. It is the one measured. */
   containerRef: RefObject<HTMLDivElement | null>;
 }
@@ -43,6 +46,13 @@ export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeStat
   // right one.
   const [fits, setFits] = useState(true);
 
+  // The phone has no table.
+  //
+  // A table on a phone is a table that scrolls sideways, and a finger
+  // has to hunt for the column it wants. The phone's list is the
+  // cards, whatever the URL says.
+  const phone = !useMediaQuery(MD_UP);
+
   const measure = useCallback(() => {
     const element = containerRef.current;
     if (!element) return;
@@ -63,7 +73,9 @@ export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeStat
     return () => observer.disconnect();
   }, [measure]);
 
-  const mode: ViewMode = choice === "auto" ? (fits ? "table" : "cards") : choice;
+  const autoMode: ViewMode = fits ? "table" : "cards";
+  const mode: ViewMode =
+    phone && choice === "table" ? "cards" : choice === "auto" ? autoMode : choice;
 
-  return { mode, containerRef };
+  return { mode, autoMode, containerRef };
 }

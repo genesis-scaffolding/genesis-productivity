@@ -59,26 +59,13 @@ export function viewChoiceToSearchParams(
   return next;
 }
 
-/** The name of a choice, for the control that makes it. */
-export function viewChoiceLabel(choice: ViewChoice): string {
-  switch (choice) {
-    case "table":
-      return "Table";
-    case "cards":
-      return "Cards";
-    default:
-      return "Auto";
-  }
-}
-
-/** What a choice means, for the screen reader. */
-export function viewChoiceDescription(choice: ViewChoice): string {
-  switch (choice) {
-    case "table":
-      return "Show the list as a table.";
-    case "cards":
-      return "Show the list as cards.";
-    default:
-      return "Show the list as a table when it has the room, and as cards when it does not.";
-  }
+/**
+ * The name of a way of drawing a list, for the button that offers it.
+ *
+ * The button names the view it offers, so a list that is drawn as a
+ * table offers the cards, and a list that is drawn as cards offers
+ * the table.
+ */
+export function viewModeLabel(mode: ViewMode): string {
+  return mode === "table" ? "Table view" : "Card view";
 }

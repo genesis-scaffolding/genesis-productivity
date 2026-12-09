@@ -1,4 +1,4 @@
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreVertical, Plus } from "lucide-react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
@@ -81,7 +81,7 @@ export function MobileBar() {
             aria-label="Menu"
             onClick={() => setMobileNavOpen(true)}
           >
-            <MoreHorizontal aria-hidden="true" className="size-4" />
+            <MoreVertical aria-hidden="true" className="size-4" />
           </Button>
         </nav>
 

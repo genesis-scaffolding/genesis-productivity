@@ -8,7 +8,7 @@ import type { ActiveSession } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useTicker } from "@/hooks/use-ticker";
-import { clockTone, elapsedSeconds, formatClock, sessionLabel, sessionSeconds } from "@/lib/focus";
+import { clockUrgency, elapsedSeconds, formatClock, sessionLabel, sessionSeconds, type ClockUrgency } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/providers/toast-provider";
 
@@ -80,7 +80,7 @@ export function FocusClock({ onlyWhenRunning = false }: FocusClockProps = {}) {
       session={session}
       now={now}
       seconds={sessionSeconds(session, now)}
-      tone={clockTone(session, now)}
+      tone={clockUrgency(session, now)}
       extra={sessions.length - 1}
       compact={onFocusPage}
     />
@@ -94,8 +94,8 @@ interface FocusPillProps {
   now: number;
   /** The number the clock shows. */
   seconds: number;
-  /** The tone of the clock. */
-  tone: "normal" | "warn" | "over";
+  /** The urgency of the clock. */
+  tone: ClockUrgency;
   /** The number of other running sessions. */
   extra: number;
   /** The compact form: no label, no stop control. */
@@ -150,7 +150,11 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
           aria-hidden="true"
           className={cn(
             "size-2 shrink-0 rounded-full",
-            tone === "over" ? "bg-danger" : tone === "warn" ? "bg-amber-500" : "bg-brand",
+            tone === "over" || tone === "overrun"
+              ? "bg-danger"
+              : tone === "ending" || tone === "long"
+                ? "bg-amber-500"
+                : "bg-brand",
           )}
         />
         {/* The label is dropped below lg: the top bar stays one row. */}
@@ -160,7 +164,11 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
         <span
           className={cn(
             "font-mono text-label tabular-nums",
-            tone === "over" ? "text-danger" : tone === "warn" ? "text-amber-600 dark:text-amber-400" : "text-ink",
+            tone === "over" || tone === "overrun"
+              ? "text-danger"
+              : tone === "ending" || tone === "long"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-ink",
           )}
         >
           {formatClock(seconds)}

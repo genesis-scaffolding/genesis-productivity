@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ActiveSession } from "@/api/types";
 
 import {
-  clockTone,
+  clockUrgency,
   countdownProgress,
   elapsedSeconds,
   formatClock,
@@ -81,15 +81,27 @@ describe("the focus clock's arithmetic", () => {
       due: "2026-09-05T11:00:00.000Z",
     });
 
-    expect(clockTone(countdown, NOW)).toBe("normal");
+    expect(clockUrgency(countdown, NOW)).toBe("calm");
     // Four minutes left.
-    expect(clockTone(countdown, NOW + 56 * 60 * 1000)).toBe("warn");
+    expect(clockUrgency(countdown, NOW + 56 * 60 * 1000)).toBe("ending");
     // The countdown is over.
-    expect(clockTone(countdown, NOW + 61 * 60 * 1000)).toBe("over");
+    expect(clockUrgency(countdown, NOW + 61 * 60 * 1000)).toBe("over");
   });
 
-  it("keeps a countup session in the normal tone", () => {
-    expect(clockTone(session(), NOW)).toBe("normal");
+  it("keeps a short countup session in the calm urgency", () => {
+    // It started ten minutes ago.
+    const short = session({ start: "2026-09-05T09:50:00.000Z" });
+    expect(clockUrgency(short, NOW)).toBe("calm");
+  });
+
+  it("calls a long countup long, and a longer one overrun", () => {
+    // Half an hour on.
+    const half = session({ start: "2026-09-05T09:30:00.000Z" });
+    expect(clockUrgency(half, NOW)).toBe("long");
+
+    // Ninety minutes on.
+    const long = session({ start: "2026-09-05T08:30:00.000Z" });
+    expect(clockUrgency(long, NOW)).toBe("overrun");
   });
 
   it("formats the clock as minutes and seconds, or hours", () => {

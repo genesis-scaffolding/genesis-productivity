@@ -44,6 +44,25 @@ export interface EditorProps {
 }
 
 /**
+ * What a column's render knows about the row it is drawing.
+ *
+ * `selected` is whether this row is in the selection.
+ *
+ * `selecting` is whether a selection is in progress at all. A
+ * selection that is not empty turns the row's widgets off: the
+ * title stops being a link, the row's menu stops opening and the
+ * editable cells stop being buttons. A tap that was meant for a
+ * task then lands on the selection instead, and a mistap cannot
+ * open a task or start an edit.
+ */
+export interface RowContext {
+  /** The row is in the selection. */
+  selected: boolean;
+  /** A selection is in progress. */
+  selecting: boolean;
+}
+
+/**
  * The editing contract of one column.
  *
  * The generic table owns the mechanics of an edit: the draft lives in
@@ -80,7 +99,7 @@ export interface Column<T> {
   /** The field the server sorts by. Absent means the column is not sortable. */
   sortKey?: string;
   /** Render the cell. */
-  render: (row: T, ctx: { selected: boolean }) => ReactNode;
+  render: (row: T, ctx: RowContext) => ReactNode;
   /** The column is editable in the cell. */
   edit?: ColumnEdit<T>;
   /**
@@ -176,7 +195,7 @@ export interface Column<T> {
    * `truncate`d render cannot wrap at all. The card layout asks for
    * its own render when it needs one.
    */
-  cardRender?: (row: T, ctx: { selected: boolean }) => ReactNode;
+  cardRender?: (row: T, ctx: RowContext) => ReactNode;
 }
 
 export interface DataTableProps<T> {
@@ -220,6 +239,16 @@ export interface DataTableProps<T> {
   selectedIds?: ReadonlySet<string>;
   /** The selection change. */
   onSelectionChange?: (ids: Set<string>) => void;
+  /**
+   * A selection is in progress, so the rows' widgets are inert.
+   *
+   * The caller knows: the selection is its own, or the table's, and
+   * the table only sees the set. While a selection is not empty the
+   * title is not a link, the row's menu does not open and the
+   * editable cells are not buttons, so a tap lands on the selection
+   * and not on the task.
+   */
+  selecting?: boolean;
   /** The rows are loading. */
   loading?: boolean;
   /** The state of a table with no rows. */
@@ -374,6 +403,7 @@ export function DataTable<T>({
   selectable = false,
   selectedIds,
   onSelectionChange,
+  selecting = false,
   loading = false,
   emptyState,
   density = "comfortable",
@@ -397,6 +427,25 @@ export function DataTable<T>({
     }
     setDisplayRows(rows);
   }, [rows]);
+
+  // A selection that starts while a cell is being edited abandons the
+  // edit.
+  //
+  // The cell is inert while the selection is in progress, so the
+  // editor cannot be finished and the draft would be stranded: the
+  // cell would show its value and the draft would wait behind it.
+  //
+  // The edit is adjusted while the component renders, not in an
+  // effect: an effect would be a second render with the stale edit
+  // still in place, and this is the render that must not show it.
+  const [wasSelecting, setWasSelecting] = useState(selecting);
+  if (selecting !== wasSelecting) {
+    setWasSelecting(selecting);
+    if (selecting) {
+      setEditing(null);
+      setDraft("");
+    }
+  }
 
   const selected = selectedIds ?? new Set<string>();
   const pageIds = displayRows.map((row) => getRowId(row));
@@ -702,7 +751,7 @@ export function DataTable<T>({
                           )}
                           style={stickyStyle(column)}
                         >
-                          {editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
+                          {!selecting && editing?.rowId === rowId && editing.columnId === column.id && column.edit ? (
                             column.edit.editor ? (
                               column.edit.editor({
                                 value: draft,
@@ -729,16 +778,16 @@ export function DataTable<T>({
                                 }}
                               />
                             )
-                          ) : column.edit ? (
+                          ) : column.edit && !selecting ? (
                             <button
                               type="button"
                               className="w-full rounded-[var(--radius-sm)] py-0.5 text-left hover:bg-panel-muted"
                               onClick={() => startEdit(row, column)}
                             >
-                              {column.render(row, { selected: isSelected })}
+                              {column.render(row, { selected: isSelected, selecting })}
                             </button>
                           ) : (
-                            column.render(row, { selected: isSelected })
+                            column.render(row, { selected: isSelected, selecting })
                           )}
                         </TableCell>
                       ))}
@@ -755,9 +804,13 @@ export function DataTable<T>({
           not rendered, so the sort would be unreachable without it.
           It is outside the card grid: a grid would give it a cell of
           its own, and the first card would start in the second
-          column, beside a sort control with an empty cell under it. */}
+          column, beside a sort control with an empty cell under it.
+
+          It does not stick. A sticky bar sits at the top of the
+          scroller, which is where the focus clock floats, and the two
+          fought over the same strip of screen. */}
       {sortableColumns.length > 0 ? (
-          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur table:hidden">
+          <div className="-mx-3 px-3 py-2 table:hidden">
             <div className="flex items-center gap-2">
               <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
               <Select
@@ -867,12 +920,12 @@ export function DataTable<T>({
                 {isSelected ? (
                   <span
                     aria-hidden="true"
-                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
+                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
                   >
                     <Check aria-hidden="true" className="size-3" />
                   </span>
                 ) : null}
-                <div className={cn("min-w-0 flex-1 space-y-2", selectable && "pr-7")}>
+                <div className="min-w-0 flex-1 space-y-2">
                   {/* The heading row: the row's identity, and the
                       row's menu in the corner. */}
                   <div className="flex items-start gap-2">
@@ -880,10 +933,15 @@ export function DataTable<T>({
                         the row itself, so the card is openable with a
                         middle click (ADR-037 section 6.5 A). It is not
                         an editable cell here: the table branch owns
-                        the editing, the card branch owns the reading. */}
+                        the editing, the card branch owns the reading.
+
+                        While a selection is in progress the heading
+                        is not a link: a tap on it selects the row
+                        instead of opening the task. The link's own
+                        box is kept, so the card does not move. */}
                     {headingColumn ? (
                       <h3 className="min-w-0 flex-1 text-lead leading-snug font-semibold text-ink">
-                        {headingColumn.cardHref ? (
+                        {headingColumn.cardHref && !selecting ? (
                           <Link
                             to={headingColumn.cardHref(row)}
                             className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
@@ -896,13 +954,19 @@ export function DataTable<T>({
                             <span className="min-w-0 break-words">
                               {(headingColumn.cardRender ?? headingColumn.render)(row, {
                                 selected: isSelected,
+                                selecting,
                               })}
                             </span>
                           </Link>
                         ) : (
-                          (headingColumn.cardRender ?? headingColumn.render)(row, {
-                            selected: isSelected,
-                          })
+                          <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
+                            <span className="min-w-0 break-words">
+                              {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                                selected: isSelected,
+                                selecting,
+                              })}
+                            </span>
+                          </span>
                         )}
                       </h3>
                     ) : null}
@@ -914,6 +978,7 @@ export function DataTable<T>({
                       <div className="-mt-1 shrink-0">
                         {(cornerColumn.cardRender ?? cornerColumn.render)(row, {
                           selected: isSelected,
+                          selecting,
                         })}
                       </div>
                     ) : null}
@@ -932,6 +997,7 @@ export function DataTable<T>({
                         // is a card with a hole in it.
                         const content = (column.cardRender ?? column.render)(row, {
                           selected: isSelected,
+                          selecting,
                         });
                         if (content === null || content === undefined || content === "") return null;
                         return <Pill key={column.id}>{content}</Pill>;
@@ -962,7 +1028,7 @@ export function DataTable<T>({
                       <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
                         {column.header}
                       </span>
-                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected })}</span>
+                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected, selecting })}</span>
                     </div>
                   ))}
                 </div>

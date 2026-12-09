@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
@@ -271,6 +271,18 @@ export function TaskTable({
   const callerOwnsSelection = callerSelectedIds !== undefined && callerSelectionChange !== undefined;
   const effectiveSelectedIds = callerOwnsSelection ? callerSelectedIds : ownSelectedIds;
 
+  // A selection is in progress.
+  //
+  // While the selection is not empty, the rows' widgets are off: the
+  // title is not a link, the row's menu does not open and the
+  // editable cells are not buttons. A tap that was meant for a task
+  // then lands on the selection, and a mistap cannot open a task or
+  // start an edit.
+  //
+  // The flag is derived from the selection, so it cannot go stale: it
+  // is true on the same render the selection is.
+  const isSelecting = effectiveSelectedIds.size > 0;
+
   function changeSelection(ids: Set<string>) {
     if (callerOwnsSelection && callerSelectionChange) {
       callerSelectionChange(ids);
@@ -354,46 +366,60 @@ export function TaskTable({
     // The row's menu stays at the right edge: it is the row's most
     // used affordance and it must not scroll out of reach.
     sticky: "right",
-    render: (task) => (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`The actions of ${task.title}`}>
-            <MoreHorizontal aria-hidden="true" className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem asChild>
-            <Link to={openHref(task)}>Open</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
-            <Play aria-hidden="true" className="size-4" />
-            Focus
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setLoggingTask(task)}>
-            <SquarePen aria-hidden="true" className="size-4" />
-            Log session
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link
-              to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
-                `${location.pathname}${location.search}`,
-              )}`}
+    // While a selection is in progress the menu does not open: a tap
+    // on the dots would land on the row's menu instead of on the
+    // selection. The button stays where it is and goes quiet.
+    render: (task, ctx) =>
+      ctx.selecting ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          disabled
+          aria-label={`The actions of ${task.title}`}
+        >
+          <MoreVertical aria-hidden="true" className="size-4" />
+        </Button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`The actions of ${task.title}`}>
+              <MoreVertical aria-hidden="true" className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <Link to={openHref(task)}>Open</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
+              <Play aria-hidden="true" className="size-4" />
+              Focus
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setLoggingTask(task)}>
+              <SquarePen aria-hidden="true" className="size-4" />
+              Log session
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
+                  `${location.pathname}${location.search}`,
+                )}`}
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Edit
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-danger"
+              onSelect={() => setDeletingTask(task)}
             >
-              <Pencil aria-hidden="true" className="size-4" />
-              Edit
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-danger"
-            onSelect={() => setDeletingTask(task)}
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ),
+              <Trash2 aria-hidden="true" className="size-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
   };
 
   const allColumns = [...visibleColumns, actionsColumn];
@@ -468,6 +494,7 @@ export function TaskTable({
         selectable={selectable}
         selectedIds={effectiveSelectedIds}
         onSelectionChange={changeSelection}
+        selecting={isSelecting}
         loading={loading}
         density={density}
         caption={caption}

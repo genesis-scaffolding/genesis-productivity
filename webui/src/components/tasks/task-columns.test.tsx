@@ -361,7 +361,7 @@ describe("the card render of the task columns", () => {
     const title = columns.find((column) => column.id === "title");
 
     expect(title?.cardRender).toBeDefined();
-    const rendered = render(<>{title?.cardRender?.(TASK, { selected: false })}</>);
+    const rendered = render(<>{title?.cardRender?.(TASK, { selected: false, selecting: false })}</>);
 
     // A truncated title cannot wrap, and a nowrap title runs past the
     // card's edge.
@@ -378,8 +378,26 @@ describe("the card render of the task columns", () => {
     });
     const title = columns.find((column) => column.id === "title");
 
-    const rendered = render(<>{title?.render(TASK, { selected: false })}</>);
+    const rendered = render(<>{title?.render(TASK, { selected: false, selecting: false })}</>);
     expect(rendered.container.querySelector(".truncate")).not.toBeNull();
+  });
+
+  it("makes the title inert while a selection is in progress", () => {
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: false,
+      onPatch: vi.fn(),
+      openHref: (task) => `/tasks/${task.uid}`,
+    });
+    const title = columns.find((column) => column.id === "title");
+
+    const rendered = render(<>{title?.render(TASK, { selected: false, selecting: true })}</>);
+
+    // The title keeps its text and its place, and it is not a link: a
+    // tap on it must not open the task while a selection is in
+    // progress.
+    expect(rendered.container.textContent).toContain(TASK.title);
+    expect(rendered.container.querySelector("a")).toBeNull();
   });
 });
 

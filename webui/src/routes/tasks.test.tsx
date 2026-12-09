@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -77,12 +78,14 @@ function renderTasks(entry = "/tasks") {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[entry]}>
-        <ToastProvider>
-          <Tasks />
-          <LocationProbe />
-        </ToastProvider>
-      </MemoryRouter>
+      <LayoutProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <ToastProvider>
+            <Tasks />
+            <LocationProbe />
+          </ToastProvider>
+        </MemoryRouter>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 }

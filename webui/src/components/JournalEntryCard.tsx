@@ -16,7 +16,7 @@ export interface JournalEntryCardProps {
 /**
  * One journal entry, as a row of the list.
  *
- * The card is a link, not a button: the entry has its own URL
+ * The card is a link: the entry has its own URL
  * (`/journal/<uid>`), so it can be middle-clicked, copied and shared.
  */
 export function JournalEntryCard({ entry, returnTo }: JournalEntryCardProps) {
@@ -30,10 +30,10 @@ export function JournalEntryCard({ entry, returnTo }: JournalEntryCardProps) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{journalTypeLabel(entry.type)}</Badge>
-        <span className="text-xs text-ink-muted">{formatDate(entry.date)}</span>
+        <span className="text-label text-ink-muted">{formatDate(entry.date)}</span>
       </div>
-      <p className="mt-1 text-sm font-medium text-ink">{entry.title ?? "Untitled entry"}</p>
-      {excerpt ? <p className="mt-1 line-clamp-2 text-sm text-ink-muted">{excerpt}</p> : null}
+      <p className="mt-1 text-body font-medium text-ink">{entry.title ?? "Untitled entry"}</p>
+      {excerpt ? <p className="mt-1 line-clamp-2 text-body text-ink-muted">{excerpt}</p> : null}
     </Link>
   );
 }

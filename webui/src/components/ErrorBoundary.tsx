@@ -36,9 +36,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div role="alert" className="flex flex-col items-start gap-3 rounded-[var(--radius)] border border-danger/40 bg-panel p-6">
         <div className="flex items-center gap-2 text-danger">
           <AlertTriangle aria-hidden="true" className="size-5" />
-          <h2 className="text-sm font-semibold">This page failed to render</h2>
+          <h2 className="text-body font-semibold">This page failed to render</h2>
         </div>
-        <p className="text-sm text-ink-muted">{message}</p>
+        <p className="text-body text-ink-muted">{message}</p>
         <Button variant="secondary" size="sm" className="h-11 sm:h-9" onClick={this.reset}>
           Try again
         </Button>

@@ -41,7 +41,7 @@ export function ContactCard({ contact, returnTo, onEdit, onDelete }: ContactCard
             </Link>
           </p>
           {contact.organization ? (
-            <p className="truncate text-sm text-ink-muted">{contact.organization}</p>
+            <p className="truncate text-body text-ink-muted">{contact.organization}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -66,7 +66,7 @@ export function ContactCard({ contact, returnTo, onEdit, onDelete }: ContactCard
         </div>
       </div>
 
-      <dl className="mt-2 space-y-0.5 text-sm text-ink-muted">
+      <dl className="mt-2 space-y-0.5 text-body text-ink-muted">
         {email ? (
           <div className="flex gap-2">
             <dt className="shrink-0">Email</dt>

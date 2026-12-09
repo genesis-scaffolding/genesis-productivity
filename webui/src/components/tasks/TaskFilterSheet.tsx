@@ -44,8 +44,8 @@ export interface TaskFilterSheetProps {
  * that opens this sheet - so the filters live here, in a place a
  * thumb can reach.
  *
- * The sheet holds the controls as lists, not as popovers: a popover
- * inside a sheet would fight the sheet's focus trap.
+ * The sheet holds the controls as lists. A popover inside a sheet
+ * would fight the sheet's focus trap.
  */
 export function TaskFilterSheet({
   open,
@@ -67,7 +67,7 @@ export function TaskFilterSheet({
       <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl">
         <SheetHeader className="gap-1 border-b border-line p-4">
           <SheetTitle>Filters</SheetTitle>
-          <SheetDescription className="text-xs text-ink-muted">
+          <SheetDescription className="text-label text-ink-muted">
             What the task list shows.
           </SheetDescription>
         </SheetHeader>

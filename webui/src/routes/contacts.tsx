@@ -28,7 +28,7 @@ import { useToast } from "@/providers/toast-provider";
  * returns to the list with its filter intact.
  *
  * Every contact has its own URL (`/contacts/<uid>`), so a contact is
- * a link and not a button that calls the router.
+ * a link.
  */
 
 /** The page size of the list. */
@@ -177,7 +177,7 @@ export function Contacts() {
       )}
 
       {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
           <span>
             Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
           </span>

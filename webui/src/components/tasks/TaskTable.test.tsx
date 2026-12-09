@@ -5,7 +5,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskOut } from "@/api/types";
+import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { TaskTable } from "./TaskTable";
@@ -51,10 +53,8 @@ const TASKS: Record<string, TaskOut> = {
   "t-3": task("t-3", "Three", "2026-01-15T12:00:00Z"),
 };
 
-/** The day of a deadline, as the browser's locale writes it. */
-const DEADLINE_DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).format(
-  new Date("2026-01-15T12:00:00Z"),
-);
+/** The day of a deadline, as the table's dates write it. */
+const DEADLINE_DAY = formatDayLabel(new Date("2026-01-15T12:00:00Z"));
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 
@@ -98,9 +98,11 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
 
   const view = render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <MemoryRouter>{table(rows, 1)}</MemoryRouter>
-      </ToastProvider>
+      <LayoutProvider>
+        <ToastProvider>
+          <MemoryRouter>{table(rows, 1)}</MemoryRouter>
+        </ToastProvider>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 
@@ -110,9 +112,11 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
     nextPage: (rows: TaskOut[]) =>
       view.rerender(
         <QueryClientProvider client={client}>
-          <ToastProvider>
-            <MemoryRouter>{table(rows, 2)}</MemoryRouter>
-          </ToastProvider>
+          <LayoutProvider>
+            <ToastProvider>
+              <MemoryRouter>{table(rows, 2)}</MemoryRouter>
+            </ToastProvider>
+          </LayoutProvider>
         </QueryClientProvider>,
       ),
   };
@@ -223,8 +227,8 @@ describe("the task table's selection", () => {
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     expect(card.getAttribute("data-selected")).toBeNull();
 
-    // The status label: it does nothing, so the tap is on the card.
-    await user.click(within(card).getByText("Status"));
+    // The status pill: it does nothing, so the tap is on the card.
+    await user.click(within(card).getByText("Needs action"));
 
     expect(card.getAttribute("data-selected")).toBe("true");
   });
@@ -240,25 +244,29 @@ describe("the task table's selection", () => {
     expect(card.getAttribute("data-selected")).toBeNull();
   });
 
-  it("shows the status badge and the deadline on the card", () => {
+  it("shows the status and the deadline on the card, as pills", () => {
     renderTable([TASKS["t-3"] as TaskOut]);
 
     const heading = screen.getByRole("heading", { name: "Three" });
     const card = heading.closest("[role='listitem']") as HTMLElement;
 
-    expect(within(card).getByText("Status")).toBeInTheDocument();
+    // The card carries the facts: a card that says
+    // "STATUS Needs action" is a form.
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
-    expect(within(card).getByText("Deadline")).toBeInTheDocument();
-    expect(within(card).getByText(DEADLINE_DAY)).toBeInTheDocument();
+    expect(within(card).queryByText("Status")).toBeNull();
+    expect(within(card).queryByText("Deadline")).toBeNull();
+
+    // The deadline is in words. This task's deadline is in the past,
+    // so it is overdue.
+    expect(within(card).getByText("Overdue")).toBeInTheDocument();
   });
 });
 
 /**
  * The title.
  *
- * The title is a link, not an editable cell: the human reaches for
- * the task far more often than he renames one, and the title is the
- * row's identity. The title is renamed on the task's own page.
+ * The title is a link to the task, and the title is renamed on the
+ * task's own page.
  */
 describe("the task table's title", () => {
   it("is a link to the task", () => {
@@ -320,11 +328,10 @@ describe("the task table's editable cells", () => {
 /**
  * The columns.
  *
- * Every column is on by default: the human asked for the whole set,
- * and the assigned date in particular is the one he works by. A
- * browser that had never been asked anything holds the set the table
- * used to show by default, which is written on every mount, so that
- * set moves to the new one. A choice the human made is kept.
+ * Every column is on by default. A browser that had never been asked
+ * anything holds the set the table used to show by default, which is
+ * written on every mount, so that set moves to the new one. A choice
+ * the human made is kept.
  */
 describe("the task table's columns", () => {
   it("shows every column when the browser holds nothing", () => {

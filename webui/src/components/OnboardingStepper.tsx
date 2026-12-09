@@ -33,11 +33,11 @@ export function OnboardingStepper({ steps, current }: OnboardingStepperProps) {
     <div className="space-y-3">
       <div className="space-y-1">
         <Progress value={percent} aria-label={`Step ${index + 1} of ${steps.length}`} />
-        <p className="text-xs text-ink-muted">
+        <p className="text-label text-ink-muted">
           Step {index + 1} of {steps.length}
         </p>
       </div>
-      <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <ol className="flex flex-wrap gap-x-4 gap-y-1 text-label">
         {steps.map((step, position) => {
           const done = position < index;
           const currentStep = position === index;

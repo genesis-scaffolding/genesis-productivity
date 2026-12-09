@@ -6,7 +6,16 @@ import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
-import { formatDateTime, formatDay, formatMinutes } from "@/lib/format";
+import { PriorityMark } from "@/components/PriorityMark";
+import {
+  assignedLabel,
+  dueLabel,
+  formatDayLabel,
+  formatDayTime,
+  formatMinutes,
+} from "@/lib/format";
+import { splitProjectName } from "@/lib/project";
+import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
 /** The options of the task column set. */
@@ -22,9 +31,9 @@ export interface TaskColumnOptions {
   /**
    * Where the task's own page is.
    *
-   * It is a URL, not a callback: the card's heading is a real
-   * anchor, so it can be middle-clicked and copied (ADR-037
-   * section 6.5 A). Absent means the card's heading is not a link.
+   * The card's heading is a real anchor, so it can be middle-clicked
+   * and copied (ADR-037 section 6.5 A). Absent means the card's
+   * heading is not a link.
    */
   openHref?: (task: TaskOut) => string;
 }
@@ -48,13 +57,21 @@ export function projectLabel(projects: ProjectOut[], projectId: string | null): 
  * A name without a prefix has no tag, and it renders as it always
  * did.
  */
-export function splitProjectName(name: string): { prefix: string; label: string } {
-  const match = /^\[([^\]]+)\]\s*(.*)$/.exec(name);
-  if (!match) return { prefix: "", label: name };
-  return { prefix: match[1] ?? "", label: match[2] ?? "" };
+/** The summary of the recurrence of a task. */
+/**
+ * The frequency of a repeating task: "Monthly".
+ *
+ * The whole rule - the frequency, how many copies are ahead and the
+ * role - is too long for a table cell and is not what a reader
+ * scans for. The cell says the frequency and the title carries the
+ * rule.
+ */
+export function recurrenceFrequency(task: TaskOut): string {
+  const recurrence = task.recurrence;
+  if (!recurrence) return "";
+  return recurrence.frequency.charAt(0).toUpperCase() + recurrence.frequency.slice(1);
 }
 
-/** The summary of the recurrence of a task. */
 export function recurrenceLabel(task: TaskOut): string {
   const recurrence = task.recurrence;
   if (!recurrence) return "";
@@ -68,7 +85,7 @@ const NO_PROJECT = "none";
 /**
  * The widths of the task columns, in pixels.
  *
- * They are absolute, not shares of the table's width. A share
+ * They are absolute. A share
  * squeezes a column when the table is narrow, and squeezing is what
  * produced the stray "..." on the headers: a column one pixel
  * narrower than its header has the header painted as an ellipsis at
@@ -93,20 +110,20 @@ const NO_PROJECT = "none";
  * decides where a scrollbar is allowed to be.
  */
 
-// Status: the badge is 109px and the header needs 77px.
-const STATUS_WIDTH = 125;
-// Priority: the header needs 85px.
-const PRIORITY_WIDTH = 97;
+// Status: the badge is 88px, the cell's padding 16px, the header 77px.
+const STATUS_WIDTH = 112;
+// Priority: the header needs 85px; the band and its dot need 76px.
+const PRIORITY_WIDTH = 96;
 // Project: the header needs 87px; a long project name is cut off.
-const PROJECT_WIDTH = 150;
-// Deadline: the header needs 92px, the date 81px.
-const DEADLINE_WIDTH = 104;
-// Assigned: the date needs 107px, the header 94px.
-const ASSIGNED_WIDTH = 124;
-// Scheduled: the header needs 106px, the date and the time 165px.
-const SCHEDULED_WIDTH = 170;
-// Recurrence: the header needs 99px; a long rule is cut off.
-const RECURRENCE_WIDTH = 140;
+const PROJECT_WIDTH = 118;
+// Deadline: the header needs 92px, the date 62px.
+const DEADLINE_WIDTH = 94;
+// Assigned: the header needs 94px, the date 78px.
+const ASSIGNED_WIDTH = 100;
+// Scheduled: the header needs 106px, the day, the time and the length 140px.
+const SCHEDULED_WIDTH = 180;
+// Recurrence: the header needs 99px; the rule is in the title.
+const RECURRENCE_WIDTH = 100;
 
 /**
  * The width of the actions column.
@@ -121,9 +138,9 @@ export const ACTIONS_WIDTH = 46;
  *
  * The title is the flexible column: it takes the width the other
  * columns leave. It has a floor, so a narrow table gives it a
- * scrollbar of its own rather than a title of nothing.
+ * scrollbar of its own.
  */
-export const TITLE_MIN_WIDTH = 210;
+export const TITLE_MIN_WIDTH = 150;
 
 /**
  * The width of the table the widths are designed for.
@@ -229,7 +246,7 @@ function dateEditor({ type, label, clearLabel }: DateEditorOptions) {
           type={type}
           aria-label={label}
           autoFocus
-          className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-sm outline-none focus:border-brand"
+          className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1 text-body outline-none focus:border-brand"
           value={value}
           onChange={(event) => {
             const next = event.target.value;
@@ -291,14 +308,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // heading of the card and the link to the task (plan 7.7).
       cardHeading: true,
       cardHref: openHref ? (task) => openHref(task) : undefined,
-      // The title is a link, not an editable cell.
+      // The title is the card's heading and the link to the task
+      // (plan 7.7). The link carries no underline: the row already
+      // reads as a title. The title is renamed on the task's own page.
       //
-      // It used to be an editable cell: clicking it opened an input
-      // in the row. The human asked for the opposite, because he
-      // reaches for the task itself far more often than he renames
-      // one, and the title is the row's identity. The link has no
-      // underline: it is a title, and the row already looks like a
-      // title. The title is renamed on the task's own page.
       render: (task) =>
         openHref ? (
           <Link
@@ -313,11 +326,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
             {task.title}
           </span>
         ),
-      // The card's heading wraps instead of truncating. A card is a
-      // different view of the row: on a phone the title has the whole
-      // width, so there is no reason to cut it off, and a truncated
-      // title used to run past the card's edge and make the page
-      // scroll sideways.
+      // The card's heading wraps. On a phone the title has the whole
+      // width, so it is not cut off.
       cardRender: (task) => (
         <span className="block break-words font-medium whitespace-normal text-ink">
           {task.title}
@@ -331,6 +341,24 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       width: STATUS_WIDTH,
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
+      // The card says the status in the pill's own words: a badge
+      // inside a pill is two chips where there should be one. The
+      // tone stays, because the status is a state and the other
+      // facts are not.
+      cardRender: (task) => {
+        const tone = statusTone(task.status);
+        return (
+          <span
+            className={cn(
+              tone === "brand" && "text-brand",
+              tone === "success" && "text-success",
+              tone === "danger" && "text-danger",
+            )}
+          >
+            {statusLabel(task.status)}
+          </span>
+        );
+      },
       render: (task) => (
         // The badge is wider than its text and it cannot be broken
         // over two lines. It shrinks to its cell and its label
@@ -361,7 +389,16 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       sortKey: "priority",
       align: "right",
       width: PRIORITY_WIDTH,
-      render: (task) => String(task.priority ?? 5),
+      // The priority is always shown on the card: how urgent a thing
+      // is is one of the two facts a person scans a list for.
+      cardAlways: true,
+      // The table says the band. A number between 1
+      // and 9 is a ranking, and a ranking means nothing to read: the
+      // column says High, Medium or Low, with a dot that carries the
+      // colour. The number is the cell's title, and the inline editor
+      // still takes it.
+      render: (task) => <PriorityMark priority={task.priority} />,
+      cardRender: (task) => <PriorityMark priority={task.priority} />,
       edit: editable("priority")
         ? {
             value: (task) => String(task.priority ?? 5),
@@ -378,12 +415,18 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     },
   ];
 
-  if (showProject) {
-    columns.push({
+  // The project column is built apart: it is pushed after the
+  // deadline, because the deadline is the fact a person scans a list
+  // for, and the project is the one that goes with it.
+  const projectColumn: Column<TaskOut> | null = showProject
+    ? ({
       id: "project",
       header: "Project",
       sortKey: "project_id",
       width: PROJECT_WIDTH,
+      // The project is always shown on the card: where a thing lives
+      // is one of the facts a person scans a list for.
+      cardAlways: true,
       render: (task) => {
         const label = projectLabel(projects, task.project_id);
         const { prefix, label: name } = splitProjectName(label);
@@ -393,7 +436,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         return (
           <span className="flex min-w-0 items-center gap-1" title={label}>
             {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
                 {prefix}
               </span>
             ) : null}
@@ -404,12 +447,15 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The card has the whole width for the project, so the name
       // wraps there instead of being cut off.
       cardRender: (task) => {
+        // A task with no project has no project fact. The card says
+        // nothing rather than "(none)".
+        if (!task.project_id) return null;
         const label = projectLabel(projects, task.project_id);
         const { prefix, label: name } = splitProjectName(label);
         return (
           <span className="flex min-w-0 flex-wrap items-center gap-1" title={label}>
             {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-xs whitespace-nowrap text-ink-muted">
+              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
                 {prefix}
               </span>
             ) : null}
@@ -425,8 +471,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
             editor: projectEditor(projects),
           }
         : undefined,
-    });
-  }
+      })
+    : null;
 
   columns.push(
     {
@@ -434,11 +480,21 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Assigned",
       sortKey: "assigned_date",
       width: ASSIGNED_WIDTH,
-      // The assigned date is always shown on the card: it is the date
-      // the human works by, so it belongs with the status and the
-      // deadline, not in the list of the rest.
+      // The assigned date is always shown on the card: it is the day
+      // the human works by. It is the intention he sets in advance,
+      // and a card that says "Overdue" without saying when he meant
+      // to do it is half the story.
       cardAlways: true,
-      render: (task) => task.assigned_date ?? "—",
+      render: (task) => formatDayLabel(task.assigned_date),
+      // The card says the assigned day in words, the way it says the
+      // deadline: "For today", "For Fri", "For Dec 14". The word
+      // matters: the card carries two dates, and "For" is the one
+      // the human chose, "Due" is the one somebody else did.
+      cardRender: (task) => {
+        const label = assignedLabel(task.assigned_date);
+        if (!label) return null;
+        return <span>For {label}</span>;
+      },
       // The assigned date is a day on the wire, so the editor's value
       // is the day itself.
       edit: editable("assigned")
@@ -461,7 +517,18 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       width: DEADLINE_WIDTH,
       // The deadline is always shown on the card (plan 7.7).
       cardAlways: true,
-      render: (task) => formatDay(task.hard_deadline),
+      render: (task) => formatDayLabel(task.hard_deadline),
+      // The card says the deadline in words: "Due today", "Due Fri",
+      // "Overdue". A date is read as a date; a card is read as a
+      // question, and the question is when.
+      cardRender: (task) => {
+        const due = dueLabel(task.hard_deadline);
+        // A task with no deadline has no deadline fact: the pill
+        // would say "No deadline", which is a fact about the absence
+        // of a fact.
+        if (!due) return null;
+        return <span className={due.overdue ? "text-danger" : undefined}>{due.text}</span>;
+      },
       // The deadline is a calendar day for the user. The editor
       // sends the day form, `hard_deadline_date`, so the API snaps it
       // the way the task form does. It never sends `hard_deadline`:
@@ -479,15 +546,20 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
           }
         : undefined,
     },
+    ...(projectColumn ? [projectColumn] : []),
     {
       id: "scheduled",
       header: "Scheduled",
       sortKey: "scheduled_start",
       width: SCHEDULED_WIDTH,
+      // The scheduled start is not on the card. It is a calendar
+      // appointment, and it is on the calendar page; the card says
+      // when the task is needed, not when it was booked.
+      cardHidden: true,
       render: (task) =>
         task.scheduled_start ? (
           <span className="block truncate">
-            {formatDateTime(task.scheduled_start)}
+            {formatDayTime(task.scheduled_start)}
             {task.duration_minutes ? (
               <span className="text-ink-muted"> · {formatMinutes(task.duration_minutes)}</span>
             ) : null}
@@ -514,12 +586,15 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       id: "recurrence",
       header: "Recurrence",
       width: RECURRENCE_WIDTH,
+      // The recurrence is not on the card: a repeating task is a
+      // rule, and the rule is on the task's own page.
+      cardHidden: true,
       render: (task) => {
         const label = recurrenceLabel(task);
         if (!label) return "—";
         return (
           <span className="block truncate" title={label}>
-            {label}
+            {recurrenceFrequency(task)}
           </span>
         );
       },

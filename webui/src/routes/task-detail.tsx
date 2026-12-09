@@ -37,7 +37,7 @@ export function TaskDetail() {
     return (
       <div className="space-y-4">
         <Breadcrumbs items={[{ label: "Productivity" }, { label: "Tasks", to: "/tasks" }, { label: "Not found" }]} />
-        <h2 className="text-lg font-semibold text-ink">Task not found</h2>
+        <h2 className="text-title font-semibold text-ink">Task not found</h2>
         <Button variant="outline" size="sm" asChild>
           <Link to={backTo}>Back to the tasks</Link>
         </Button>

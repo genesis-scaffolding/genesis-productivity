@@ -258,7 +258,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-ink-muted">
+            <p className="text-label text-ink-muted">
               Will save as: {categoryLabel(resolved)}
               {category === AUTO_CATEGORY && inferred === null ? " (no signal, the default)" : ""}
             </p>

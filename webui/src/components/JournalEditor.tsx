@@ -123,14 +123,14 @@ export function JournalEditor({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           {entry ? (
-            <p className="text-sm leading-none font-medium">Type</p>
+            <p className="text-body leading-none font-medium">Type</p>
           ) : (
             <Label htmlFor="journal-type">Type</Label>
           )}
           {entry ? (
-            <p className="text-sm text-ink-muted">
+            <p className="text-body text-ink-muted">
               {journalTypeLabel(entry.type)}
-              <span className="block text-xs">The type is set when the entry is created.</span>
+              <span className="block text-label">The type is set when the entry is created.</span>
             </p>
           ) : (
             <Select value={type} onValueChange={(value) => setType(value as JournalEntryType)}>
@@ -177,9 +177,9 @@ export function JournalEditor({
         />
       </div>
 
-      <p className="text-xs text-ink-muted">Date: {formatDate(date)}. It is set when the entry is created.</p>
+      <p className="text-label text-ink-muted">Date: {formatDate(date)}. It is set when the entry is created.</p>
 
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-body text-danger">{error}</p> : null}
 
       <div className="flex items-center justify-end gap-2">
         {onCancel ? (

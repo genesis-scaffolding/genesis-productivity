@@ -34,3 +34,41 @@ export function isSafeInternalPath(value: string | null | undefined): boolean {
 export function safeInternalPath(value: string | null | undefined, fallback: string): string {
   return isSafeInternalPath(value) ? (value as string) : fallback;
 }
+
+/**
+ * The words for a back link.
+ *
+ * A back link that says "Back" says where the button is. A back link
+ * that says "Back to the tasks" says where it takes you, and that is
+ * the thing the person is deciding.
+ */
+const BACK_LABELS: Array<[string, string]> = [
+  ["/tasks/", "the task"],
+  ["/tasks", "the tasks"],
+  ["/projects/", "the project"],
+  ["/projects", "the projects"],
+  ["/journal/", "the entry"],
+  ["/journal", "the journal"],
+  ["/calendar", "the calendar"],
+  ["/contacts/", "the contact"],
+  ["/contacts", "the contacts"],
+  ["/focus", "focus"],
+  ["/statistics", "statistics"],
+  ["/profile", "the profile"],
+  ["/life-story", "the life story"],
+  ["/settings", "the settings"],
+  ["/", "Today"],
+];
+
+/** The name of the place a path points at, for a back link. */
+export function backLinkLabel(path: string): string {
+  for (const [prefix, label] of BACK_LABELS) {
+    if (prefix === "/") {
+      if (path === "/" || path.startsWith("/?")) return label;
+      continue;
+    }
+    if (path === prefix || path.startsWith(`${prefix}?`)) return label;
+    if (prefix.endsWith("/") && path.startsWith(prefix)) return label;
+  }
+  return "back";
+}

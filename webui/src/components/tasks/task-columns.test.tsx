@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ProjectOut, TaskOut, TaskUpdateBody } from "@/api/types";
 import { DataTable } from "@/components/table/DataTable";
+import { splitProjectName } from "@/lib/project";
 
 import {
   ACTIONS_WIDTH,
   buildTaskColumns,
-  splitProjectName,
   TITLE_MIN_WIDTH,
 } from "./task-columns";
 
@@ -363,8 +363,8 @@ describe("the card render of the task columns", () => {
     expect(title?.cardRender).toBeDefined();
     const rendered = render(<>{title?.cardRender?.(TASK, { selected: false })}</>);
 
-    // A truncated title cannot wrap, and a nowrap title used to run
-    // past the card's edge.
+    // A truncated title cannot wrap, and a nowrap title runs past the
+    // card's edge.
     expect(rendered.container.querySelector(".truncate")).toBeNull();
     expect(rendered.container.querySelector(".break-words")).not.toBeNull();
     expect(rendered.container.textContent).toContain(TASK.title);
@@ -418,8 +418,11 @@ describe("the task column widths", () => {
     expect(heads[1]?.style.width).toBe("");
 
     // The other columns have the width their content needs.
+    // Status, priority, assigned, deadline, project, scheduled,
+    // recurrence, actions. The project comes after the deadline: the
+    // deadline is the fact a person scans for.
     const widths = heads.slice(2).map((head) => head.style.width);
-    expect(widths).toEqual(["125px", "97px", "150px", "124px", "104px", "170px", "140px", "46px"]);
+    expect(widths).toEqual(["112px", "96px", "100px", "94px", "118px", "180px", "100px", "46px"]);
   });
 
   it("is never narrower than its columns and the least the title is worth", () => {
@@ -427,7 +430,7 @@ describe("the task column widths", () => {
 
     // The fixed columns, the selection strip and the title's floor.
     expect(screen.getByRole("table").style.minWidth).toBe(
-      `${40 + 125 + 97 + 150 + 124 + 104 + 170 + 140 + 46 + TITLE_MIN_WIDTH}px`,
+      `${40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 46 + TITLE_MIN_WIDTH}px`,
     );
   });
 
@@ -440,7 +443,7 @@ describe("the task column widths", () => {
       (sum, head) => sum + (head.style.width === "" ? 0 : Number.parseFloat(head.style.width)),
       0,
     );
-    expect(fixed).toBe(40 + 125 + 97 + 150 + 124 + 104 + 170 + 140 + 46);
+    expect(fixed).toBe(40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 46);
   });
 });
 

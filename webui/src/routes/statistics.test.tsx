@@ -91,9 +91,13 @@ function renderStatistics(entry = "/statistics") {
 
 /** The value of the KPI card with this label. */
 function cardValue(label: string): string | undefined {
-  const title = screen.getAllByText(label).find((node) => node.getAttribute("data-slot") === "card-title");
-  const card = title?.closest("[data-slot='card']");
-  return card?.querySelector("[data-slot='card-content'] p")?.textContent ?? undefined;
+  // The label also appears in the category table below, so the
+  // figure is the one inside the strip.
+  const labelNode = screen
+    .getAllByText(label)
+    .find((node) => node.closest("[data-slot='stat-figure']"));
+  const figure = labelNode?.closest("[data-slot='stat-figure']");
+  return figure?.querySelector("[data-slot='stat-value']")?.textContent ?? undefined;
 }
 
 describe("the statistics page", () => {

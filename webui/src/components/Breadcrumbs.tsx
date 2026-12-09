@@ -24,7 +24,7 @@ export interface BreadcrumbsProps {
 export function Breadcrumbs({ items, className }: BreadcrumbsProps) {
   return (
     <nav aria-label="Breadcrumb" className={className}>
-      <ol className="flex flex-wrap items-center gap-1 text-sm text-ink-muted">
+      <ol className="flex flex-wrap items-center gap-1 text-body text-ink-muted">
         {items.map((item, index) => {
           const last = index === items.length - 1;
           return (

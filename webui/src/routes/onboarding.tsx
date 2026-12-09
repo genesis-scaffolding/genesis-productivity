@@ -167,8 +167,8 @@ export function Onboarding() {
           <OnboardingStepper steps={STEPS} current={index} />
 
           <div className="space-y-2">
-            <h2 className="text-base font-semibold text-ink">{copy.title}</h2>
-            <div className="text-sm text-ink-muted">
+            <h2 className="text-lead font-semibold text-ink">{copy.title}</h2>
+            <div className="text-body text-ink-muted">
               <Markdown content={copy.body} />
             </div>
           </div>
@@ -228,7 +228,7 @@ function Terminal({ skipped }: { skipped: boolean }) {
           <CardDescription>{skipped ? "Setup skipped." : "Setup complete."}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-ink-muted">
+          <p className="text-body text-ink-muted">
             {skipped
               ? "You skipped the setup. Everything still works, and you can run the wizard again from the Settings page."
               : "Your account is ready. You can run the setup wizard again from the Settings page."}
@@ -312,7 +312,7 @@ function ProfileStep({
           {write.isPending ? "Saving..." : "Save"}
         </Button>
         {!stored ? (
-          <p className="text-xs text-ink-muted">
+          <p className="text-label text-ink-muted">
             Your profile is still empty. Your agent will have no context about you.
           </p>
         ) : null}
@@ -334,9 +334,9 @@ function ProjectsStep() {
       </Button>
       <ProjectFormDialog open={open} onOpenChange={setOpen} />
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">No projects yet.</p>
+        <p className="text-body text-ink-muted">No projects yet.</p>
       ) : (
-        <ul className="space-y-1 text-sm text-ink">
+        <ul className="space-y-1 text-body text-ink">
           {items.map((project) => (
             <li key={project.uid}>{project.name}</li>
           ))}
@@ -359,9 +359,9 @@ function TasksStep() {
       </Button>
       <TaskFormDialog open={open} onOpenChange={setOpen} />
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">No tasks yet.</p>
+        <p className="text-body text-ink-muted">No tasks yet.</p>
       ) : (
-        <ul className="space-y-1 text-sm text-ink">
+        <ul className="space-y-1 text-body text-ink">
           {items.map((task) => (
             <li key={task.uid}>{task.title}</li>
           ))}
@@ -392,9 +392,9 @@ function JournalsStep() {
         />
       ) : null}
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">No journal entries yet.</p>
+        <p className="text-body text-ink-muted">No journal entries yet.</p>
       ) : (
-        <ul className="space-y-1 text-sm text-ink">
+        <ul className="space-y-1 text-body text-ink">
           {items.map((entry) => (
             <li key={entry.uid}>
               {entry.title ?? entry.type} — {entry.date}
@@ -419,9 +419,9 @@ function ContactsStep() {
       </Button>
       <ContactFormDialog open={open} onOpenChange={setOpen} />
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">No contacts yet.</p>
+        <p className="text-body text-ink-muted">No contacts yet.</p>
       ) : (
-        <ul className="space-y-1 text-sm text-ink">
+        <ul className="space-y-1 text-body text-ink">
           {items.map((contact) => (
             <li key={contact.uid}>{contact.name}</li>
           ))}

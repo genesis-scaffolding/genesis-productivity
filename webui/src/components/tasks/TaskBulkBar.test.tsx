@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { TaskBulkBar } from "./TaskBulkBar";
@@ -12,8 +13,7 @@ import { TaskBulkBar } from "./TaskBulkBar";
  *
  * The phone's bar is two rows and the actions live in a bottom
  * sheet; the desktop's bar is one row and keeps the inline selects
- * as its fast path. The two are different structures, not one
- * structure that is squeezed.
+ * as its fast path.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -46,15 +46,17 @@ function renderBar() {
 
   const view = render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <TaskBulkBar
-          selectedIds={new Set(["t-1", "t-2"])}
-          selectedTasks={[]}
-          visibleIds={new Set(["t-1"])}
-          projects={[]}
-          onClear={vi.fn()}
-        />
-      </ToastProvider>
+      <LayoutProvider>
+        <ToastProvider>
+          <TaskBulkBar
+            selectedIds={new Set(["t-1", "t-2"])}
+            selectedTasks={[]}
+            visibleIds={new Set(["t-1"])}
+            projects={[]}
+            onClear={vi.fn()}
+          />
+        </ToastProvider>
+      </LayoutProvider>
     </QueryClientProvider>,
   );
 

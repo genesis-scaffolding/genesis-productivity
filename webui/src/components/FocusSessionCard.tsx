@@ -89,13 +89,13 @@ export function FocusSessionCard({ session, onStopped }: FocusSessionCardProps) 
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <CardTitle className="truncate text-base">{session.label}</CardTitle>
-            <p className="text-xs text-ink-muted">
+            <CardTitle className="truncate text-lead">{session.label}</CardTitle>
+            <p className="text-label text-ink-muted">
               {session.task_title ? `Aligned to a task · ${session.task_title}` : "Unaligned"} ·{" "}
               {isCountdown ? "Countdown" : "Count up"}
             </p>
           </div>
-          <p className="font-mono text-sm tabular-nums text-ink">{formatClock(elapsed)}</p>
+          <p className="font-mono text-body tabular-nums text-ink">{formatClock(elapsed)}</p>
         </div>
       </CardHeader>
 
@@ -103,23 +103,23 @@ export function FocusSessionCard({ session, onStopped }: FocusSessionCardProps) 
         {isCountdown ? (
           <div className="space-y-1.5">
             <Progress value={countdownProgress(session, now) * 100} aria-label="Countdown" />
-            <p className="text-xs text-ink-muted">
+            <p className="text-label text-ink-muted">
               {remaining > 0
                 ? `${formatClock(remaining)} remaining of ${formatClock(session.due ? (Date.parse(session.due) - Date.parse(session.start)) / 1000 : 0)}`
                 : "Time's up"}
             </p>
           </div>
         ) : (
-          <p className="text-xs text-ink-muted">Running for {formatClock(elapsed)}</p>
+          <p className="text-label text-ink-muted">Running for {formatClock(elapsed)}</p>
         )}
 
-        <p className="text-xs text-ink-muted">
+        <p className="text-label text-ink-muted">
           Next milestone notification in {minutesToNextMilestone(session, now)} minutes.
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor={`focus-category-${session.uid}`} className="text-xs font-medium text-ink">
+            <label htmlFor={`focus-category-${session.uid}`} className="text-label font-medium text-ink">
               Category
             </label>
             <Select value={category} onValueChange={setCategory}>

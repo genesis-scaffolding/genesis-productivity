@@ -58,11 +58,11 @@ export function SeriesTable() {
   );
 
   if (seriesQuery.isPending) {
-    return <p className="text-sm text-ink-muted">Loading the series...</p>;
+    return <p className="text-body text-ink-muted">Loading the series...</p>;
   }
 
   if (summaries.length === 0) {
-    return <p className="text-sm text-ink-muted">No recurrence series.</p>;
+    return <p className="text-body text-ink-muted">No recurrence series.</p>;
   }
 
   return (
@@ -94,7 +94,7 @@ export function SeriesTable() {
               <TableCell>{summary.end_date ?? "no end"}</TableCell>
               <TableCell>{summary.materialized_future_count}</TableCell>
               <TableCell>{summary.next_occurrence_date ?? "—"}</TableCell>
-              <TableCell className="font-mono text-xs text-ink-muted">
+              <TableCell className="font-mono text-label text-ink-muted">
                 {summary.current_task_uid ?? "—"}
               </TableCell>
               <TableCell>{summary.status}</TableCell>

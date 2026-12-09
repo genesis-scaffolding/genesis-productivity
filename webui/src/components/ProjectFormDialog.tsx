@@ -126,7 +126,7 @@ function ProjectFormBody({
           <Label htmlFor="project-form-status">Status</Label>
           <select
             id="project-form-status"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={status}
             onChange={(event) => setStatus(event.target.value as ProjectStatus)}
           >

@@ -139,7 +139,10 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
         }
       />
 
-      {path ? <p className="font-mono text-xs text-ink-muted">{path}</p> : null}
+      {/* The path has no spaces in it, so it breaks anywhere: a long
+          path ran past the phone's edge and made the content column
+          scroll sideways (ADR-039). */}
+      {path ? <p className="font-mono text-label break-all text-ink-muted">{path}</p> : null}
 
       {mode === "edit" ? (
         <div className="space-y-4">
@@ -187,7 +190,7 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <CardTitle className="flex items-center gap-2 text-body font-semibold text-ink">
             <History aria-hidden="true" className="size-4" />
             History ({history.data?.total ?? 0})
           </CardTitle>
@@ -198,14 +201,14 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
         </CardHeader>
         <CardContent>
           {!history.data || history.data.rows.length === 0 ? (
-            <p className="text-sm text-ink-muted">No snapshots yet. Edit the document to create one.</p>
+            <p className="text-body text-ink-muted">No snapshots yet. Edit the document to create one.</p>
           ) : (
             <ul className="divide-y divide-line">
               {history.data.rows.map((row) => (
                 <li key={row.ts} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <p className="text-sm text-ink">{formatSnapshotTs(row.ts)}</p>
-                    <p className="text-xs text-ink-muted">
+                    <p className="text-body text-ink">{formatSnapshotTs(row.ts)}</p>
+                    <p className="text-label text-ink-muted">
                       {row.size} B{row.command ? `, ${row.command}` : ""}
                       {row.note ? `, ${row.note}` : ""}
                     </p>

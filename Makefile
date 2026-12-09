@@ -158,6 +158,17 @@ DEV_HOME ?= .dev/home
 DEV_API_PORT ?= 8767
 DEV_VITE_PORT ?= 5173
 DEV_DAV_PORT ?= 5237
+
+# The ports a dev instance uses are written down when it starts, so
+# every later command in the same checkout finds it. A second dev
+# instance (a worktree, say) has to be told its own ports once:
+#
+#   make dev-up DEV_VITE_PORT=5174 DEV_API_PORT=8768 DEV_DAV_PORT=5238
+#
+# and the file remembers them. The command line still wins, so a port
+# can be changed for one command.
+DEV_PORT_FILE = .dev/ports.env
+-include $(DEV_PORT_FILE)
 DEV_HOST ?= 0.0.0.0
 DEV_SHOTS ?= .dev/screens
 WIDTHS ?= 390,768,1024,1280,1440
@@ -174,6 +185,9 @@ dev-reset:  ## Put the dev instance back to the fixture
 dev-up:  ## Start the dev instance (the API and the SPA)
 	@test -f $(DEV_HOME)/DEV-INSTANCE || $(MAKE) dev-seed
 	@DEV_HOME=$(abspath $(DEV_HOME)) scripts/dev_server.sh start
+	@mkdir -p .dev
+	@printf 'DEV_API_PORT := %s\nDEV_VITE_PORT := %s\nDEV_DAV_PORT := %s\n' \
+		"$(DEV_API_PORT)" "$(DEV_VITE_PORT)" "$(DEV_DAV_PORT)" > $(DEV_PORT_FILE)
 
 dev-down:  ## Stop the dev instance
 	@DEV_HOME=$(abspath $(DEV_HOME)) scripts/dev_server.sh stop

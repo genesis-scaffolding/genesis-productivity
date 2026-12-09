@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
-import { groupRows, type Grouping } from "@/lib/grouping";
+import { GROUP_NONE, groupRows, type Grouping } from "@/lib/grouping";
 import type { ViewMode } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
@@ -317,13 +317,6 @@ export const TABLE_DESIGN_WIDTH = 1216;
  * The root's font size is 16px, so 2.5rem is 40px.
  */
 const SELECTION_COLUMN_WIDTH_PX = 40;
-
-/**
- * The value of the group control when the rows are not grouped.
- *
- * A select item cannot carry an empty value.
- */
-const NO_GROUP = "none";
 
 /**
  * The classes every cell carries.
@@ -1083,7 +1076,7 @@ export function DataTable<T>({
           It does not stick. A sticky bar sits at the top of the
           scroller, which is where the focus clock floats, and the two
           fought over the same strip of screen. */}
-      {view === "cards" && (sortableColumns.length > 0 || groupColumns.length > 0) ? (
+      {view === "cards" && (sortableColumns.length > 0 || (groupColumns.length > 0 && onGroupByChange)) ? (
           <div className="-mx-3 px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               {sortableColumns.length > 0 ? (
@@ -1125,18 +1118,18 @@ export function DataTable<T>({
                   the group together do not fit across a phone, and a
                   control that is too narrow is a control nobody
                   reads. */}
-              {groupColumns.length > 0 ? (
+              {groupColumns.length > 0 && onGroupByChange ? (
                 <div className="flex basis-full items-center gap-2 sm:basis-auto">
                   <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Group</span>
                   <Select
-                    value={groupBy ?? NO_GROUP}
-                    onValueChange={(value) => onGroupByChange?.(value === NO_GROUP ? null : value)}
+                    value={groupBy ?? GROUP_NONE}
+                    onValueChange={(value) => onGroupByChange?.(value === GROUP_NONE ? null : value)}
                   >
                     <SelectTrigger className="h-8 w-40" size="sm" aria-label="Group the rows by">
                       <SelectValue placeholder="Group by" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NO_GROUP}>None</SelectItem>
+                      <SelectItem value={GROUP_NONE}>None</SelectItem>
                       {groupColumns.map((column) => (
                         <SelectItem key={column.id} value={column.id}>
                           {column.header}

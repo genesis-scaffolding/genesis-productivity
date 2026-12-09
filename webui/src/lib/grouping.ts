@@ -32,6 +32,14 @@ export interface Grouping<T> {
 export const GROUP_PARAM = "group";
 
 /**
+ * The value that says the rows are not grouped.
+ *
+ * A select item cannot carry an empty value, so the choice of no
+ * grouping is a value of its own.
+ */
+export const GROUP_NONE = "none";
+
+/**
  * The group-by of a query string.
  *
  * Absent means the rows are not grouped. An unknown value is treated

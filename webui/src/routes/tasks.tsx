@@ -19,10 +19,18 @@ import {
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
-import { groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
+import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 
 /** The statuses the list starts with: the two open ones. */
 const DEFAULT_STATUSES = ["needs-action", "in-progress"];
+
+/**
+ * The column the rows are grouped by when the reader has not chosen.
+ *
+ * The status is the column the list is read by: the work that needs
+ * action and the work being done.
+ */
+const DEFAULT_GROUP = "status";
 
 /**
  * The tasks page.
@@ -43,10 +51,11 @@ export function Tasks() {
   const page = pageFromSearchParams(params);
   const pageSize = DEFAULT_LIMIT;
   const view = viewChoiceFromSearchParams(params) ?? "auto";
-  const groupBy = groupFromSearchParams(params);
+  const groupBy = groupFromSearchParams(params) ?? DEFAULT_GROUP;
 
   const hasSort = params.getAll("sort").length > 0;
   const hasStatus = params.has("status");
+  const hasGroup = params.has("group");
 
   // The URL always says what the table is showing: the default sort
   // and the default status selection are written into it on the first
@@ -55,7 +64,7 @@ export function Tasks() {
   // The way the list is drawn is not written: the URL carries what
   // the reader chose, and the absence of a choice is the list's own
   // mind.
-  const needsDefaults = !hasSort || !hasStatus;
+  const needsDefaults = !hasSort || !hasStatus || !hasGroup;
   useEffect(() => {
     if (!needsDefaults) return;
     const next = new URLSearchParams(params);
@@ -67,8 +76,9 @@ export function Tasks() {
     if (!hasStatus) {
       for (const value of DEFAULT_STATUSES) next.append("status", value);
     }
+    if (!hasGroup) next.set("group", DEFAULT_GROUP);
     setSearchParams(next, { replace: true });
-  }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
+  }, [needsDefaults, hasSort, hasStatus, hasGroup, params, setSearchParams]);
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;
@@ -151,7 +161,9 @@ export function Tasks() {
    * so a link to the list carries the way it was grouped.
    */
   function setGroupBy(next: string | null) {
-    setSearchParams(groupToSearchParams(next, params));
+    // The choice of no grouping is a value of its own: the absence of
+    // a group is the list's own default.
+    setSearchParams(groupToSearchParams(next ?? GROUP_NONE, params));
   }
 
   function taskHref(uid: string) {

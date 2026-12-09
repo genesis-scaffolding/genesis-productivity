@@ -793,10 +793,18 @@ describe("the grouping", () => {
   });
 
   it("offers the columns that group, and none", () => {
-    renderGrouped(null);
+    renderGrouped(null, vi.fn());
 
     const control = screen.getByLabelText("Group the rows by");
     expect(control).toBeInTheDocument();
+  });
+
+  it("draws no group control when the caller offers no choice", () => {
+    // A list that does not offer the choice does not show the
+    // control: a control nobody can use is a control nobody reads.
+    renderGrouped(null);
+
+    expect(screen.queryByLabelText("Group the rows by")).toBeNull();
   });
 
   it("draws no group control when no column groups", () => {

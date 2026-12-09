@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
@@ -358,7 +358,7 @@ export function TaskTable({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="ghost" size="icon-sm" aria-label={`The actions of ${task.title}`}>
-            <MoreHorizontal aria-hidden="true" className="size-4" />
+            <MoreVertical aria-hidden="true" className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

@@ -867,12 +867,12 @@ export function DataTable<T>({
                 {isSelected ? (
                   <span
                     aria-hidden="true"
-                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink"
+                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
                   >
                     <Check aria-hidden="true" className="size-3" />
                   </span>
                 ) : null}
-                <div className={cn("min-w-0 flex-1 space-y-2", selectable && "pr-7")}>
+                <div className="min-w-0 flex-1 space-y-2">
                   {/* The heading row: the row's identity, and the
                       row's menu in the corner. */}
                   <div className="flex items-start gap-2">

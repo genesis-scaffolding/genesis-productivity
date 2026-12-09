@@ -140,6 +140,12 @@
      separate itself from it. */
   --bar-shadow: 0 10px 28px -10px oklch(24% 0.02 260 / 0.28);
 
+  /* The selected mark's shadow.
+     The floating bar's shadow, at the mark's size: the mark can sit
+     over the card's text, and a soft shadow in the ink says the mark
+     is on top of the text rather than mixed into it. */
+  --mark-shadow: 0 4px 10px -2px oklch(24% 0.02 260 / 0.4);
+
   /* The colour of a hovered row.
      The row itself is painted with a half-transparent tint, so the
      columns scrolling under a pinned column showed through it. A
@@ -197,6 +203,7 @@
   --danger: oklch(68% 0.17 25);
   --success: oklch(72% 0.15 150);
   --bar-shadow: 0 10px 28px -10px oklch(0% 0 0 / 0.65);
+  --mark-shadow: 0 4px 10px -2px oklch(0% 0 0 / 0.65);
 }
 
 @layer base {

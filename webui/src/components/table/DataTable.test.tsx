@@ -193,6 +193,136 @@ describe("the generic table", () => {
 });
 
 /**
+ * The widgets of a row, while a selection is in progress.
+ *
+ * A selection that is not empty turns the row's widgets off: the
+ * title is not a link, the row's menu does not open and the editable
+ * cells are not buttons. A tap that was meant for a task then lands
+ * on the selection, and a mistap cannot open a task or start an
+ * edit.
+ */
+describe("the rows while a selection is in progress", () => {
+  const EDITABLE_COLUMNS: Array<Column<Row>> = [
+    {
+      id: "title",
+      header: "Title",
+      render: (row) => row.title,
+      edit: {
+        value: (row) => row.title,
+        parse: (raw) => raw,
+        commit: vi.fn(),
+      },
+    },
+  ];
+
+  const HEADING_COLUMNS: Array<Column<Row>> = [
+    {
+      id: "title",
+      header: "Title",
+      cardHeading: true,
+      cardHref: (row) => `/tasks/${row.uid}`,
+      render: (row) => row.title,
+    },
+  ];
+
+  it("leaves the editable cell a button when no selection is in progress", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={EDITABLE_COLUMNS}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    // The cell is a button, so a click starts the edit.
+    await user.click(first(screen.getAllByText("One")));
+    expect(first(screen.getAllByDisplayValue("One"))).toBeInTheDocument();
+  });
+
+  it("makes the editable cell inert while a selection is in progress", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={EDITABLE_COLUMNS}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+          selecting
+        />
+      </MemoryRouter>,
+    );
+
+    // The cell shows its value and is not a button: a tap does not
+    // start an edit.
+    const cell = first(screen.getAllByText("One"));
+    expect(cell.tagName).not.toBe("BUTTON");
+    await user.click(cell);
+    expect(screen.queryByDisplayValue("One")).toBeNull();
+  });
+
+  it("leaves the card's heading a link when no selection is in progress", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={HEADING_COLUMNS}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const card = screen.getAllByRole("listitem")[0] as HTMLElement;
+    expect(within(card).getByRole("link", { name: "One" })).toBeInTheDocument();
+  });
+
+  it("makes the card's heading inert while a selection is in progress", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={HEADING_COLUMNS}
+          rows={ROWS}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+          selecting
+        />
+      </MemoryRouter>,
+    );
+
+    const card = screen.getAllByRole("listitem")[0] as HTMLElement;
+
+    // The heading keeps its text and its place, and it is not a link.
+    expect(within(card).getByRole("heading", { name: "One" })).toBeInTheDocument();
+    expect(within(card).queryByRole("link")).toBeNull();
+  });
+});
+
+/**
  * The column widths.
  *
  * The widths are pixel widths: a badge, a date and an icon have a

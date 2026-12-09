@@ -19,11 +19,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <aside
       className={cn(
         "hidden shrink-0 flex-col border-r border-line bg-panel transition-[width] duration-150 lg:flex",
-        collapsed ? "w-16" : "w-64",
+        collapsed ? "w-16" : "w-60",
       )}
     >
       <div className={cn("flex h-14 items-center gap-2 border-b border-line px-3", collapsed && "justify-center px-0")}>
-        {!collapsed ? <span className="truncate text-sm font-semibold text-ink">Genesis Productivity</span> : null}
+        {!collapsed ? <span className="truncate text-body font-semibold text-ink">Genesis Productivity</span> : null}
         <Button
           variant="ghost"
           size="sm"

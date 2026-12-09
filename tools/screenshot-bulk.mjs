@@ -20,6 +20,9 @@ const WIDTHS = [390, 768, 1024, 1280, 1440];
 const PAGES = routes.length > 0 ? routes : ["/tasks"];
 const outDir = process.env.GENESIS_DEV_SHOTS ?? ".dev/screens";
 
+/** The problems the run found. The run fails when there is one. */
+const problems = [];
+
 mkdirSync(outDir, { recursive: true });
 
 for (const width of WIDTHS) {
@@ -28,24 +31,52 @@ for (const width of WIDTHS) {
     const page = app.page;
     const slug = route === "/" ? "index" : route.replace(/^\//, "").replace(/\//g, "-");
 
-    // The selection: the checkbox is the first thing of every row.
+    // The selection.
+    //
     // The card layout and the table layout are both in the DOM, so
-    // only the visible one is clicked.
-    const checkbox = page.locator('[aria-label^="Select "]:visible').first();
-    if ((await checkbox.count()) > 0) {
-      await checkbox.click();
-      await page.waitForTimeout(400);
+    // the visible one is the one that is driven. In the table the
+    // row's checkbox is the control; in the cards the card itself is
+    // the touch surface and the checkbox is the keyboard's way in, so
+    // the card is what a finger would press.
+    const description = page.locator("[role='listitem']:visible p").first();
+    const card = page.locator("[role='listitem']:visible").first();
+    if ((await description.count()) > 0) {
+      // The description is text on the card, so a tap on it is a tap
+      // on the card: the card is the touch surface.
+      await description.click();
+    } else if ((await card.count()) > 0) {
+      await card.click({ position: { x: 12, y: 12 } });
+    } else {
+      const checkbox = page.locator('[aria-label^="Select "]:visible').first();
+      if ((await checkbox.count()) > 0) {
+        await checkbox.click();
+      }
     }
+    await page.waitForTimeout(400);
 
     const bar = await page.evaluate(() => {
       const element = document.querySelector("[data-bulk-layout]");
       if (!element) return null;
       const styles = window.getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      // The phone's navigation bar and the bulk bar are both fixed
+      // to the bottom of the phone. Two bars in the same place is one
+      // bar on top of the other, so while the bulk bar is up the
+      // navigation is gone.
+      const nav = document.querySelector("[aria-label='Main navigation']");
+      const navBox = nav ? nav.getBoundingClientRect() : null;
+      const overlapping =
+        navBox !== null &&
+        navBox.bottom > box.top &&
+        navBox.top < box.bottom &&
+        navBox.width > 0;
       return {
         layout: element.getAttribute("data-bulk-layout"),
-        width: Math.round(element.getBoundingClientRect().width),
-        height: Math.round(element.getBoundingClientRect().height),
+        width: Math.round(box.width),
+        height: Math.round(box.height),
         overflowX: styles.overflowX,
+        nav: nav ? Math.round(navBox.height) : 0,
+        overlapping,
       };
     });
 
@@ -63,10 +94,16 @@ for (const width of WIDTHS) {
     console.log(
       `${String(width).padStart(4)} ${route.padEnd(12)} ${barFile}` +
         `  bar: ${bar ? `${bar.layout} ${bar.width}x${bar.height} overflow-x:${bar.overflowX}` : "none"}` +
+        (bar && bar.nav > 0 ? `  nav: ${bar.nav}` : "  nav: gone") +
+        (bar && bar.overlapping ? "  <-- OVERLAP: the navigation is on top of the bar" : "") +
         (sideways
           ? `  <-- SIDEWAYS: scrollWidth ${overflow.docScroll} > clientWidth ${overflow.docClient}`
           : ""),
     );
+
+    if (bar && bar.overlapping) {
+      problems.push(`${width} ${route}: the navigation bar overlaps the bulk bar`);
+    }
 
     // The action surface: the phone's bar opens it, and so does the
     // desktop's.
@@ -100,5 +137,12 @@ for (const width of WIDTHS) {
     }
     await app.close();
   }
+}
+if (problems.length > 0) {
+  console.error(`FAIL: ${problems.length} problem(s)`);
+  for (const problem of problems) console.error(`  ${problem}`);
+  process.exitCode = 1;
+} else {
+  console.log("PASS: the bulk bar and the navigation bar never share the bottom.");
 }
 console.log("done");

@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FocusSessionCard } from "@/components/FocusSessionCard";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
+import { StatStrip } from "@/components/StatStrip";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/providers/toast-provider";
 
@@ -88,23 +88,25 @@ export function Focus() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Completed today"
-          value={today.data?.kpis.session_count ?? 0}
-          caption="Sessions logged today"
-        />
-        <StatCard
-          label="Focus time today"
-          value={`${Math.round(today.data?.kpis.total_minutes ?? 0)} min`}
-          caption="Across every category"
-        />
-      </div>
+      <StatStrip
+        figures={[
+          {
+            label: "Completed today",
+            value: today.data?.kpis.session_count ?? 0,
+            caption: "Sessions logged today",
+          },
+          {
+            label: "Focus time today",
+            value: `${Math.round(today.data?.kpis.total_minutes ?? 0)} min`,
+            caption: "Across every category",
+          },
+        ]}
+      />
 
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">Active sessions</h3>
+        <h3 className="text-lead font-semibold text-ink">Active sessions</h3>
         {running.isPending ? (
-          <p className="text-sm text-ink-muted">Looking for the running sessions...</p>
+          <p className="text-body text-ink-muted">Looking for the running sessions...</p>
         ) : sessions.length === 0 ? (
           <EmptyState
             title="No active sessions"

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MoreHorizontal, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
@@ -30,7 +30,6 @@ import {
 } from "@/lib/task-sort";
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
-import { TaskFormDialog } from "./TaskFormDialog";
 import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
@@ -40,11 +39,10 @@ const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 /**
  * The columns the table showed before every column was on by default.
  *
- * The stored value was written on every mount, so a browser that had
+ * The old default was written on every mount, so a browser that had
  * never been asked anything held exactly this set. It is
  * indistinguishable from a choice, so it is migrated to the new
- * default: the human asked for every column, and a browser that
- * stored the old default never asked for anything.
+ * default.
  */
 const PREVIOUS_DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
   "title",
@@ -127,6 +125,14 @@ export interface TaskTableProps {
   onStatusChange: (status: TaskStatusFilter) => void;
   /** The filter controls to hide, because the caller fixed them. */
   hiddenFilters?: Array<keyof TaskFilters>;
+  /**
+   * The columns this table does not have.
+   *
+   * A project's own page lists that project's tasks, so the project
+   * column says the same thing in every row. The column is not there
+   * and the chooser does not offer it.
+   */
+  hiddenColumns?: TaskColumnId[];
 
   // --- the sort ----------------------------------------------------------
   /** The server-driven sort. */
@@ -179,8 +185,8 @@ export interface TaskTableProps {
   /**
    * Where the "Open" affordance of a row points.
    *
-   * It is a URL, not a callback: the affordance is a real anchor, so
-   * it can be middle-clicked and copied (ADR-037 section 6.5 A).
+   * The affordance is a real anchor, so it can be middle-clicked and
+   * copied (ADR-037 section 6.5 A).
    */
   openHref: (task: TaskOut) => string;
   /** The columns whose cells are editable. */
@@ -222,6 +228,7 @@ export function TaskTable({
   status,
   onStatusChange,
   hiddenFilters = [],
+  hiddenColumns = [],
   sort,
   onSortChange,
   defaultSort,
@@ -234,14 +241,16 @@ export function TaskTable({
   bulkBar = true,
   bulkActions,
   openHref,
-  // The title is not in the list: it is a link to the task, not a
-  // cell that opens an editor.
+  // The title links to the task, so it is not an editable cell.
   editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
 }: TaskTableProps) {
   const projectsQuery = useProjects();
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
+  // Where the table is, so the edit page can send the person back
+  // to this list and not to somewhere else.
+  const location = useLocation();
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
@@ -249,7 +258,6 @@ export function TaskTable({
 
   const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
-  const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
   const [focusingTask, setFocusingTask] = useState<TaskOut | null>(null);
   const [loggingTask, setLoggingTask] = useState<TaskOut | null>(null);
@@ -315,7 +323,7 @@ export function TaskTable({
       buildTaskColumns({
         projects,
         editableColumns,
-        showProject: activeColumns.includes("project"),
+        showProject: activeColumns.includes("project") && !hiddenColumns.includes("project"),
         onPatch: patch,
         openHref,
       }),
@@ -326,8 +334,13 @@ export function TaskTable({
   );
 
   const visibleColumns = useMemo(
-    () => taskColumns.filter((column) => activeColumns.includes(column.id as TaskColumnId)),
-    [taskColumns, activeColumns],
+    () =>
+      taskColumns.filter(
+        (column) =>
+          activeColumns.includes(column.id as TaskColumnId) &&
+          !hiddenColumns.includes(column.id as TaskColumnId),
+      ),
+    [taskColumns, activeColumns, hiddenColumns],
   );
 
   const effectiveSort = sort.length > 0 ? sort : (defaultSort ?? []);
@@ -336,6 +349,8 @@ export function TaskTable({
     id: "actions",
     header: "",
     width: ACTIONS_WIDTH,
+    // The row's menu is the card's corner.
+    cardCorner: true,
     // The row's menu stays at the right edge: it is the row's most
     // used affordance and it must not scroll out of reach.
     sticky: "right",
@@ -358,9 +373,15 @@ export function TaskTable({
             <SquarePen aria-hidden="true" className="size-4" />
             Log session
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setEditingTask(task)}>
-            <Pencil aria-hidden="true" className="size-4" />
-            Edit
+          <DropdownMenuItem asChild>
+            <Link
+              to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
+                `${location.pathname}${location.search}`,
+              )}`}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+              Edit
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -392,7 +413,7 @@ export function TaskTable({
   return (
     <div className={`space-y-3 ${bulkBarRoom}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-muted">
+        <p className="text-body text-ink-muted">
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
         </p>
         <DropdownMenu>
@@ -404,7 +425,7 @@ export function TaskTable({
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Columns</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {TASK_COLUMN_IDS.map((columnId) => (
+            {TASK_COLUMN_IDS.filter((columnId) => !hiddenColumns.includes(columnId)).map((columnId) => (
               <DropdownMenuCheckboxItem
                 key={columnId}
                 checked={activeColumns.includes(columnId)}
@@ -431,6 +452,10 @@ export function TaskTable({
         columns={allColumns}
         rows={rows}
         getRowId={(task) => task.uid}
+        // The card carries the task's description: it is what makes
+        // the card a card, and a card without it says nothing about
+        // the task beyond its title.
+        cardDescription={(task) => task.description ?? ""}
         // The selection's label is the task's name: "Select
         // t-rs8ub6" tells nobody which task.
         getRowLabel={(task) => task.title}
@@ -460,15 +485,6 @@ export function TaskTable({
           onClear={() => changeSelection(new Set())}
         />
       ) : null}
-
-      <TaskFormDialog
-        open={editingTask !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingTask(null);
-        }}
-        task={editingTask}
-        projects={projects}
-      />
 
       {focusingTask ? (
         <FocusStartDialog

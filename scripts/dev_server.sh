@@ -90,8 +90,13 @@ start() {
     # setsid: the server leads its own process group, so stopping it
     # stops its children too. uvicorn --reload spawns a child, and
     # npx spawns node: killing the wrapper alone leaves the port held.
+    # --reload-dir src: the watcher must not watch the whole checkout.
+    # The build writes into .dev/, node_modules/ and .venv/, and a
+    # restart on every one of those writes is a restart that races the
+    # old process for the port: the new one loses the bind and the API
+    # is gone.
     setsid nohup uv run uvicorn genesis.api.app:app \
-      --host 127.0.0.1 --port "$API_PORT" --reload \
+      --host 127.0.0.1 --port "$API_PORT" --reload --reload-dir src \
       > "$LOG_DIR/api.log" 2>&1 &
     echo $! > "$RUN_DIR/api.pid"
   )

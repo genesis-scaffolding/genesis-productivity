@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 )}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <p className="text-sm text-ink">{toast.message}</p>
+                <p className="text-body text-ink">{toast.message}</p>
               </div>
             );
           })}

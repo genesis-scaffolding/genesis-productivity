@@ -106,10 +106,10 @@ export function ConfigField({ field }: ConfigFieldProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm font-semibold text-ink">{field.label}</CardTitle>
+        <CardTitle className="text-body font-semibold text-ink">{field.label}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body sm:grid-cols-2">
           <div className="flex gap-2">
             <dt className="text-ink-muted">Effective value</dt>
             <dd className="font-medium text-ink">{configValueLabel(field.value)}</dd>
@@ -126,19 +126,19 @@ export function ConfigField({ field }: ConfigFieldProps) {
           </div>
           <div className="flex gap-2">
             <dt className="text-ink-muted">Path</dt>
-            <dd className="font-mono text-xs text-ink-muted">{field.path}</dd>
+            <dd className="font-mono text-label text-ink-muted">{field.path}</dd>
           </div>
         </dl>
 
         {field.env_var ? (
-          <p className="text-xs text-ink-muted">
+          <p className="text-label text-ink-muted">
             The environment variable <span className="font-mono">{field.env_var}</span> overrides this
             field while it is set.
           </p>
         ) : null}
 
         {field.readonly ? (
-          <p className="text-xs text-ink-muted">
+          <p className="text-label text-ink-muted">
             This field is the application&apos;s own state. It is shown here; it is not edited.
           </p>
         ) : null}
@@ -153,7 +153,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
                   checked={draft === true}
                   onCheckedChange={(checked) => setDraft(checked === true)}
                 />
-                <span className="text-sm text-ink-muted">{draft === true ? "on" : "off"}</span>
+                <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
               </div>
             ) : (
               <Input
@@ -167,7 +167,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
         )}
 
         {error ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-body text-danger">
             {error}
           </p>
         ) : null}

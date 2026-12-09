@@ -7,6 +7,15 @@ interface LayoutContextValue {
   /** The mobile drawer is open. */
   mobileNavOpen: boolean;
   setMobileNavOpen: (open: boolean) => void;
+  /**
+   * A selection is not empty, so the bulk bar owns the bottom.
+   *
+   * The shell has to know: the phone's navigation bar and the bulk
+   * bar are both at the bottom, and two bars in the same place is one
+   * bar on top of the other. The shell state decides which one it is.
+   */
+  bulkSelectionActive: boolean;
+  setBulkSelectionActive: (active: boolean) => void;
 }
 
 const LayoutContext = createContext<LayoutContextValue | null>(null);
@@ -15,14 +24,22 @@ const LayoutContext = createContext<LayoutContextValue | null>(null);
 export function LayoutProvider({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [bulkSelectionActive, setBulkSelectionActive] = useState(false);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((value) => !value);
   }, []);
 
   const value = useMemo(
-    () => ({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen }),
-    [mobileNavOpen, sidebarCollapsed, toggleSidebar],
+    () => ({
+      sidebarCollapsed,
+      toggleSidebar,
+      mobileNavOpen,
+      setMobileNavOpen,
+      bulkSelectionActive,
+      setBulkSelectionActive,
+    }),
+    [bulkSelectionActive, mobileNavOpen, sidebarCollapsed, toggleSidebar],
   );
 
   return <LayoutContext.Provider value={value}>{children}</LayoutContext.Provider>;

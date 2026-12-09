@@ -159,8 +159,8 @@ function ActionRow({
     >
       <span className="shrink-0 text-ink-muted">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-ink">{label}</span>
-        <span className="block text-xs text-ink-muted">{hint}</span>
+        <span className="block truncate text-body font-medium text-ink">{label}</span>
+        <span className="block text-label text-ink-muted">{hint}</span>
       </span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
     </button>
@@ -189,7 +189,7 @@ function ChoiceRow({
       className="flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-sm)] border border-line bg-panel px-3 py-2 text-left hover:bg-panel-muted"
       onClick={onClick}
     >
-      <span className="min-w-0 flex-1 truncate text-sm text-ink">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-body text-ink">{label}</span>
       {selected ? <Check aria-hidden="true" className="size-4 shrink-0 text-brand" /> : null}
     </button>
   );
@@ -322,7 +322,7 @@ export function TaskBulkSheet({
 
     if (step === "project") {
       if (projects.length === 0) {
-        return <p className="text-sm text-ink-muted">There is no project to assign.</p>;
+        return <p className="text-body text-ink-muted">There is no project to assign.</p>;
       }
       return (
         <ul className="space-y-2">
@@ -345,7 +345,7 @@ export function TaskBulkSheet({
 
     if (step === "unassign") {
       return (
-        <p className="text-sm text-ink-muted">
+        <p className="text-body text-ink-muted">
           The project of {count} task{count === 1 ? "" : "s"} is cleared. The task keeps everything
           else.
         </p>
@@ -353,7 +353,7 @@ export function TaskBulkSheet({
     }
 
     return (
-      <p className="text-sm text-ink-muted">
+      <p className="text-body text-ink-muted">
         {count} task{count === 1 ? "" : "s"} will be deleted. This cannot be undone.
         {offPage > 0 ? ` ${offPage} of them are not on this page.` : ""}
       </p>
@@ -421,13 +421,16 @@ export function TaskBulkSheet({
   if (!isDesktop) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl">
+        /* The sheet reaches the bottom of the phone, so its last row
+           clears the home indicator. The indicator is not the app's,
+           and a button under it is a button that cannot be pressed. */
+        <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="gap-1 border-b border-line p-4">
             <div className="flex items-center gap-2">
               {step === "menu" ? null : back}
               <SheetTitle className="min-w-0 flex-1 truncate">{STEP_TITLES[step]}</SheetTitle>
             </div>
-            <SheetDescription className="text-xs text-ink-muted">{subtitle}</SheetDescription>
+            <SheetDescription className="text-label text-ink-muted">{subtitle}</SheetDescription>
           </SheetHeader>
           {body}
           {footer}
@@ -450,7 +453,7 @@ export function TaskBulkSheet({
             {step === "menu" ? null : back}
             <DialogTitle className="min-w-0 flex-1 truncate">{STEP_TITLES[step]}</DialogTitle>
           </div>
-          <DialogDescription className="text-xs text-ink-muted">{subtitle}</DialogDescription>
+          <DialogDescription className="text-label text-ink-muted">{subtitle}</DialogDescription>
         </DialogHeader>
         {body}
         {footer}

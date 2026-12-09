@@ -43,7 +43,7 @@ export interface TaskFiltersProps {
  * list is shareable and the back button restores it. The controls only
  * report a change.
  *
- * The header is **two layouts**, not one layout that is squeezed:
+ * The header has **two layouts**:
  *
  * - on the phone it is one row - the search field and a "Filters (N)"
  *   button - and the active filters are chips under the row. The
@@ -160,8 +160,7 @@ export function TaskFilters({
    *
    * The dashboard hides every filter: the section's window is the
    * filter. The panel was still drawn, so the dashboard showed an
-   * empty bordered box that looked broken. A panel with nothing in
-   * it is not a panel.
+   * empty bordered box that looked broken.
    */
   const showsSearch = !hiddenFilters.includes("q");
   const showsStatus = !hiddenFilters.includes("status");
@@ -176,10 +175,13 @@ export function TaskFilters({
       {chips.map((chip) => (
         <FilterChip key={chip.id} label={chip.label} onRemove={chip.remove} />
       ))}
-      {/* The filter the caller fixed: it is read only, the caller owns it. */}
-      {fixedFilters?.project ? (
-        <div className="flex items-center gap-1.5 text-sm text-ink-muted">
-          <span className="text-xs font-semibold tracking-wide uppercase">In project</span>
+      {/* The filter the caller fixed: it is read only, the caller owns
+          it. It is not shown when the project filter is hidden: on a
+          project's own page the chip says the name of the page, and
+          the page says it better. */}
+      {fixedFilters?.project && !hiddenFilters.includes("project") ? (
+        <div className="flex items-center gap-1.5 text-body text-ink-muted">
+          <span className="text-label font-semibold tracking-wide uppercase">In project</span>
           <span className="rounded-[var(--radius-sm)] bg-panel-muted px-2 py-0.5 text-ink">
             {projects.find((entry) => entry.uid === fixedFilters.project)?.name ?? fixedFilters.project}
           </span>

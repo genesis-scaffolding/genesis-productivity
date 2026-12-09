@@ -5,7 +5,7 @@ import { useJournalPeriod, useProjectList, useProjects, useTaskList, type TaskLi
 import { JournalEditor } from "@/components/JournalEditor";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard } from "@/components/StatCard";
+import { StatStrip } from "@/components/StatStrip";
 import { TaskBulkBar } from "@/components/tasks/TaskBulkBar";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { useSelectedTasks } from "@/components/tasks/use-selected-tasks";
@@ -147,10 +147,10 @@ function TaskSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-semibold tracking-wide text-ink uppercase">
+        <h3 className="text-lead font-semibold text-ink">
           {title} ({section.total})
         </h3>
-        <p className="text-sm text-ink-muted">{description}</p>
+        <p className="text-body text-ink-muted">{description}</p>
       </div>
       <TaskTable
         rows={rows}
@@ -204,15 +204,15 @@ function DailyBriefing() {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+      <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">
         Daily briefing — {period.data?.date ?? ""}
       </h3>
       {period.isPending ? (
-        <p className="text-sm text-ink-muted">Looking for today's briefing...</p>
+        <p className="text-body text-ink-muted">Looking for today's briefing...</p>
       ) : entry ? (
         <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium text-ink">{entry.title ?? entry.date}</p>
+            <p className="text-body font-medium text-ink">{entry.title ?? entry.date}</p>
             <Button
               type="button"
               variant="outline"
@@ -226,7 +226,7 @@ function DailyBriefing() {
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-ink-muted">No briefing yet for today.</p>
+          <p className="text-body text-ink-muted">No briefing yet for today.</p>
           <Button type="button" variant="outline" size="sm" onClick={() => setWriting(true)}>
             Write briefing
           </Button>
@@ -348,32 +348,37 @@ export function Dashboard() {
 
   return (
     <div className={`space-y-6 ${bulkBarRoom}`}>
-      <PageHeader title="Dashboard" caption="What's on your plate." />
+      <PageHeader title="Today" caption="What's on your plate." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Active assignments"
-          value={assignments.total}
-          caption="Assigned today or earlier"
-          to="/tasks?status=needs-action&status=in-progress"
-        />
-        <StatCard
-          label="Deadlines this week"
-          value={deadlines.total}
-          caption="Due in the next 7 days or overdue"
-        />
-        <StatCard
-          label="Appointments this week"
-          value={appointments.total}
-          caption="Scheduled in the next 7 days"
-        />
-        <StatCard
-          label="Active projects"
-          value={activeProjects}
-          caption="Projects currently in progress"
-          to="/projects?status=in-progress"
-        />
-      </div>
+      {/* The day's shape, in one strip. The windows are short here
+          because the sections below say them in full: the strip is a
+          glance, not a second description. */}
+      <StatStrip
+        figures={[
+          {
+            label: "Assignments",
+            value: assignments.total,
+            caption: "today or earlier",
+            to: "/tasks?status=needs-action&status=in-progress",
+          },
+          {
+            label: "Deadlines",
+            value: deadlines.total,
+            caption: "next 7 days, or overdue",
+          },
+          {
+            label: "Appointments",
+            value: appointments.total,
+            caption: "next 7 days",
+          },
+          {
+            label: "Projects",
+            value: activeProjects,
+            caption: "in progress",
+            to: "/projects?status=in-progress",
+          },
+        ]}
+      />
 
       <TaskSection
         title="Active assignments"
@@ -405,7 +410,7 @@ export function Dashboard() {
         onSelectionChange={setSelectedIds}
       />
 
-      <p className="text-xs text-ink-muted">
+      <p className="text-label text-ink-muted">
         Every number and every table above is a separate query against the API, with the API's own filters.
       </p>
 

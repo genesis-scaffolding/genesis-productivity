@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isSafeInternalPath, safeInternalPath } from "./navigation";
+import { backLinkLabel, isSafeInternalPath, safeInternalPath } from "./navigation";
 
 /**
  * The navigation safety.
@@ -41,5 +41,35 @@ describe("the internal path check", () => {
     expect(safeInternalPath("//evil.com", "/tasks")).toBe("/tasks");
     expect(safeInternalPath(null, "/tasks")).toBe("/tasks");
     expect(safeInternalPath("/journal?page=2", "/tasks")).toBe("/journal?page=2");
+  });
+});
+
+/**
+ * The words for a back link.
+ *
+ * A back link says where it takes you. The person is deciding where
+ * to land, and the name of the place is the decision.
+ */
+describe("the words for a back link", () => {
+  it("names the list", () => {
+    expect(backLinkLabel("/tasks")).toBe("the tasks");
+    expect(backLinkLabel("/tasks?status=needs-action")).toBe("the tasks");
+    expect(backLinkLabel("/journal")).toBe("the journal");
+    expect(backLinkLabel("/calendar")).toBe("the calendar");
+  });
+
+  it("names the one thing", () => {
+    expect(backLinkLabel("/tasks/t-1")).toBe("the task");
+    expect(backLinkLabel("/projects/p-1")).toBe("the project");
+    expect(backLinkLabel("/projects/p-1/edit")).toBe("the project");
+  });
+
+  it("names Today", () => {
+    expect(backLinkLabel("/")).toBe("Today");
+    expect(backLinkLabel("/?status=needs-action")).toBe("Today");
+  });
+
+  it("falls back to back for a place it does not know", () => {
+    expect(backLinkLabel("/somewhere/new")).toBe("back");
   });
 });

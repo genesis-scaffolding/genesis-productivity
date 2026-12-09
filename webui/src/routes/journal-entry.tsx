@@ -64,7 +64,7 @@ export function JournalEntry() {
     return (
       <div className="space-y-4">
         <Breadcrumbs items={[{ label: "Productivity" }, { label: "Journal" }, { label: "Not found" }]} />
-        <h2 className="text-lg font-semibold text-ink">Entry not found</h2>
+        <h2 className="text-title font-semibold text-ink">Entry not found</h2>
         <Button variant="outline" size="sm" asChild>
           <Link to="/journal">Back to the journal</Link>
         </Button>
@@ -132,7 +132,7 @@ export function JournalEntry() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant="secondary">{journalTypeLabel(entry.type)}</Badge>
-        <span className="text-sm text-ink-muted">{formatDate(entry.date)}</span>
+        <span className="text-body text-ink-muted">{formatDate(entry.date)}</span>
         <Button variant="ghost" size="sm" asChild>
           <Link to={backTo}>
             <ArrowLeft aria-hidden="true" className="size-4" />

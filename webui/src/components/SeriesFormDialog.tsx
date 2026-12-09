@@ -120,7 +120,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
           <Label htmlFor="series-project">Project</Label>
           <select
             id="series-project"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={projectId}
             onChange={(event) => setProjectId(event.target.value)}
           >
@@ -150,7 +150,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
           <Label htmlFor="series-frequency">Repeats</Label>
           <select
             id="series-frequency"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={frequency}
             onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
           >
@@ -176,7 +176,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
           <Label htmlFor="series-anchor">Anchor</Label>
           <select
             id="series-anchor"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-sm"
+            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
             value={anchor}
             onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
           >
@@ -208,7 +208,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             disabled={noEndDate}
             onChange={(event) => setEndDate(event.target.value)}
           />
-          <label className="flex items-center gap-2 text-sm text-ink-muted">
+          <label className="flex items-center gap-2 text-body text-ink-muted">
             <input
               type="checkbox"
               checked={noEndDate}
@@ -268,7 +268,7 @@ export function SeriesFormDialog({ open, onOpenChange, series }: SeriesFormDialo
           </DialogDescription>
         </DialogHeader>
 
-        {seriesQuery.isPending ? <p className="text-sm text-ink-muted">Loading the series...</p> : null}
+        {seriesQuery.isPending ? <p className="text-body text-ink-muted">Loading the series...</p> : null}
 
         {seriesQuery.data ? (
           <SeriesFormBody

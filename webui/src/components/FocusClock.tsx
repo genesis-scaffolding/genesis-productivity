@@ -38,7 +38,19 @@ const CONFIRM_AFTER_SECONDS = 60;
  * - more than one session is running: the pill of the most recent
  *   one, with a count badge.
  */
-export function FocusClock() {
+export interface FocusClockProps {
+  /**
+   * Render nothing when no session is running.
+   *
+   * The phone's menu shows the clock only when there is something to
+   * see: a running session, with its time and its stop control. The
+   * "start focus" button is not useful there, because the focus page
+   * is one tap away in the bottom bar.
+   */
+  onlyWhenRunning?: boolean;
+}
+
+export function FocusClock({ onlyWhenRunning = false }: FocusClockProps = {}) {
   const running = useRunningSession();
   const now = useTicker(1_000);
   const location = useLocation();
@@ -49,6 +61,7 @@ export function FocusClock() {
   const onFocusPage = location.pathname === "/focus";
 
   if (sessions.length === 0) {
+    if (onlyWhenRunning) return null;
     return (
       <Button variant="ghost" size="icon" asChild className="min-h-11 min-w-11 lg:min-h-9 lg:min-w-9">
         <Link to="/focus" aria-label="Start focus">
@@ -142,11 +155,11 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
         />
         {/* The label is dropped below lg: the top bar stays one row. */}
         {compact ? null : (
-          <span className="hidden max-w-40 truncate text-xs text-ink lg:inline">{sessionLabel(session)}</span>
+          <span className="hidden max-w-40 truncate text-label text-ink lg:inline">{sessionLabel(session)}</span>
         )}
         <span
           className={cn(
-            "font-mono text-xs tabular-nums",
+            "font-mono text-label tabular-nums",
             tone === "over" ? "text-danger" : tone === "warn" ? "text-amber-600 dark:text-amber-400" : "text-ink",
           )}
         >

@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { cn } from "./lib/utils";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MobileBar } from "./components/MobileBar";
+import { MobileFocusPill } from "./components/MobileFocusPill";
 import { MobileNav } from "./components/MobileNav";
 import { PageContainer } from "./components/PageContainer";
 import { Sidebar } from "./components/Sidebar";
@@ -30,7 +31,7 @@ import { useLayout } from "./providers/layout-provider";
  * decides where a scrollbar is allowed to be.
  */
 export function App() {
-  const { sidebarCollapsed, toggleSidebar, bulkSelectionActive } = useLayout();
+  const { sidebarCollapsed, toggleSidebar, bulkSelectionActive, focusPillVisible } = useLayout();
 
   return (
     <div className="flex h-dvh overflow-hidden overscroll-none bg-canvas">
@@ -48,7 +49,17 @@ export function App() {
         <main
           className={cn(
             "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+            // The insets move with the bars: the clock comes down over
+            // the content and the content makes room for it as it
+            // arrives.
+            "transition-[padding] duration-300 ease-out motion-reduce:transition-none",
             bulkSelectionActive ? "pb-36 lg:pb-16" : "pb-28 lg:pb-0",
+            // The focus clock floats over the top of the content, so
+            // the content needs room under it: the page's own title
+            // is the first thing there, and it must not be behind the
+            // clock. The inset follows the clock, so it grows and
+            // shrinks with it.
+            focusPillVisible ? "pt-12 lg:pt-0" : "",
           )}
         >
           <PageContainer>
@@ -60,6 +71,7 @@ export function App() {
       </div>
       <MobileNav />
       <MobileBar />
+      <MobileFocusPill />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { MoreHorizontal, Pencil, XCircle } from "lucide-react";
+import { MoreVertical, Pencil, XCircle } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { useCancelSeries } from "@/api/mutations";
@@ -107,7 +107,7 @@ export function SeriesTable() {
                       size="icon-sm"
                       aria-label={`The actions of ${summary.title}`}
                     >
-                      <MoreHorizontal aria-hidden="true" className="size-4" />
+                      <MoreVertical aria-hidden="true" className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

@@ -312,8 +312,11 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // (plan 7.7). The link carries no underline: the row already
       // reads as a title. The title is renamed on the task's own page.
       //
-      render: (task) =>
-        openHref ? (
+      // While a selection is in progress the title is not a link: a
+      // tap on it selects the row instead of opening the task. The
+      // text keeps its place, so the row does not move.
+      render: (task, ctx) =>
+        openHref && !ctx.selecting ? (
           <Link
             to={openHref(task)}
             className="block truncate font-medium text-ink no-underline hover:text-brand"

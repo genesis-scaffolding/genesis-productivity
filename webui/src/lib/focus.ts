@@ -34,6 +34,12 @@ export interface FocusSession {
 /** The countdown turns amber under this many seconds. */
 export const WARN_THRESHOLD_SECONDS = 300;
 
+/** A countup that has run this long is a long one. */
+export const COUNTUP_LONG_SECONDS = 30 * 60;
+
+/** A countup that has run this long has been forgotten. */
+export const COUNTUP_OVERRUN_SECONDS = 60 * 60;
+
 /** The milestone interval of the focus scheduler (30 minutes). */
 export const MILESTONE_MINUTES = 30;
 
@@ -114,16 +120,39 @@ export function sessionSeconds(session: FocusSession, now: number): number {
   return elapsedSeconds(session, now);
 }
 
-/** The tone of the clock: normal, amber under five minutes, red at zero. */
-export type ClockTone = "normal" | "warn" | "over";
+/**
+ * How much of the reader's attention a session deserves.
+ *
+ * - `calm`: a session is running and there is nothing to say about it;
+ * - `ending`: a countdown is nearly out;
+ * - `over`: a countdown has run out;
+ * - `long`: a countup has run over half an hour;
+ * - `overrun`: a countup has run over an hour.
+ *
+ * A countup is the reason the last two exist. A countdown announces
+ * itself: it has an end and the clock says how near it is. A countup
+ * has no end, so nothing says it is still running, and a long one is
+ * a thing that was started and forgotten.
+ */
+export type ClockUrgency = "calm" | "ending" | "over" | "long" | "overrun";
 
-/** The tone of a session's clock. */
-export function clockTone(session: FocusSession, now: number): ClockTone {
-  if (session.mode !== "countdown") return "normal";
-  const remaining = remainingSeconds(session, now);
-  if (remaining <= 0) return "over";
-  if (remaining < WARN_THRESHOLD_SECONDS) return "warn";
-  return "normal";
+/**
+ * The urgency of a session's clock.
+ *
+ * The countdown is nearly out or over; the countup is long or has
+ * been forgotten.
+ */
+export function clockUrgency(session: FocusSession, now: number): ClockUrgency {
+  if (session.mode === "countdown") {
+    const remaining = remainingSeconds(session, now);
+    if (remaining <= 0) return "over";
+    if (remaining <= WARN_THRESHOLD_SECONDS) return "ending";
+    return "calm";
+  }
+  const elapsed = elapsedSeconds(session, now);
+  if (elapsed >= COUNTUP_OVERRUN_SECONDS) return "overrun";
+  if (elapsed >= COUNTUP_LONG_SECONDS) return "long";
+  return "calm";
 }
 
 /**

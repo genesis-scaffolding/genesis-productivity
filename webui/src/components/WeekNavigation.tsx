@@ -9,8 +9,7 @@ import { addDaysIso, currentMondayIso } from "@/lib/calendar";
  * The week is the URL's `week` parameter, so the three buttons are
  * three links' worth of state and the browser's back button works.
  *
- * The arrows are bare icons. A button with a border around an arrow
- * says "press this"; an arrow says "the week goes this way".
+ * The arrows are bare icons: an arrow says "the week goes this way".
  */
 export interface WeekNavigationProps {
   /** The Monday of the week on screen. */

@@ -17,8 +17,7 @@ export interface PillProps {
  *
  * The chip is the app's summary vocabulary: a card's facts and a
  * page's identity line are the same thing at two sizes. A label and
- * a value side by side ("STATUS Needs action") is a form, and a form
- * is what the summary replaced.
+ * a value side by side ("STATUS Needs action") is a form.
  */
 export function Pill({ children, size = "label", tone = "muted", className }: PillProps) {
   return (

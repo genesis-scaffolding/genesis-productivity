@@ -88,7 +88,7 @@ export function formatNumber(value: number): string {
 /**
  * Today, as the calendar day the browser shows (`YYYY-MM-DD`).
  *
- * The day is the browser's, not the server's: it is the day the user
+ * The day is the browser's: it is the day the user
  * is living in. The API's period rule (the Monday of the week, the
  * first of the month) is the API's own.
  */

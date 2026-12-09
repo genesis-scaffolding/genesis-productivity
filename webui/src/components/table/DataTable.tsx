@@ -56,7 +56,7 @@ export interface ColumnEdit<T> {
    * The raw value of the cell. It seeds the draft when the cell is
    * edited.
    *
-   * It is the raw value, not the rendered text: a date cell seeds
+   * It is the raw value: a date cell seeds
    * the draft with the input's own format (`2026-12-08`), and the
    * empty string means "no value". The table compares the draft with
    * this value to decide whether anything changed, so the two must be
@@ -86,13 +86,12 @@ export interface Column<T> {
   /**
    * The width of the column, in pixels.
    *
-   * The width is a pixel width, not a share of the table's width: a
-   * status badge, a date and an icon all have a size, and a share
-   * squeezes them at a narrow table. A table whose columns have
-   * widths has one flexible column (the title), which takes the
-   * width the fixed columns leave. A table whose columns have no
-   * widths keeps the automatic layout, which sizes the columns by
-   * their content.
+   * The width is a pixel width. A status badge, a date and an icon all
+   * have a size, and a share of the table squeezes them at a narrow
+   * table. A table whose columns have widths has one flexible column
+   * (the title), which takes the width the fixed columns leave. A
+   * table whose columns have no widths keeps the automatic layout,
+   * which sizes the columns by their content.
    */
   width?: number;
   /**
@@ -132,19 +131,17 @@ export interface Column<T> {
   /**
    * This column is the card's heading, below md.
    *
-   * The card layout is a different view of the row, not a narrower
-   * table: the heading column carries the row's identity, so it
-   * becomes the card's heading instead of a label/value row. It is a
-   * mechanical concept, so it belongs here; which column it is, is
-   * the table's decision.
+   * The heading column carries the row's identity, so the card leads
+   * with it instead of a label/value row. Which column it is, is the
+   * table's decision.
    */
   cardHeading?: boolean;
   /**
    * The card's heading is a link to this URL.
    *
-   * It is a URL, not a callback: the heading is a real anchor, so it
-   * can be middle-clicked and copied (ADR-037 section 6.5 A). The
-   * table does not know the route: the column supplies the URL.
+   * The heading is a real anchor, so it can be middle-clicked and
+   * copied (ADR-037 section 6.5 A). The table does not know the
+   * route: the column supplies the URL.
    */
   cardHref?: (row: T) => string;
   /**
@@ -156,29 +153,26 @@ export interface Column<T> {
    */
   cardAlways?: boolean;
   /**
-   * The column is the card's corner, not a field.
+   * The column is placed in the card's corner.
    *
-   * A row's menu is not a fact about the row: it is the row's
-   * affordance, and it belongs in the corner of the card where a
-   * finger expects it. Without this a column with no name would be
-   * drawn as a label/value row with an empty label, which is a hole
-   * in the card with a button in it.
+   * A row's menu is an affordance, and the corner is where a finger
+   * expects it. A column with no name would otherwise be drawn as a
+   * label/value row with an empty label.
    */
   cardCorner?: boolean;
   /**
-   * The field is not on the card at all.
+   * The field is left off the card.
    *
-   * A card is a summary: the fields that are not there are on the
-   * row's own page. This is the difference between "not shown on a
-   * narrow card" (`hideBelow`) and "not shown, ever".
+   * A card is a summary: the other fields are on the row's own page.
+   * `hideBelow` hides a field below a breakpoint; `cardHidden` hides
+   * it on every card.
    */
   cardHidden?: boolean;
   /**
    * The cell's render in the card layout.
    *
-   * Absent means the same render as the table. A card is a different
-   * view of the row, not a narrower table: a column that reads well
-   * on one line in the table may need to wrap on a card, and a
+   * Absent means the same render as the table. A column that reads
+   * well on one line in the table may need to wrap on a card, and a
    * `truncate`d render cannot wrap at all. The card layout asks for
    * its own render when it needs one.
    */
@@ -192,9 +186,8 @@ export interface DataTableProps<T> {
    * The card's description.
    *
    * A card carries the row's identity, a line about it and the facts
-   * that matter at a glance. The description is not a column: it is
-   * not something a table shows, and a card without it says nothing
-   * about the row beyond its title.
+   * that matter at a glance. A card without it says nothing about the
+   * row beyond its title.
    */
   cardDescription?: (row: T) => ReactNode;
   /** The rows of the current page. */
@@ -282,10 +275,9 @@ const CELL_CLIP = "overflow-hidden text-ellipsis";
  * own colour while the row was hovered or selected would look like a
  * hole in the row.
  *
- * The hover colour is the tint composited over the canvas, not the
- * tint itself: the row is painted with a half-transparent tint, and
- * a pinned cell with the same half-transparent tint lets the column
- * under it show through.
+ * The hover colour is the tint composited over the canvas: the row
+ * is painted with a half-transparent tint, and a pinned cell with the
+ * same half-transparent tint lets the column under it show through.
  */
 const CELL_STICKY =
   "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
@@ -300,7 +292,7 @@ const CELL_STICKY =
  * edge cut off. It showed on every touch device at the table's
  * breakpoint, and on a tablet in landscape.
  *
- * The touch target is the **cell**, not the box: the cell is 40px
+ * The touch target is the **cell**: the cell is 40px
  * wide and the row is 65px tall, and a tap anywhere in the cell
  * toggles the row. The box is 16px and the cell clips the hit area
  * the vendored checkbox brings, so the cell is the only way in.

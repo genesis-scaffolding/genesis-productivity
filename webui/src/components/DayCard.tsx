@@ -27,8 +27,8 @@ export interface DayCardProps {
  * - **Appointments** are the meetings and the events scheduled for
  *   the day: the things with a time on them.
  *
- * The deadline is not here. A deadline is somebody else's date, and it
- * has no business on a calendar.
+ * The deadline is somebody else's date, and it has no business on a
+ * calendar.
  *
  * **The two are cards of their own.** A list of tasks and then a
  * heading under it is one list with a line in it, and the eye slides

@@ -46,7 +46,7 @@ export interface TaskBulkBarProps {
  * The bar appears when the selection is not empty. It is fixed to the
  * bottom of the screen, so it is reachable with a thumb.
  *
- * The bar is **two layouts**, not one layout that is squeezed:
+ * The bar has **two layouts**:
  *
  * - on the phone it is two rows - the count, the list of the
  *   selected tasks and the clear button on the first row, and one

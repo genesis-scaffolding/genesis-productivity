@@ -2,8 +2,8 @@
  * The project's name.
  *
  * A project's name may carry a prefix in brackets: "[genesis] Genesis
- * Productivity". The prefix is a category marker, not part of the
- * name, so it is split off and shown as a tag.
+ * Productivity". The prefix is a category marker, so it is split off
+ * and shown as a tag.
  */
 export function splitProjectName(name: string): { prefix: string; label: string } {
   const match = /^\[([^\]]+)\]\s*(.*)$/.exec(name);

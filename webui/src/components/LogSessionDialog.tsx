@@ -60,7 +60,7 @@ export interface LogSessionDialogProps {
  * session that is running, the other one that is over. Both write
  * through the API's own time-log routes.
  *
- * The candidate tasks are every task, not only the open ones: a
+ * The candidate tasks are every task: a
  * retrospective session can be against a task that has since been
  * completed or canceled.
  *

@@ -16,7 +16,7 @@ export interface JournalEntryCardProps {
 /**
  * One journal entry, as a row of the list.
  *
- * The card is a link, not a button: the entry has its own URL
+ * The card is a link: the entry has its own URL
  * (`/journal/<uid>`), so it can be middle-clicked, copied and shared.
  */
 export function JournalEntryCard({ entry, returnTo }: JournalEntryCardProps) {

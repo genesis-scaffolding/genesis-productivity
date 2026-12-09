@@ -28,7 +28,7 @@ import { useToast } from "@/providers/toast-provider";
  * returns to the list with its filter intact.
  *
  * Every contact has its own URL (`/contacts/<uid>`), so a contact is
- * a link and not a button that calls the router.
+ * a link.
  */
 
 /** The page size of the list. */

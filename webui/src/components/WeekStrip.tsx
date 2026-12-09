@@ -13,9 +13,8 @@ export interface WeekStripProps {
 /**
  * The week as a strip of days.
  *
- * A calendar you have to read is a table. A strip of days is a
- * calendar you can touch: the seven days of the week are there, the
- * one on screen is filled, and today is marked.
+ * The seven days of the week are there, the one on screen is filled,
+ * and today is marked.
  */
 export function WeekStrip({ days, selected, onSelect }: WeekStripProps) {
   return (

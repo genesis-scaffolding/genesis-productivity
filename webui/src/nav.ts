@@ -25,7 +25,7 @@ export interface NavItem {
    * The item is never shown.
    *
    * The setup wizard is registered but hidden: it is reached through
-   * the guard, not through the nav.
+   * the guard.
    */
   hidden?: boolean;
   /**
@@ -54,8 +54,8 @@ export interface NavGroup {
  * The navigation registry. Add a page here when it is added to the
  * router.
  *
- * The registry is data, so a hidden item is a flag, not a second code
- * path. The rest of the groups land with the pages they point at.
+ * The registry is data, so a hidden item is a flag. The rest of the
+ * groups land with the pages they point at.
  */
 export const NAV_GROUPS: Array<NavGroup> = [
   {

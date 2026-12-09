@@ -17,7 +17,7 @@ export interface BackLinkProps {
  *
  * It is at the top of the page, above the title, because that is
  * where the eye starts and where the thumb is on a phone. It says
- * where it goes ("Back to the tasks"), not where the button is: the
+ * where it goes ("Back to the tasks"): the
  * person is deciding where to land, and the name of the place is the
  * decision.
  */

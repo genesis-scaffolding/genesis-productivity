@@ -16,7 +16,7 @@ import { TASK_STATUSES, statusLabel } from "@/lib/status";
  * They are here and not in `TaskFilters.tsx` because the phone's
  * sheet and the desktop's header show the same controls: the status
  * list, the project list and the deadline window. The two layouts
- * differ in where the controls live, not in what they are.
+ * differ in where the controls live.
  */
 
 /** The width a filter control may take. A control never widens the content. */

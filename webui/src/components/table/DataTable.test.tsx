@@ -539,8 +539,9 @@ describe("the layout branches", () => {
     const sort = screen.getByLabelText("Sort the rows by");
     expect(sort.closest(".table\\:hidden")).not.toBeNull();
 
-    // And it is not a card: in a grid it would take a cell of its own
-    // and the first card would start in the second column.
+    // The sort control is in the table's header: in a grid it would
+    // take a cell of its own and the first card would start in the
+    // second column.
     const cardBranch = screen.getByRole("list");
     expect(within(cardBranch).queryByLabelText("Sort the rows by")).toBeNull();
     expect(cardBranch.firstElementChild?.getAttribute("role")).toBe("listitem");
@@ -550,8 +551,7 @@ describe("the layout branches", () => {
 /**
  * The card layout, below the table breakpoint.
  *
- * The card is a different view of the row, not a narrower table: the
- * heading column names the row and links to it, the always-shown
+ * The heading column names the row and links to it, the always-shown
  * fields carry the facts at a glance and the rest are label/value
  * rows.
  */
@@ -668,10 +668,9 @@ describe("the card layout", () => {
     expect(link.className).not.toContain("whitespace-nowrap");
 
     // The link is a flex box, so that a one-line title is centred in
-    // a 44px touch target instead of leaving a hole under it. The
-    // text is in a span, because an anonymous flex item keeps its
-    // min-content width: a title with a long word in it ran past the
-    // card's edge.
+    // a 44px touch target. The text is in a span, because an
+    // anonymous flex item keeps its min-content width: a title with a
+    // long word in it ran past the card's edge.
     const text = within(link).getByText("One");
     expect(text).toHaveClass("min-w-0");
     expect(text).toHaveClass("break-words");

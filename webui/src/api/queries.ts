@@ -122,7 +122,7 @@ export function useGameCurve() {
 /**
  * One markdown document: the profile or the life story.
  *
- * A missing document is a 404, not an error: the page shows its
+ * A missing document is a 404: the page shows its
  * empty state and the user starts writing.
  */
 export function useProfile(target: ProfileTarget) {
@@ -313,8 +313,7 @@ export function useJournalPeriod(type: string, date?: string) {
     queryFn: () => {
       // No date means "the server's today". The period rule (the
       // Monday of the week, the first of the month, January 1) is
-      // the API's, not the browser's: the browser asks, the API
-      // answers.
+      // the API's: the browser asks, the API answers.
       const query = date ? `?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}` : `?type=${encodeURIComponent(type)}`;
       return apiFetch<JournalPeriodOut>(`/productivity/journals/period${query}`);
     },
@@ -417,9 +416,9 @@ export function useRecurrenceSeries(uid: string | undefined) {
  * to catch the state changes. A session started from the CLI shows up
  * here within one interval.
  *
- * The query is mounted in the shell, so it runs on every route. It is
- * not a provider: a provider would hold a second copy of the server
- * state with its own staleness rule.
+ * The query is mounted in the shell, so it runs on every route. A
+ * provider would hold a second copy of the server state with its own
+ * staleness rule.
  */
 export function useRunningSession() {
   return useQuery({
@@ -459,8 +458,7 @@ export interface EventListQuery {
  * The calendar events of a window.
  *
  * The window is half-open: `[start, end)`. It is the calendar's own
- * window, not a filter on one field, so the two bounds travel as
- * `start` and `end`.
+ * window, so the two bounds travel as `start` and `end`.
  */
 export function useEventList(query: EventListQuery) {
   const params = buildCollectionQuery({

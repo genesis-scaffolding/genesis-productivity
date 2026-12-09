@@ -27,8 +27,6 @@ export interface ProjectCardProps {
  *
  * The card speaks the same language as every other card: the name is
  * the heading, the facts are pills, and the description comes last.
- * A project card that listed its fields the way a form does was a
- * second design language on one page.
  */
 export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   const due = dueLabel(project.deadline);
@@ -50,9 +48,8 @@ export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {/* The facts: the status and the deadline, as pills. A fact
-            that is not there is not shown: "No deadline" is a fact
-            about the absence of a fact. */}
+        {/* The facts: the status and the deadline, as pills. Facts
+            that are absent are omitted. */}
         <div className="flex flex-wrap items-center gap-1.5">
           <Pill>
             <span

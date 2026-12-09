@@ -5,7 +5,7 @@
  * `YYYY-MM-DD`) in the browser's timezone, and the API's window is a
  * pair of UTC instants.
  *
- * The week is the user's week, not the server's: the browser knows
+ * The week is the user's week: the browser knows
  * which day it is and which timezone it is in, so the Monday of the
  * week is computed here and the API is asked for the matching
  * window.
@@ -124,8 +124,8 @@ export function addDaysIso(value: string, days: number): string {
  * The window of the week that starts on the given Monday.
  *
  * The two instants are the local midnights of the Monday and of the
- * next Monday, so the window is the user's week and not the server's.
- * The two UTC dates are the UTC footprint of that week: the API's
+ * next Monday, so the window is the user's week. The two UTC dates
+ * are the UTC footprint of that week: the API's
  * task filter compares calendar days, so a week that starts in one
  * timezone ends in another one.
  */
@@ -169,8 +169,7 @@ export function weekDays(monday: string): WeekDay[] {
  * The caption of a week, in the browser's locale.
  *
  * "7–13 Dec", and "28 Dec – 3 Jan" when the week crosses a month.
- * The raw days ("2026-12-07 to 2026-12-13") are a URL, not a thing to
- * read.
+ * The raw days ("2026-12-07 to 2026-12-13") are a URL.
  */
 export function weekCaption(monday: string): string {
   const days = weekDays(monday);

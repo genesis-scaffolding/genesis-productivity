@@ -6,7 +6,7 @@ import { cn } from "./utils";
  * The type scale has to survive the merge.
  *
  * The class-name merge reads a Tailwind size it does not know as a
- * colour, so `text-micro text-ink-muted` used to merge down to
+ * colour, so `text-micro text-ink-muted` merged down to
  * `text-ink-muted`: the size vanished and the text stayed at the
  * inherited 16px. Nothing failed. The picture was just wrong.
  */

@@ -43,7 +43,7 @@ export interface TaskFiltersProps {
  * list is shareable and the back button restores it. The controls only
  * report a change.
  *
- * The header is **two layouts**, not one layout that is squeezed:
+ * The header has **two layouts**:
  *
  * - on the phone it is one row - the search field and a "Filters (N)"
  *   button - and the active filters are chips under the row. The
@@ -160,8 +160,7 @@ export function TaskFilters({
    *
    * The dashboard hides every filter: the section's window is the
    * filter. The panel was still drawn, so the dashboard showed an
-   * empty bordered box that looked broken. A panel with nothing in
-   * it is not a panel.
+   * empty bordered box that looked broken.
    */
   const showsSearch = !hiddenFilters.includes("q");
   const showsStatus = !hiddenFilters.includes("status");

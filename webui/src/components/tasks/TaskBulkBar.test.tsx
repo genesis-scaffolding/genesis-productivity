@@ -13,8 +13,7 @@ import { TaskBulkBar } from "./TaskBulkBar";
  *
  * The phone's bar is two rows and the actions live in a bottom
  * sheet; the desktop's bar is one row and keeps the inline selects
- * as its fast path. The two are different structures, not one
- * structure that is squeezed.
+ * as its fast path.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {

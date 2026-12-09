@@ -9,22 +9,18 @@ import { Button } from "./ui/button";
 /**
  * The phone's bottom bar.
  *
- * It floats above the content: a pill with the pages a person opens
- * every day, and the round capture button beside it. The bar is the
- * reason the phone's navigation is one tap instead of two.
+ * A floating pill with the pages a person opens every day, and the
+ * round capture button beside it.
  *
  * **The bar never covers the content.** The content column has a
  * bottom inset on the phone, so the last row of a list is reachable
- * by scrolling and is not hidden behind the pill.
+ * by scrolling.
  *
  * **It is a phone thing.** The desktop has the rail, and the bar is
  * hidden from `lg` up.
  *
- * The capture button opens the task form. The form is a page
- * (`/tasks/new`), so the button is a navigation and not a callback.
- *
- * The button is not shown on the form itself: a page that adds a
- * task does not need a button that adds a task.
+ * The capture button opens the task form, which is a page
+ * (`/tasks/new`). The button is hidden on the form itself.
  */
 export function MobileBar() {
   const { setMobileNavOpen, bulkSelectionActive } = useLayout();

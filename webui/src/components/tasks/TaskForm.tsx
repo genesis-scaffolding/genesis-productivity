@@ -68,9 +68,8 @@ export interface TaskFormProps {
  * group, not nine inputs. The heading is a sentence in the lead size:
  * uppercase is for the labels that name a field.
  *
- * It is a div and a heading, not a fieldset and a legend: a legend
- * sits on the fieldset's border, and the border then runs through the
- * words.
+ * The group is a div and a heading. A legend sits on the fieldset's
+ * border, and the border then runs through the words.
  */
 function FieldGroup({
   title,

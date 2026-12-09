@@ -83,10 +83,8 @@ function Figure({ label, value, caption, progress, to }: StatFigure) {
  * A strip of figures.
  *
  * The figures share one panel and one row of the page's own grid, so
- * a phone shows two of them across and a desktop shows four. They
- * were four cards, and on a phone four cards is four screens of
- * scrolling before the work starts: the numbers are a glance, not a
- * destination.
+ * a phone shows two of them across and a desktop shows four. The
+ * numbers are a glance, not a destination.
  */
 export function StatStrip({ figures }: { figures: StatFigure[] }) {
   const columns = COLUMNS[Math.min(figures.length, 4)] ?? COLUMNS[4];

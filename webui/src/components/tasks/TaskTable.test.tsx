@@ -250,9 +250,8 @@ describe("the task table's selection", () => {
     const heading = screen.getByRole("heading", { name: "Three" });
     const card = heading.closest("[role='listitem']") as HTMLElement;
 
-    // The card carries the facts, not the labels: a card that says
-    // "STATUS Needs action" is a form, and a form is what the card
-    // was replaced by.
+    // The card carries the facts: a card that says
+    // "STATUS Needs action" is a form.
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
     expect(within(card).queryByText("Status")).toBeNull();
     expect(within(card).queryByText("Deadline")).toBeNull();
@@ -266,9 +265,8 @@ describe("the task table's selection", () => {
 /**
  * The title.
  *
- * The title is a link, not an editable cell: the human reaches for
- * the task far more often than he renames one, and the title is the
- * row's identity. The title is renamed on the task's own page.
+ * The title is a link to the task, and the title is renamed on the
+ * task's own page.
  */
 describe("the task table's title", () => {
   it("is a link to the task", () => {
@@ -330,11 +328,10 @@ describe("the task table's editable cells", () => {
 /**
  * The columns.
  *
- * Every column is on by default: the human asked for the whole set,
- * and the assigned date in particular is the one he works by. A
- * browser that had never been asked anything holds the set the table
- * used to show by default, which is written on every mount, so that
- * set moves to the new one. A choice the human made is kept.
+ * Every column is on by default. A browser that had never been asked
+ * anything holds the set the table used to show by default, which is
+ * written on every mount, so that set moves to the new one. A choice
+ * the human made is kept.
  */
 describe("the task table's columns", () => {
   it("shows every column when the browser holds nothing", () => {

@@ -25,13 +25,11 @@ const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
  * **every** page, the ones in the bar included: a menu that shows
  * half the navigation is a menu that has to be checked twice.
  *
- * It is a sheet from the bottom, not a drawer from the side: a sheet
- * comes up from the thumb, and it is the shape the phone's other
- * surfaces (the bulk actions, the filters) already use.
+ * The sheet comes up from the thumb, and it is the shape the phone's
+ * other surfaces (the bulk actions, the filters) already use.
  *
  * There is no close button. The sheet is dismissed by tapping outside
- * it, which is what a finger expects, and a button in the corner of a
- * sheet is a thing to look at rather than a thing to press.
+ * it.
  *
  * The account lives here, because the phone has no top bar.
  */

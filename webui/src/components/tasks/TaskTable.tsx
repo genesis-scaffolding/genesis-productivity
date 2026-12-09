@@ -39,11 +39,10 @@ const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
 /**
  * The columns the table showed before every column was on by default.
  *
- * The stored value was written on every mount, so a browser that had
+ * The old default was written on every mount, so a browser that had
  * never been asked anything held exactly this set. It is
  * indistinguishable from a choice, so it is migrated to the new
- * default: the human asked for every column, and a browser that
- * stored the old default never asked for anything.
+ * default.
  */
 const PREVIOUS_DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
   "title",
@@ -186,8 +185,8 @@ export interface TaskTableProps {
   /**
    * Where the "Open" affordance of a row points.
    *
-   * It is a URL, not a callback: the affordance is a real anchor, so
-   * it can be middle-clicked and copied (ADR-037 section 6.5 A).
+   * The affordance is a real anchor, so it can be middle-clicked and
+   * copied (ADR-037 section 6.5 A).
    */
   openHref: (task: TaskOut) => string;
   /** The columns whose cells are editable. */
@@ -242,8 +241,7 @@ export function TaskTable({
   bulkBar = true,
   bulkActions,
   openHref,
-  // The title is not in the list: it is a link to the task, not a
-  // cell that opens an editor.
+  // The title links to the task, so it is not an editable cell.
   editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
@@ -351,7 +349,7 @@ export function TaskTable({
     id: "actions",
     header: "",
     width: ACTIONS_WIDTH,
-    // The row's menu is the card's corner, not one of its facts.
+    // The row's menu is the card's corner.
     cardCorner: true,
     // The row's menu stays at the right edge: it is the row's most
     // used affordance and it must not scroll out of reach.

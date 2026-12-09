@@ -22,7 +22,7 @@ import { Label } from "@/components/ui/label";
  * 3. **Restore**, and only after the user has acknowledged that the
  *    restore overwrites the account's data.
  *
- * The acknowledgement is not a formality: the restore wipes the
+ * The acknowledgement confirms it: the restore wipes the
  * account's tasks, projects, events, sessions, journal entries and
  * contacts. The API takes a safety snapshot first, so a bad restore
  * is recoverable, and the panel says where that snapshot went.

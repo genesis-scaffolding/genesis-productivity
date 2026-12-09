@@ -31,9 +31,9 @@ export interface TaskColumnOptions {
   /**
    * Where the task's own page is.
    *
-   * It is a URL, not a callback: the card's heading is a real
-   * anchor, so it can be middle-clicked and copied (ADR-037
-   * section 6.5 A). Absent means the card's heading is not a link.
+   * The card's heading is a real anchor, so it can be middle-clicked
+   * and copied (ADR-037 section 6.5 A). Absent means the card's
+   * heading is not a link.
    */
   openHref?: (task: TaskOut) => string;
 }
@@ -85,7 +85,7 @@ const NO_PROJECT = "none";
 /**
  * The widths of the task columns, in pixels.
  *
- * They are absolute, not shares of the table's width. A share
+ * They are absolute. A share
  * squeezes a column when the table is narrow, and squeezing is what
  * produced the stray "..." on the headers: a column one pixel
  * narrower than its header has the header painted as an ellipsis at
@@ -138,7 +138,7 @@ export const ACTIONS_WIDTH = 46;
  *
  * The title is the flexible column: it takes the width the other
  * columns leave. It has a floor, so a narrow table gives it a
- * scrollbar of its own rather than a title of nothing.
+ * scrollbar of its own.
  */
 export const TITLE_MIN_WIDTH = 150;
 
@@ -308,14 +308,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // heading of the card and the link to the task (plan 7.7).
       cardHeading: true,
       cardHref: openHref ? (task) => openHref(task) : undefined,
-      // The title is a link, not an editable cell.
+      // The title is the card's heading and the link to the task
+      // (plan 7.7). The link carries no underline: the row already
+      // reads as a title. The title is renamed on the task's own page.
       //
-      // It used to be an editable cell: clicking it opened an input
-      // in the row. The human asked for the opposite, because he
-      // reaches for the task itself far more often than he renames
-      // one, and the title is the row's identity. The link has no
-      // underline: it is a title, and the row already looks like a
-      // title. The title is renamed on the task's own page.
       render: (task) =>
         openHref ? (
           <Link
@@ -330,11 +326,8 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
             {task.title}
           </span>
         ),
-      // The card's heading wraps instead of truncating. A card is a
-      // different view of the row: on a phone the title has the whole
-      // width, so there is no reason to cut it off, and a truncated
-      // title used to run past the card's edge and make the page
-      // scroll sideways.
+      // The card's heading wraps. On a phone the title has the whole
+      // width, so it is not cut off.
       cardRender: (task) => (
         <span className="block break-words font-medium whitespace-normal text-ink">
           {task.title}
@@ -399,7 +392,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // The priority is always shown on the card: how urgent a thing
       // is is one of the two facts a person scans a list for.
       cardAlways: true,
-      // The table says the band, not the number. A number between 1
+      // The table says the band. A number between 1
       // and 9 is a ranking, and a ranking means nothing to read: the
       // column says High, Medium or Low, with a dot that carries the
       // colour. The number is the cell's title, and the inline editor

@@ -363,8 +363,8 @@ describe("the card render of the task columns", () => {
     expect(title?.cardRender).toBeDefined();
     const rendered = render(<>{title?.cardRender?.(TASK, { selected: false })}</>);
 
-    // A truncated title cannot wrap, and a nowrap title used to run
-    // past the card's edge.
+    // A truncated title cannot wrap, and a nowrap title runs past the
+    // card's edge.
     expect(rendered.container.querySelector(".truncate")).toBeNull();
     expect(rendered.container.querySelector(".break-words")).not.toBeNull();
     expect(rendered.container.textContent).toContain(TASK.title);

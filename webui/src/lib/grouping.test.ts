@@ -5,13 +5,14 @@ import { groupRows } from "./grouping";
 interface Row {
   uid: string;
   status: string;
+  project: string;
 }
 
 const ROWS: Row[] = [
-  { uid: "1", status: "in-progress" },
-  { uid: "2", status: "needs-action" },
-  { uid: "3", status: "in-progress" },
-  { uid: "4", status: "completed" },
+  { uid: "1", status: "in-progress", project: "personal" },
+  { uid: "2", status: "needs-action", project: "" },
+  { uid: "3", status: "in-progress", project: "work" },
+  { uid: "4", status: "completed", project: "personal" },
 ];
 
 describe("the groups of a list", () => {
@@ -73,6 +74,17 @@ describe("the groups of a list", () => {
     // "completed" is named by the order, so it comes first. The other
     // two keep the order they appeared in.
     expect(groups.map((group) => group.key)).toEqual(["completed", "in-progress", "needs-action"]);
+  });
+
+  it("puts the group of the rows with no value last", () => {
+    const groups = groupRows(ROWS, {
+      value: (row) => row.project,
+      label: (row) => row.project,
+    });
+
+    // The rows with no project are the leftovers, and they read
+    // better after the named groups than before them.
+    expect(groups.map((group) => group.key)).toEqual(["personal", "work", ""]);
   });
 
   it("has no groups for no rows", () => {

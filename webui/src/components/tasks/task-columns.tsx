@@ -448,7 +448,10 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // the order they first appear.
       group: {
         value: (task) => task.project_id ?? "",
-        label: (task) => projectLabel(projects, task.project_id),
+        // The group of the tasks with no project says so in words.
+        // "(none)" is the cell's shorthand for a task that belongs to
+        // no project, and it is a poor name for a group of work.
+        label: (task) => (task.project_id ? projectLabel(projects, task.project_id) : "No project"),
       },
       // The project is always shown on the card: where a thing lives
       // is one of the facts a person scans a list for.

@@ -77,7 +77,9 @@ export interface RowGroup<T> {
  *
  * The rows keep their order inside a group. The groups come in the
  * order the grouping says, when it says one, and in the order they
- * first appear when it does not.
+ * first appear when it does not. The group of the rows with no value
+ * comes last, because the leftovers read better after the named
+ * groups than before them.
  */
 export function groupRows<T>(rows: T[], grouping: Grouping<T>): Array<RowGroup<T>> {
   const groups = new Map<string, RowGroup<T>>();
@@ -93,17 +95,25 @@ export function groupRows<T>(rows: T[], grouping: Grouping<T>): Array<RowGroup<T
 
   const found = [...groups.values()];
   const order = grouping.order;
-  if (!order) return found;
 
-  const rank = new Map(order.map((key, index) => [key, index]));
-  // The sort is stable, so the groups the order does not name keep
-  // the order they first appeared in.
-  return found.sort((left, right) => {
-    const leftRank = rank.get(left.key);
-    const rightRank = rank.get(right.key);
-    if (leftRank === undefined && rightRank === undefined) return 0;
-    if (leftRank === undefined) return 1;
-    if (rightRank === undefined) return -1;
-    return leftRank - rightRank;
-  });
+  const ranked = order
+    ? (() => {
+      const rank = new Map(order.map((key, index) => [key, index]));
+      // The sort is stable, so the groups the order does not name keep
+      // the order they first appeared in.
+      return found.sort((left, right) => {
+        const leftRank = rank.get(left.key);
+        const rightRank = rank.get(right.key);
+        if (leftRank === undefined && rightRank === undefined) return 0;
+        if (leftRank === undefined) return 1;
+        if (rightRank === undefined) return -1;
+        return leftRank - rightRank;
+      });
+    })()
+    : found;
+
+  // The group of the rows with no value comes last.
+  const named = ranked.filter((group) => group.key !== "");
+  const empty = ranked.filter((group) => group.key === "");
+  return [...named, ...empty];
 }

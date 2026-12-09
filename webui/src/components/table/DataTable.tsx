@@ -804,9 +804,13 @@ export function DataTable<T>({
           not rendered, so the sort would be unreachable without it.
           It is outside the card grid: a grid would give it a cell of
           its own, and the first card would start in the second
-          column, beside a sort control with an empty cell under it. */}
+          column, beside a sort control with an empty cell under it.
+
+          It does not stick. A sticky bar sits at the top of the
+          scroller, which is where the focus clock floats, and the two
+          fought over the same strip of screen. */}
       {sortableColumns.length > 0 ? (
-          <div className="sticky top-0 z-10 -mx-3 bg-canvas/95 px-3 py-2 backdrop-blur table:hidden">
+          <div className="-mx-3 px-3 py-2 table:hidden">
             <div className="flex items-center gap-2">
               <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
               <Select

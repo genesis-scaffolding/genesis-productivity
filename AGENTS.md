@@ -248,6 +248,7 @@ touching the frontend.** The short version:
 make dev-up           # the dev instance: the API and the SPA, with fake data
 make dev-info         # its URL, its ports, its logs
 make dev-reset        # put its data back to the fixture
+make dev-down         # stop the instance when you are done
 make webui-browser    # install the browser Playwright drives (once a machine)
 make webui-shot ROUTE=/tasks WIDTHS=390,1440   # pictures into .dev/screens/
 make webui-probe      # the browser checks a unit test cannot make
@@ -272,6 +273,8 @@ The rules, which are not negotiable:
 - **Reset the data** when you have written to it.
 - **The user can see the change.** The dev instance is on the LAN; give
   the user its URL.
+- **Stop the dev instance when you are done.** `make dev-down`. Leave no
+  dev instance running.
 
 The browser is Playwright, a dev dependency of this repository. The
 browser **binary** is a separate one-off install (`make webui-browser`):

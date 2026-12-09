@@ -7,6 +7,7 @@ import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/type
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "@/lib/datetime";
 import { PriorityMark } from "@/components/PriorityMark";
+import { priorityBand, priorityLabel } from "@/lib/priority";
 import {
   assignedLabel,
   dueLabel,
@@ -342,6 +343,14 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Status",
       sortKey: "status",
       width: STATUS_WIDTH,
+      // The status groups the rows: the tasks that need action, the
+      // tasks that are being worked on. The groups come in the order
+      // the work moves.
+      group: {
+        value: (task) => task.status,
+        label: (task) => statusLabel(task.status),
+        order: [...TASK_STATUSES],
+      },
       // The status is always shown on the card (plan 7.7).
       cardAlways: true,
       // The card says the status in the pill's own words: a badge
@@ -392,6 +401,13 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       sortKey: "priority",
       align: "right",
       width: PRIORITY_WIDTH,
+      // The priority groups the rows by their band: the urgent ones,
+      // the ordinary ones, the low ones.
+      group: {
+        value: (task) => priorityBand(task.priority),
+        label: (task) => priorityLabel(task.priority),
+        order: ["high", "medium", "low"],
+      },
       // The priority is always shown on the card: how urgent a thing
       // is is one of the two facts a person scans a list for.
       cardAlways: true,
@@ -427,6 +443,13 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       header: "Project",
       sortKey: "project_id",
       width: PROJECT_WIDTH,
+      // The project groups the rows: the tasks of one project. The
+      // projects have no order of their own, so their groups come in
+      // the order they first appear.
+      group: {
+        value: (task) => task.project_id ?? "",
+        label: (task) => projectLabel(projects, task.project_id),
+      },
       // The project is always shown on the card: where a thing lives
       // is one of the facts a person scans a list for.
       cardAlways: true,

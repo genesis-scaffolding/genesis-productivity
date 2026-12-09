@@ -206,6 +206,16 @@ export interface TaskTableProps {
   /** The reader chooses the way the list is drawn. */
   onViewChange?: (choice: ViewChoice) => void;
 
+  /**
+   * The column the rows are grouped by.
+   *
+   * The column's id. The groups are of the rows the list has, so the
+   * groups and their counts are of this page.
+   */
+  groupBy?: string | null;
+  /** The group-by changes. */
+  onGroupByChange?: (columnId: string | null) => void;
+
   // --- the presentation --------------------------------------------------
   /** The state of a table with no rows. */
   emptyState?: React.ReactNode;
@@ -261,6 +271,8 @@ export function TaskTable({
   caption,
   view = "auto",
   onViewChange,
+  groupBy,
+  onGroupByChange,
 }: TaskTableProps) {
   const projectsQuery = useProjects();
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
@@ -522,6 +534,8 @@ export function TaskTable({
         columns={allColumns}
         rows={rows}
         view={mode}
+        groupBy={groupBy}
+        onGroupByChange={onGroupByChange}
         getRowId={(task) => task.uid}
         // The card carries the task's description: it is what makes
         // the card a card, and a card without it says nothing about

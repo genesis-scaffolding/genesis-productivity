@@ -723,6 +723,104 @@ describe("the layout branches", () => {
  * fields carry the facts at a glance and the rest are label/value
  * rows.
  */
+/**
+ * The grouping.
+ *
+ * The rows are grouped by a column that says it can group them. The
+ * groups are of the rows the list has, so their counts are of this
+ * page.
+ */
+describe("the grouping", () => {
+  const GROUPABLE: Array<Column<Row>> = [
+    {
+      id: "title",
+      header: "Title",
+      cardHeading: true,
+      render: (row) => row.title,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cardAlways: true,
+      render: (row) => (row.title === "One" ? "Open" : "Done"),
+      group: {
+        value: (row) => (row.title === "One" ? "open" : "done"),
+        label: (row) => (row.title === "One" ? "Open" : "Done"),
+        order: ["open", "done"],
+      },
+    },
+  ];
+
+  function renderGrouped(groupBy: string | null, onGroupByChange?: (id: string | null) => void) {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={GROUPABLE}
+          rows={ROWS}
+          view="cards"
+          groupBy={groupBy}
+          onGroupByChange={onGroupByChange}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+  }
+
+  it("draws the groups, with their counts", () => {
+    renderGrouped("status");
+
+    expect(screen.getByRole("heading", { name: "Open (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Done (1)" })).toBeInTheDocument();
+  });
+
+  it("draws the rows without groups when there is no group", () => {
+    renderGrouped(null);
+
+    expect(screen.queryByRole("heading", { name: /Open/ })).toBeNull();
+    expect(screen.getAllByRole("listitem").length).toBe(ROWS.length);
+  });
+
+  it("ignores a column that does not group", () => {
+    renderGrouped("title");
+
+    expect(screen.queryByRole("heading", { name: /Open/ })).toBeNull();
+  });
+
+  it("offers the columns that group, and none", () => {
+    renderGrouped(null);
+
+    const control = screen.getByLabelText("Group the rows by");
+    expect(control).toBeInTheDocument();
+  });
+
+  it("draws no group control when no column groups", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={COLUMNS}
+          rows={ROWS}
+          view="cards"
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByLabelText("Group the rows by")).toBeNull();
+  });
+});
+
 describe("the card layout", () => {
   const HEADING_COLUMNS: Array<Column<Row>> = [
     {

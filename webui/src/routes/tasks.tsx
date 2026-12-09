@@ -19,6 +19,7 @@ import {
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
+import { groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 
 /** The statuses the list starts with: the two open ones. */
 const DEFAULT_STATUSES = ["needs-action", "in-progress"];
@@ -42,6 +43,7 @@ export function Tasks() {
   const page = pageFromSearchParams(params);
   const pageSize = DEFAULT_LIMIT;
   const view = viewChoiceFromSearchParams(params) ?? "auto";
+  const groupBy = groupFromSearchParams(params);
 
   const hasSort = params.getAll("sort").length > 0;
   const hasStatus = params.has("status");
@@ -142,6 +144,16 @@ export function Tasks() {
     setSearchParams(updated);
   }
 
+  /**
+   * The way the rows are grouped.
+   *
+   * The grouping lives in the URL, beside the sort and the filters,
+   * so a link to the list carries the way it was grouped.
+   */
+  function setGroupBy(next: string | null) {
+    setSearchParams(groupToSearchParams(next, params));
+  }
+
   function taskHref(uid: string) {
     const returnTo = `${location.pathname}${location.search}`;
     return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
@@ -181,6 +193,8 @@ export function Tasks() {
         selectable
         view={view}
         onViewChange={setView}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
         openHref={(task) => taskHref(task.uid)}
         emptyState="No tasks to show."
       />

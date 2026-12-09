@@ -11,8 +11,8 @@ import { Projects } from "./projects";
  * The projects page.
  *
  * The list is server-driven: the status filter and the text filter
- * live in the URL and are sent to the API. The projects are grouped
- * by status, which is what the page is for.
+ * live in the URL and are sent to the API. The projects are cards
+ * grouped by their status.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -113,5 +113,17 @@ describe("the projects page", () => {
     await waitFor(() => {
       expect(calls.some((url) => url.includes("status=in-progress"))).toBe(true);
     });
+  });
+
+  it("writes the default group into the URL, so the URL says what the list shows", async () => {
+    stubFetch();
+    renderProjects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+    // The group is the status: the projects that need action and the
+    // projects being worked on.
+    expect(screen.getByLabelText("Group the rows by")).toHaveTextContent("Status");
   });
 });

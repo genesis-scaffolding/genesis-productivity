@@ -1,58 +1,86 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
-import { ApiError } from "@/api/client";
-import { useDeleteProject } from "@/api/mutations";
 import { useProjectList } from "@/api/queries";
-import type { ProjectOut, ProjectStatus } from "@/api/types";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { ProjectCard } from "@/components/ProjectCard";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
+import { ProjectTable } from "@/components/projects/ProjectTable";
+import { SearchField } from "@/components/filters/SearchField";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
-import { DEFAULT_LIMIT } from "@/lib/query-params";
+import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
+import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
-import { useToast } from "@/providers/toast-provider";
+import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 
 /**
  * The projects page.
  *
  * The list is server-driven: the status filter, the text filter and
- * the page live in the URL, so a filtered list is shareable. The
- * projects are grouped by status, which is how the Streamlit page
- * showed them.
+ * the page live in the URL, so a filtered list is shareable.
+ *
+ * The projects are cards by default: a project is a name and a story,
+ * and the card carries them. The table is there for the reader who
+ * wants to scan the columns.
  */
 
 /** The page size of the list. */
 const PAGE_SIZE = DEFAULT_LIMIT;
 
-/** The groups, in the order the Streamlit page showed them. */
-const GROUPS: ProjectStatus[] = ["in-progress", "needs-action", "completed", "canceled"];
+/**
+ * The column the rows are grouped by when the reader has not chosen.
+ *
+ * The status is the column the list is read by: the projects that
+ * need action and the projects being worked on.
+ */
+const DEFAULT_GROUP = "status";
+
+/**
+ * The sort the list starts with.
+ *
+ * The name, ascending: the list is a reading list, and the reader
+ * finds a project by its name.
+ */
+const DEFAULT_SORT: SortSpec[] = [{ field: "name", direction: "asc" }];
 
 /**
  * The projects page.
  */
 export function Projects() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const toast = useToast();
-  const deleteProject = useDeleteProject();
-
+  const params = searchParams;
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<ProjectOut | null>(null);
-  const [deleting, setDeleting] = useState<ProjectOut | null>(null);
 
-  const status = searchParams.get("status") ?? "";
-  const q = searchParams.get("q") ?? "";
-  const page = pageFromSearchParams(searchParams);
+  const status = params.get("status") ?? "";
+  const q = params.get("q") ?? "";
+  const page = pageFromSearchParams(params);
+  const sort = sortFromSearchParams(params);
+  const groupBy = groupFromSearchParams(params) ?? DEFAULT_GROUP;
+  // The projects are cards unless the reader asks for the table.
+  const view = viewChoiceFromSearchParams(params) ?? "cards";
+
+  const hasSort = params.getAll("sort").length > 0;
+  const hasGroup = params.has("group");
+
+  // The URL always says what the list is showing: the default sort
+  // and the default group are written into it on the first render,
+  // with a replace, so the history keeps one entry.
+  useEffect(() => {
+    if (hasSort && hasGroup) return;
+    const next = new URLSearchParams(params);
+    if (!hasSort) next.set("sort", `${DEFAULT_SORT[0]?.field}:${DEFAULT_SORT[0]?.direction}`);
+
+    if (!hasGroup) next.set("group", DEFAULT_GROUP);
+    setSearchParams(next, { replace: true });
+  }, [hasSort, hasGroup, params, setSearchParams]);
+
+  const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
   const query = useProjectList({
     limit: PAGE_SIZE,
     offset: pageToOffset(page, PAGE_SIZE),
-    sort: [{ field: "name", direction: "asc" }],
+    sort: effectiveSort,
     status: status === "" ? undefined : [status],
     q: q === "" ? undefined : q,
   });
@@ -60,27 +88,16 @@ export function Projects() {
   const projects = useMemo(() => query.data?.items ?? [], [query.data]);
   const total = query.data?.total ?? 0;
 
-  // The search box is uncontrolled: the text belongs to the user
-  // while they type, and the URL owns the filter. The effect adopts
-  // a value the URL was given from outside (the back button, a
-  // shared link).
-  const searchRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const input = searchRef.current;
-    if (input && input.value !== q) input.value = q;
-  }, [q]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
+  function onSearch(next: string) {
+    const updated = new URLSearchParams(params);
+    if (next === "") updated.delete("q");
+    else updated.set("q", next);
+    updated.delete("page");
+    setSearchParams(updated);
+  }
 
   function writeParams(update: (next: URLSearchParams) => void) {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(params);
     update(next);
     next.delete("page");
     setSearchParams(next);
@@ -93,21 +110,43 @@ export function Projects() {
     });
   }
 
-  function handleSearch(value: string) {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      writeParams((params) => {
-        if (value === "") params.delete("q");
-        else params.set("q", value);
-      });
-    }, 300);
+  function setSort(next: SortSpec[]) {
+    // The sort changes which rows the list shows, so the page goes
+    // back to the first one.
+    const updated = sortToSearchParams(next, params);
+    updated.delete("page");
+    setSearchParams(updated);
   }
 
-  function goToPage(next: number) {
-    const params = new URLSearchParams(searchParams);
-    if (next <= 1) params.delete("page");
-    else params.set("page", String(next));
-    setSearchParams(params);
+  /**
+   * The way the list is drawn.
+   *
+   * The choice lives in the URL, beside the sort and the filters, so
+   * a link to the list carries the way it was drawn. The page keeps
+   * the page number: the way the list is drawn does not change which
+   * rows it shows.
+   */
+  function setView(next: ViewChoice) {
+    setSearchParams(viewChoiceToSearchParams(next, params));
+  }
+
+  /**
+   * The way the rows are grouped.
+   *
+   * The grouping lives in the URL, beside the sort and the filters,
+   * so a link to the list carries the way it was grouped.
+   */
+  function setGroupBy(next: string | null) {
+    // The choice of no grouping is a value of its own: the absence of
+    // a group is the list's own default.
+    setSearchParams(groupToSearchParams(next ?? GROUP_NONE, params));
+  }
+
+  function goToPage(page: number) {
+    const updated = new URLSearchParams(params);
+    if (page <= 1) updated.delete("page");
+    else updated.set("page", String(page));
+    setSearchParams(updated);
   }
 
   return (
@@ -147,101 +186,31 @@ export function Projects() {
           ))}
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="projects-search">Search</Label>
-          <div className="relative max-w-sm">
-            <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-            <Input
-              id="projects-search"
-              ref={searchRef}
-              className="pl-8"
-              defaultValue={q}
-              placeholder="Name or description"
-              onChange={(event) => handleSearch(event.target.value)}
-            />
-          </div>
-        </div>
+        <SearchField
+          id="projects-search"
+          value={q}
+          onCommit={onSearch}
+          placeholder="Name or description"
+          className="max-w-sm"
+        />
       </div>
 
-      {GROUPS.map((group) => {
-        const items = projects.filter((project) => project.status === group);
-        if (items.length === 0) return null;
-        return (
-          <section key={group} className="space-y-3">
-            <h3 className="text-lead font-semibold text-ink">
-              {statusLabel(group)} ({items.length})
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((project) => (
-                <ProjectCard
-                  key={project.uid}
-                  project={project}
-                  onEdit={setEditing}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-
-      {projects.length === 0 ? (
-        <p className="text-body text-ink-muted">No projects to show.</p>
-      ) : null}
-
-      {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
-          <span>
-            Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => goToPage(page - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= Math.ceil(total / PAGE_SIZE)}
-              onClick={() => goToPage(page + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      <ProjectTable
+        rows={projects}
+        loading={query.isPending}
+        total={total}
+        page={page}
+        pageSize={PAGE_SIZE}
+        onPageChange={goToPage}
+        sort={effectiveSort}
+        onSortChange={setSort}
+        view={view}
+        onViewChange={setView}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
+      />
 
       <ProjectFormDialog open={creating} onOpenChange={setCreating} />
-      <ProjectFormDialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} project={editing} />
-
-      <ConfirmDialog
-        open={deleting !== null}
-        title={`Delete "${deleting?.name ?? ""}"?`}
-        description="The project is deleted. Its tasks are not."
-        busy={deleteProject.isPending}
-        onConfirm={() => {
-          const project = deleting;
-          if (!project) return;
-          deleteProject.mutate(project.uid, {
-            onSuccess: () => {
-              toast.push(`Deleted: ${project.name}`, "success");
-              setDeleting(null);
-            },
-            onError: (error) => {
-              toast.push(error instanceof ApiError ? error.message : "The delete failed.", "danger");
-            },
-          });
-        }}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-      />
     </div>
   );
 }

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useJournalList, useJournalPeriod, useProjects } from "@/api/queries";
+import { SearchField } from "@/components/filters/SearchField";
 import { JournalEditor } from "@/components/JournalEditor";
 import { JournalEntryCard } from "@/components/JournalEntryCard";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -15,8 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } from "@/lib/filters";
@@ -102,24 +102,6 @@ export function Journal() {
 
   const [creating, setCreating] = useState<{ type: PeriodicJournalType; date: string } | null>(null);
 
-  // The search box is uncontrolled: the text belongs to the user while
-  // they type, and the URL owns the filter. The effect adopts a value
-  // the URL was given from outside (the back button, a shared link).
-  const searchRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const input = searchRef.current;
-    if (input && input.value !== filters.q) input.value = filters.q;
-  }, [filters.q]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
   const query = useJournalList({
     limit: PAGE_SIZE,
     offset: pageToOffset(page, PAGE_SIZE),
@@ -148,13 +130,10 @@ export function Journal() {
 
   // The debounced search text becomes the URL's `q`.
   function handleSearch(value: string) {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      writeParams((params) => {
-        if (value === "") params.delete("q");
-        else params.set("q", value);
-      });
-    }, 300);
+    writeParams((params) => {
+      if (value === "") params.delete("q");
+      else params.set("q", value);
+    });
   }
 
   function toggleType(type: string) {
@@ -241,20 +220,12 @@ export function Journal() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="journal-search">Search</Label>
-            <div className="relative">
-              <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-              <Input
-                id="journal-search"
-                ref={searchRef}
-                className="pl-8"
-                defaultValue={filters.q}
-                placeholder="Title or content"
-                onChange={(event) => handleSearch(event.target.value)}
-              />
-            </div>
-          </div>
+          <SearchField
+            id="journal-search"
+            value={filters.q}
+            onCommit={handleSearch}
+            placeholder="Title or content"
+          />
 
           <div className="space-y-1.5">
             <Label htmlFor="journal-project">Project</Label>

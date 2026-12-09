@@ -16,7 +16,7 @@ import {
   type TaskFilters as TaskFilterSet,
   type TaskStatusFilter,
 } from "@/lib/filters";
-import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
+import { DEFAULT_LIMIT, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
@@ -125,10 +125,11 @@ export function Tasks() {
   }
 
   function setSort(next: SortSpec[]) {
-    writeParams((params) => {
-      params.delete("sort");
-      for (const level of next) params.append("sort", `${level.field}:${level.direction}`);
-    });
+    // The sort changes which rows the list shows, so the page goes
+    // back to the first one.
+    const updated = sortToSearchParams(next, params);
+    updated.delete("page");
+    setSearchParams(updated);
   }
 
   function goToPage(next: number) {

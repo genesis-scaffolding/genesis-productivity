@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 
 import { useProjects } from "@/api/queries";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
+import { SearchField } from "@/components/filters/SearchField";
 import {
   EMPTY_TASK_FILTERS,
   type TaskFilters as TaskFilterSet,
@@ -69,33 +68,6 @@ export function TaskFilters({
   const projectsQuery = useProjects();
   const projects = projectsQuery.data?.items ?? [];
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  // The search box is uncontrolled: the text belongs to the user while
-  // they type, and the URL owns the filter. The debounce writes the
-  // URL, and the effect adopts a value the URL was given from
-  // outside (the back button, a shared link).
-  const searchRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const input = searchRef.current;
-    if (input && input.value !== filters.q) input.value = filters.q;
-  }, [filters.q]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  function handleSearch(value: string) {
-    const next = { ...filters, q: value };
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      onFiltersChange(next);
-    }, 300);
-  }
 
   /** One filter changes; the rest of the set stays as it is. */
   function setFilter(patch: Partial<TaskFilterSet>) {
@@ -192,22 +164,15 @@ export function TaskFilters({
 
   /** The search field. */
   const search = showsSearch ? (
-    <div className={isDesktop ? "min-w-[12rem] flex-1 space-y-1.5" : "min-w-0 flex-1"}>
-      <Label htmlFor="task-search" className={isDesktop ? undefined : "sr-only"}>
-        Search
-      </Label>
-      <div className="relative">
-        <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-        <Input
-          id="task-search"
-          ref={searchRef}
-          className={`pl-8 ${isDesktop ? "" : "h-11"}`}
-          defaultValue={filters.q}
-          placeholder="Title or description"
-          onChange={(event) => handleSearch(event.target.value)}
-        />
-      </div>
-    </div>
+    <SearchField
+      id="task-search"
+      value={filters.q}
+      onCommit={(q) => onFiltersChange({ ...filters, q })}
+      placeholder="Title or description"
+      hideLabel={!isDesktop}
+      className={isDesktop ? "min-w-[12rem] flex-1" : "min-w-0 flex-1"}
+      inputClassName={isDesktop ? "" : "h-11"}
+    />
   ) : null;
 
   /**

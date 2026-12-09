@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { MoreVertical, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
@@ -9,22 +9,20 @@ import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
-import { DataTable, tableMinWidth, type Column } from "@/components/table/DataTable";
-import { ViewModeButton } from "@/components/ViewModeButton";
+import { ListTable } from "@/components/table/ListTable";
+import { rowActionsColumn } from "@/components/table/row-actions";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/providers/toast-provider";
 import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
-import { useViewMode } from "@/hooks/use-view-mode";
-import type { ViewChoice, ViewMode } from "@/lib/view-mode";
+import type { ViewChoice } from "@/lib/view-mode";
 import type { SortSpec } from "@/lib/query-params";
 import {
   DEFAULT_TASK_COLUMNS,
@@ -33,7 +31,7 @@ import {
 } from "@/lib/task-sort";
 import { TaskBulkBar } from "./TaskBulkBar";
 import { TaskFilters as TaskFilterControls } from "./TaskFilters";
-import { buildTaskColumns, ACTIONS_WIDTH } from "./task-columns";
+import { buildTaskColumns } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
 
@@ -299,18 +297,6 @@ export function TaskTable({
   const callerOwnsSelection = callerSelectedIds !== undefined && callerSelectionChange !== undefined;
   const effectiveSelectedIds = callerOwnsSelection ? callerSelectedIds : ownSelectedIds;
 
-  // A selection is in progress.
-  //
-  // While the selection is not empty, the rows' widgets are off: the
-  // title is not a link, the row's menu does not open and the
-  // editable cells are not buttons. A tap that was meant for a task
-  // then lands on the selection, and a mistap cannot open a task or
-  // start an edit.
-  //
-  // The flag is derived from the selection, so it cannot go stale: it
-  // is true on the same render the selection is.
-  const isSelecting = effectiveSelectedIds.size > 0;
-
   function changeSelection(ids: Set<string>) {
     if (callerOwnsSelection && callerSelectionChange) {
       callerSelectionChange(ids);
@@ -385,97 +371,41 @@ export function TaskTable({
 
   const effectiveSort = sort.length > 0 ? sort : (defaultSort ?? []);
 
-  const actionsColumn: Column<TaskOut> = {
-    id: "actions",
-    header: "",
-    width: ACTIONS_WIDTH,
-    // The row's menu is the card's corner.
-    cardCorner: true,
-    // The row's menu stays at the right edge: it is the row's most
-    // used affordance and it must not scroll out of reach.
-    sticky: "right",
-    // While a selection is in progress the menu does not open: a tap
-    // on the dots would land on the row's menu instead of on the
-    // selection. The button stays where it is and goes quiet.
-    render: (task, ctx) =>
-      ctx.selecting ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          disabled
-          aria-label={`The actions of ${task.title}`}
-        >
-          <MoreVertical aria-hidden="true" className="size-4" />
-        </Button>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`The actions of ${task.title}`}>
-              <MoreVertical aria-hidden="true" className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem asChild>
-              <Link to={openHref(task)}>Open</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setFocusingTask(task)}>
-              <Play aria-hidden="true" className="size-4" />
-              Focus
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setLoggingTask(task)}>
-              <SquarePen aria-hidden="true" className="size-4" />
-              Log session
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link
-                to={`/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
-                  `${location.pathname}${location.search}`,
-                )}`}
-              >
-                <Pencil aria-hidden="true" className="size-4" />
-                Edit
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-danger"
-              onSelect={() => setDeletingTask(task)}
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-  };
-
-  const allColumns = [...visibleColumns, actionsColumn];
-
-  // The way the list is drawn.
-  //
-  // The room decides when the reader has not chosen: the list is a
-  // table when the column it sits in is at least as wide as the
-  // table's own minimum width, and cards when it is not. The list's
-  // owner measures the column it is in, so a sidebar that collapses
-  // gives the list the room it was waiting for.
-  const { mode, containerRef } = useViewMode({
-    choice: view,
-    minWidth: tableMinWidth(allColumns, selectable) ?? 0,
+  const actionsColumn = rowActionsColumn<TaskOut>({
+    label: (task) => task.title,
+    actions: (task) => [
+      {
+        label: "Open",
+        href: openHref(task),
+      },
+      {
+        label: "Focus",
+        icon: <Play aria-hidden="true" className="size-4" />,
+        onSelect: () => setFocusingTask(task),
+      },
+      {
+        label: "Log session",
+        icon: <SquarePen aria-hidden="true" className="size-4" />,
+        onSelect: () => setLoggingTask(task),
+      },
+      {
+        label: "Edit",
+        icon: <Pencil aria-hidden="true" className="size-4" />,
+        href: `/tasks/${encodeURIComponent(task.uid)}/edit?returnTo=${encodeURIComponent(
+          `${location.pathname}${location.search}`,
+        )}`,
+      },
+      {
+        label: "Delete",
+        icon: <Trash2 aria-hidden="true" className="size-4" />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => setDeletingTask(task),
+      },
+    ],
   });
 
-  /**
-   * The button offers the other view.
-   *
-   * It writes the view it offers, not the view that happens to look
-   * the same. The reader asked for the table, so the URL says the
-   * table: the automatic behaviour is a different view, and it is
-   * written when it is asked for.
-   */
-  function chooseOtherView() {
-    const other: ViewMode = mode === "table" ? "cards" : "table";
-    onViewChange?.(other);
-  }
+  const allColumns = [...visibleColumns, actionsColumn];
 
   // The selection survives a page change and a filter change, so the
   // selected tasks are not always the tasks on the page. The ones
@@ -490,76 +420,71 @@ export function TaskTable({
   const bulkBarRoom = selectable && bulkBar && effectiveSelectedIds.size > 0 ? "pb-24 md:pb-14" : "";
 
   return (
-    <div ref={containerRef} className={`space-y-3 ${bulkBarRoom}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-body text-ink-muted">
-          {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
-        </p>
-        <div className="flex items-center gap-2">
-          {onViewChange ? <ViewModeButton mode={mode} onChange={chooseOtherView} /> : null}
-          <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm">
-              Columns
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Columns</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {TASK_COLUMN_IDS.filter((columnId) => !hiddenColumns.includes(columnId)).map((columnId) => (
-              <DropdownMenuCheckboxItem
-                key={columnId}
-                checked={activeColumns.includes(columnId)}
-                onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
-                onSelect={(event) => event.preventDefault()}
-              >
-                {columnId}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        </div>
-      </div>
-
-      <TaskFilterControls
-        filters={filters}
-        onFiltersChange={onFiltersChange}
-        status={status}
-        onStatusChange={onStatusChange}
-        hiddenFilters={hiddenFilters}
-        fixedFilters={fixedFilters}
-      />
-
-      <DataTable<TaskOut>
+    <>
+      <ListTable<TaskOut>
         columns={allColumns}
         rows={rows}
-        view={mode}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
         getRowId={(task) => task.uid}
+        // The selection's label is the task's name: "Select
+        // t-rs8ub6" tells nobody which task.
+        getRowLabel={(task) => task.title}
         // The card carries the task's description: it is what makes
         // the card a card, and a card without it says nothing about
         // the task beyond its title.
         cardDescription={(task) => task.description ?? ""}
-        // The selection's label is the task's name: "Select
-        // t-rs8ub6" tells nobody which task.
-        getRowLabel={(task) => task.title}
+        countLabel={`${total} task${total === 1 ? "" : "s"}`}
         sort={effectiveSort}
         onSortChange={onSortChange}
         page={page}
         pageSize={pageSize}
         total={total}
         onPageChange={onPageChange}
+        view={view}
+        onViewChange={onViewChange}
+        groupBy={groupBy}
+        onGroupByChange={onGroupByChange}
         selectable={selectable}
         selectedIds={effectiveSelectedIds}
         onSelectionChange={changeSelection}
-        selecting={isSelecting}
         loading={loading}
         density={density}
         caption={caption}
         emptyState={emptyState ?? "No tasks to show."}
         onEditError={(message) => toast.push(message, "danger")}
-      />
+        bottomRoom={bulkBarRoom}
+        headerControls={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm">
+                Columns
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Columns</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {TASK_COLUMN_IDS.filter((columnId) => !hiddenColumns.includes(columnId)).map((columnId) => (
+                <DropdownMenuCheckboxItem
+                  key={columnId}
+                  checked={activeColumns.includes(columnId)}
+                  onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  {columnId}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      >
+        <TaskFilterControls
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          status={status}
+          onStatusChange={onStatusChange}
+          hiddenFilters={hiddenFilters}
+          fixedFilters={fixedFilters}
+        />
+      </ListTable>
 
       {selectable && bulkBar ? (
         <TaskBulkBar
@@ -616,6 +541,6 @@ export function TaskTable({
           if (!open) setDeletingTask(null);
         }}
       />
-    </div>
+    </>
   );
 }

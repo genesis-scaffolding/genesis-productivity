@@ -1,0 +1,69 @@
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+
+import type { ViewChoice, ViewMode } from "@/lib/view-mode";
+
+export type { ViewMode };
+
+export interface ViewModeOptions {
+  /** The choice the reader made. `auto` lets the room decide. */
+  choice: ViewChoice;
+  /** The width the table needs to be drawn as a table. */
+  minWidth: number;
+}
+
+export interface ViewModeState {
+  /** The way the list is drawn. */
+  mode: ViewMode;
+  /** The ref of the element that holds the list. It is the one measured. */
+  containerRef: RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * The way a list is drawn.
+ *
+ * Two things decide it: the choice the reader made, and the room the
+ * list has.
+ *
+ * **The room is measured, not guessed.** The list is drawn as a table
+ * when the container is at least as wide as the table's own minimum
+ * width, and as cards when it is not. A list with three columns
+ * therefore becomes a table on a much narrower screen than a list
+ * with nine, and a sidebar that collapses gives the list the room it
+ * was waiting for.
+ *
+ * The width is read before the browser paints, so the first frame is
+ * already the right one. The reader of the width only writes a new
+ * answer when the answer changes, so a dragged window edge does not
+ * re-render the list on every pixel.
+ */
+export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeState {
+  const containerRef = useRef<HTMLDivElement>(null);
+  // The list is a table until the room says otherwise. The width is
+  // read before the browser paints, so the first frame is already the
+  // right one.
+  const [fits, setFits] = useState(true);
+
+  const measure = useCallback(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const width = element.getBoundingClientRect().width;
+    // A container that is not laid out has no width to measure: it is
+    // hidden, or the browser has not drawn it yet. The last answer
+    // stands.
+    if (width === 0) return;
+    setFits(width >= minWidth);
+  }, [minWidth]);
+
+  useLayoutEffect(() => {
+    measure();
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  const mode: ViewMode = choice === "auto" ? (fits ? "table" : "cards") : choice;
+
+  return { mode, containerRef };
+}

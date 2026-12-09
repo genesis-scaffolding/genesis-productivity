@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
+import type { ViewMode } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
 import { Button } from "@/components/ui/button";
@@ -143,10 +144,9 @@ export interface Column<T> {
    * the flexible column never collapses to nothing.
    */
   minWidth?: number;
-  /** The alignment of the cell. */
+  /**
+   * The alignment of the cell. */
   align?: "left" | "right" | "center";
-  /** The column is hidden below this breakpoint on the card layout. */
-  hideBelow?: "md" | "lg";
   /**
    * This column is the card's heading, below md.
    *
@@ -166,9 +166,9 @@ export interface Column<T> {
   /**
    * The field is always shown on the card.
    *
-   * A card is narrow, so most of the fields are hidden below a
-   * breakpoint. The always-shown ones are the fields the reader
-   * needs at a glance; they are shown whatever `hideBelow` says.
+   * A card shows a few of the row's fields as pills: the ones the
+   * reader scans for. The always-shown ones are those fields; they
+   * are shown whatever the card's width is.
    */
   cardAlways?: boolean;
   /**
@@ -201,6 +201,22 @@ export interface Column<T> {
 export interface DataTableProps<T> {
   /** The columns. */
   columns: Array<Column<T>>;
+  /**
+   * The way the list is drawn.
+   *
+   * A table is drawn when the list is a table, and the rows are
+   * drawn as cards when it is not. The owner of the list decides:
+   * it measures the room the list has and asks the reader when the
+   * reader has a preference.
+   */
+  view?: ViewMode;
+  /**
+   * The cards per row.
+   *
+   * A card stretched across a laptop is a card with a field of empty
+   * space beside it, and the eye reads the space as part of the card.
+   */
+  cardsPerRow?: 1 | 2 | 3;
   /**
    * The card's description.
    *
@@ -359,6 +375,19 @@ function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
 }
 
 /**
+ * The classes of the card grid, by the number of cards per row.
+ *
+ * The classes are written out in full because the build only sees the
+ * class names themselves: a name built from a number is not a class
+ * the build can find.
+ */
+const CARD_GRID: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 md:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+};
+
+/**
  * The narrowest the table may be, in pixels.
  *
  * The fixed columns and the selection strip, plus the least the
@@ -366,8 +395,12 @@ function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
  * sideways, which is the table's business and not the page's: the
  * strip is the only thing that ever scrolls sideways, and the page
  * never does. ADR-039.
+ *
+ * The owner of a list asks for this number to decide whether the
+ * table has the room it needs: a list is drawn as a table when its
+ * container is at least this wide, and as cards when it is not.
  */
-function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
+export function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
   const fixed = columns.reduce<number>(
     (sum, column) => sum + (column.width ?? 0),
     selectable ? SELECTION_COLUMN_WIDTH_PX : 0,
@@ -409,6 +442,8 @@ export function DataTable<T>({
   density = "comfortable",
   caption,
   onEditError,
+  view = "table",
+  cardsPerRow = 2,
 }: DataTableProps<T>) {
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -629,8 +664,9 @@ export function DataTable<T>({
 
   return (
     <div className="space-y-3">
-      {/* The table: from the table breakpoint up. */}
-      <div className="hidden table:block">
+      {/* The table. */}
+      {view === "table" ? (
+      <div>
         <Table className={fixed ? "table-fixed" : undefined} style={minWidth ? { minWidth } : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
@@ -797,11 +833,12 @@ export function DataTable<T>({
           </TableBody>
         </Table>
       </div>
+      ) : null}
 
-      {/* The cards: below the table breakpoint. */}
-      {/* The sort control: a sticky sub-header above the cards.
-          Below the table breakpoint the header row of the table is
-          not rendered, so the sort would be unreachable without it.
+      {/* The sort control.
+          The table's header carries the sort, so the control is only
+          needed when there is no header: the cards.
+
           It is outside the card grid: a grid would give it a cell of
           its own, and the first card would start in the second
           column, beside a sort control with an empty cell under it.
@@ -809,8 +846,8 @@ export function DataTable<T>({
           It does not stick. A sticky bar sits at the top of the
           scroller, which is where the focus clock floats, and the two
           fought over the same strip of screen. */}
-      {sortableColumns.length > 0 ? (
-          <div className="-mx-3 px-3 py-2 table:hidden">
+      {view === "cards" && sortableColumns.length > 0 ? (
+          <div className="-mx-3 px-3 py-2">
             <div className="flex items-center gap-2">
               <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
               <Select
@@ -854,7 +891,8 @@ export function DataTable<T>({
           would grow the column and the page with it. The columns
           are `minmax(0, 1fr)`, so the content cannot make them
           wider. */}
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 table:hidden" role="list">
+      {view === "cards" ? (
+      <div className={cn("grid gap-2", CARD_GRID[cardsPerRow])} role="list">
         {displayRows.map((row) => {
           const rowId = getRowId(row);
           const isSelected = selected.has(rowId);
@@ -865,6 +903,10 @@ export function DataTable<T>({
               data-selected={isSelected ? "true" : undefined}
               className={cn(
                 "relative rounded-[var(--radius)] border border-line bg-panel p-3",
+                // The card is the container of its own fields: the
+                // grid of fields answers to the card's width and not
+                // to the screen's.
+                "@container/card",
                 // The card is the touch surface: a tap on anything
                 // that does nothing selects the row, and a tap on a
                 // link or a button does what it says.
@@ -1016,27 +1058,34 @@ export function DataTable<T>({
                     </p>
                   ) : null}
 
-                  {/* The other fields: a label and a value. */}
-                  {fieldColumns.map((column) => (
-                    <div
-                      key={column.id}
-                      className={cn(
-                        "flex items-baseline justify-between gap-3",
-                        column.hideBelow === "md" && "hidden",
-                      )}
-                    >
-                      <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
-                        {column.header}
-                      </span>
-                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected, selecting })}</span>
+                  {/* The other fields: a label and a value.
+
+                      They are laid out in a grid, and the number of
+                      columns follows the card's own width: one on a
+                      phone, two when the card is wide enough for
+                      them. The card is the container, so the grid
+                      answers to the card and not to the screen: a
+                      card in a row of three is narrow wherever it
+                      is, and a card alone on a laptop is wide. */}
+                  {fieldColumns.length > 0 ? (
+                    <div className="@container/card grid grid-cols-1 gap-x-4 gap-y-1 @md/card:grid-cols-2">
+                      {fieldColumns.map((column) => (
+                        <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                          <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
+                            {column.header}
+                          </span>
+                          <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected, selecting })}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  ) : null}
                 </div>
               </div>
             </div>
           );
         })}
       </div>
+      ) : null}
 
       {/* The pager. */}
       <TablePagination

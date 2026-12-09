@@ -18,6 +18,7 @@ import {
 } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
+import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 
 /** The statuses the list starts with: the two open ones. */
 const DEFAULT_STATUSES = ["needs-action", "in-progress"];
@@ -40,14 +41,17 @@ export function Tasks() {
   const sort = taskSortFromSearchParams(params);
   const page = pageFromSearchParams(params);
   const pageSize = DEFAULT_LIMIT;
+  const view = viewChoiceFromSearchParams(params) ?? "auto";
 
   const hasSort = params.getAll("sort").length > 0;
   const hasStatus = params.has("status");
+  const hasView = params.has("view");
 
-  // The URL always says what the table is showing: the default sort
-  // and the default status selection are written into it on the first
-  // render, with a replace, so the history keeps one entry.
-  const needsDefaults = !hasSort || !hasStatus;
+  // The URL always says what the table is showing: the default sort,
+  // the default status selection and the way the list is drawn are
+  // written into it on the first render, with a replace, so the
+  // history keeps one entry.
+  const needsDefaults = !hasSort || !hasStatus || !hasView;
   useEffect(() => {
     if (!needsDefaults) return;
     const next = new URLSearchParams(params);
@@ -59,8 +63,9 @@ export function Tasks() {
     if (!hasStatus) {
       for (const value of DEFAULT_STATUSES) next.append("status", value);
     }
+    if (!hasView) next.set("view", "auto");
     setSearchParams(next, { replace: true });
-  }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
+  }, [needsDefaults, hasSort, hasStatus, hasView, params, setSearchParams]);
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;
@@ -123,6 +128,19 @@ export function Tasks() {
     );
   }
 
+  /**
+   * The way the list is drawn.
+   *
+   * The choice lives in the URL, beside the sort and the filters, so
+   * a link to the list carries the way it was drawn. The page keeps
+   * the page number: the way the list is drawn does not change which
+   * rows it shows.
+   */
+  function setView(next: ViewChoice) {
+    const updated = viewChoiceToSearchParams(next, params);
+    setSearchParams(updated);
+  }
+
   function taskHref(uid: string) {
     const returnTo = `${location.pathname}${location.search}`;
     return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
@@ -160,6 +178,8 @@ export function Tasks() {
         onSortChange={setSort}
         defaultSort={TASK_TABLE_DEFAULT_SORT}
         selectable
+        view={view}
+        onViewChange={setView}
         openHref={(task) => taskHref(task.uid)}
         emptyState="No tasks to show."
       />

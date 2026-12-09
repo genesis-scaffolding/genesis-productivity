@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskOut } from "@/api/types";
+import type { ViewChoice } from "@/lib/view-mode";
 import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
 import { LayoutProvider } from "@/providers/layout-provider";
@@ -58,7 +59,12 @@ const DEADLINE_DAY = formatDayLabel(new Date("2026-01-15T12:00:00Z"));
 
 const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
 
-function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = true) {
+function renderTable(
+  rows: TaskOut[],
+  columns?: TaskColumnId[],
+  selectable = true,
+  view: ViewChoice = "auto",
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
     const url = String(args[0]);
@@ -92,11 +98,12 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
         openHref={(row) => `/tasks/${encodeURIComponent(row.uid)}`}
         columns={columns}
         selectable={selectable}
+        view={view}
       />
     );
   }
 
-  const view = render(
+  const rendered = render(
     <QueryClientProvider client={client}>
       <LayoutProvider>
         <ToastProvider>
@@ -110,7 +117,7 @@ function renderTable(rows: TaskOut[], columns?: TaskColumnId[], selectable = tru
     fetchMock,
     /** The page changes: the rows change, the selection does not. */
     nextPage: (rows: TaskOut[]) =>
-      view.rerender(
+      rendered.rerender(
         <QueryClientProvider client={client}>
           <LayoutProvider>
             <ToastProvider>
@@ -184,13 +191,13 @@ describe("the task table's selection", () => {
  * status badge and the deadline (plan 7.7).
  */describe("the task table's cards", () => {
   it("renders the title as the card's heading", () => {
-    renderTable([TASKS["t-1"] as TaskOut]);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     expect(screen.getByRole("heading", { name: "One" })).toBeInTheDocument();
   });
 
   it("renders the card's heading as a link to the task", () => {
-    renderTable([TASKS["t-1"] as TaskOut]);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const heading = screen.getByRole("heading", { name: "One" });
     const link = within(heading).getByRole("link", { name: "One" });
@@ -198,7 +205,7 @@ describe("the task table's selection", () => {
   });
 
   it("renders the card's heading as an anchor, so it can be middle-clicked", () => {
-    renderTable([TASKS["t-1"] as TaskOut]);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const heading = screen.getByRole("heading", { name: "One" });
     const link = within(heading).getByRole("link", { name: "One" });
@@ -206,7 +213,7 @@ describe("the task table's selection", () => {
   });
 
   it("keeps the checkbox out of the way on the card: the card is the touch surface", () => {
-    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     const checkbox = card.querySelector("[role='checkbox']");
@@ -222,7 +229,7 @@ describe("the task table's selection", () => {
 
   it("selects the card when a part of it that does nothing is tapped", async () => {
     const user = userEvent.setup();
-    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     expect(card.getAttribute("data-selected")).toBeNull();
@@ -235,7 +242,7 @@ describe("the task table's selection", () => {
 
   it("does not select the card when its title is tapped", async () => {
     const user = userEvent.setup();
-    renderTable([TASKS["t-1"] as TaskOut], undefined, true);
+    renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const heading = screen.getByRole("heading", { name: "One" });
     const card = heading.closest("[role='listitem']") as HTMLElement;
@@ -245,7 +252,7 @@ describe("the task table's selection", () => {
   });
 
   it("shows the status and the deadline on the card, as pills", () => {
-    renderTable([TASKS["t-3"] as TaskOut]);
+    renderTable([TASKS["t-3"] as TaskOut], undefined, true, "cards");
 
     const heading = screen.getByRole("heading", { name: "Three" });
     const card = heading.closest("[role='listitem']") as HTMLElement;

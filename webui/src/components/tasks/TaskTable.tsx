@@ -9,7 +9,8 @@ import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
-import { DataTable, type Column } from "@/components/table/DataTable";
+import { DataTable, tableMinWidth, type Column } from "@/components/table/DataTable";
+import { ViewModeToggle } from "@/components/ViewModeToggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,6 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/providers/toast-provider";
 import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
+import { useViewMode } from "@/hooks/use-view-mode";
+import type { ViewChoice } from "@/lib/view-mode";
 import type { SortSpec } from "@/lib/query-params";
 import {
   DEFAULT_TASK_COLUMNS,
@@ -192,6 +195,17 @@ export interface TaskTableProps {
   /** The columns whose cells are editable. */
   editableColumns?: TaskColumnId[];
 
+  // --- the view -----------------------------------------------------------
+  /**
+   * The way the list is drawn.
+   *
+   * `auto` lets the room decide: a table when the table has the room
+   * for its columns, cards when it does not.
+   */
+  view?: ViewChoice;
+  /** The reader chooses the way the list is drawn. */
+  onViewChange?: (choice: ViewChoice) => void;
+
   // --- the presentation --------------------------------------------------
   /** The state of a table with no rows. */
   emptyState?: React.ReactNode;
@@ -245,6 +259,8 @@ export function TaskTable({
   editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
   emptyState,
   caption,
+  view = "auto",
+  onViewChange,
 }: TaskTableProps) {
   const projectsQuery = useProjects();
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
@@ -424,6 +440,18 @@ export function TaskTable({
 
   const allColumns = [...visibleColumns, actionsColumn];
 
+  // The way the list is drawn.
+  //
+  // The room decides when the reader has not chosen: the list is a
+  // table when the column it sits in is at least as wide as the
+  // table's own minimum width, and cards when it is not. The list's
+  // owner measures the column it is in, so a sidebar that collapses
+  // gives the list the room it was waiting for.
+  const { mode, containerRef } = useViewMode({
+    choice: view,
+    minWidth: tableMinWidth(allColumns, selectable) ?? 0,
+  });
+
   // The selection survives a page change and a filter change, so the
   // selected tasks are not always the tasks on the page. The ones
   // that are not on the page are read from the API, so the bulk bar
@@ -437,12 +465,14 @@ export function TaskTable({
   const bulkBarRoom = selectable && bulkBar && effectiveSelectedIds.size > 0 ? "pb-24 md:pb-14" : "";
 
   return (
-    <div className={`space-y-3 ${bulkBarRoom}`}>
+    <div ref={containerRef} className={`space-y-3 ${bulkBarRoom}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body text-ink-muted">
           {loading ? "Loading..." : `${total} task${total === 1 ? "" : "s"}`}
         </p>
-        <DropdownMenu>
+        <div className="flex items-center gap-2">
+          {onViewChange ? <ViewModeToggle choice={view} onChange={onViewChange} /> : null}
+          <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" size="sm">
               Columns
@@ -463,6 +493,7 @@ export function TaskTable({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
 
       <TaskFilterControls
@@ -477,6 +508,7 @@ export function TaskTable({
       <DataTable<TaskOut>
         columns={allColumns}
         rows={rows}
+        view={mode}
         getRowId={(task) => task.uid}
         // The card carries the task's description: it is what makes
         // the card a card, and a card without it says nothing about

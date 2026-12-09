@@ -45,13 +45,15 @@ export function Tasks() {
 
   const hasSort = params.getAll("sort").length > 0;
   const hasStatus = params.has("status");
-  const hasView = params.has("view");
 
-  // The URL always says what the table is showing: the default sort,
-  // the default status selection and the way the list is drawn are
-  // written into it on the first render, with a replace, so the
-  // history keeps one entry.
-  const needsDefaults = !hasSort || !hasStatus || !hasView;
+  // The URL always says what the table is showing: the default sort
+  // and the default status selection are written into it on the first
+  // render, with a replace, so the history keeps one entry.
+  //
+  // The way the list is drawn is not written: the URL carries what
+  // the reader chose, and the absence of a choice is the list's own
+  // mind.
+  const needsDefaults = !hasSort || !hasStatus;
   useEffect(() => {
     if (!needsDefaults) return;
     const next = new URLSearchParams(params);
@@ -63,9 +65,8 @@ export function Tasks() {
     if (!hasStatus) {
       for (const value of DEFAULT_STATUSES) next.append("status", value);
     }
-    if (!hasView) next.set("view", "auto");
     setSearchParams(next, { replace: true });
-  }, [needsDefaults, hasSort, hasStatus, hasView, params, setSearchParams]);
+  }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;

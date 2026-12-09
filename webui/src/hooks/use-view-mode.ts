@@ -15,8 +15,6 @@ export interface ViewModeOptions {
 export interface ViewModeState {
   /** The way the list is drawn. */
   mode: ViewMode;
-  /** The way the list is drawn when the list decides. */
-  autoMode: ViewMode;
   /** The ref of the element that holds the list. It is the one measured. */
   containerRef: RefObject<HTMLDivElement | null>;
 }
@@ -77,5 +75,5 @@ export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeStat
   const mode: ViewMode =
     phone && choice === "table" ? "cards" : choice === "auto" ? autoMode : choice;
 
-  return { mode, autoMode, containerRef };
+  return { mode, containerRef };
 }

@@ -16,6 +16,15 @@ interface LayoutContextValue {
    */
   bulkSelectionActive: boolean;
   setBulkSelectionActive: (active: boolean) => void;
+  /**
+   * A focus session is running, so the clock is at the top.
+   *
+   * The shell has to know: the clock floats over the content, and
+   * the content needs room under it so the page's own title is not
+   * behind it.
+   */
+  focusPillVisible: boolean;
+  setFocusPillVisible: (visible: boolean) => void;
 }
 
 const LayoutContext = createContext<LayoutContextValue | null>(null);
@@ -25,6 +34,7 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [bulkSelectionActive, setBulkSelectionActive] = useState(false);
+  const [focusPillVisible, setFocusPillVisible] = useState(false);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((value) => !value);
@@ -38,8 +48,10 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
       setMobileNavOpen,
       bulkSelectionActive,
       setBulkSelectionActive,
+      focusPillVisible,
+      setFocusPillVisible,
     }),
-    [bulkSelectionActive, mobileNavOpen, sidebarCollapsed, toggleSidebar],
+    [bulkSelectionActive, focusPillVisible, mobileNavOpen, sidebarCollapsed, toggleSidebar],
   );
 
   return <LayoutContext.Provider value={value}>{children}</LayoutContext.Provider>;

@@ -157,7 +157,8 @@ describe("the contacts page", () => {
       expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0);
     });
 
-    await userEvent.click(screen.getAllByRole("button", { name: "Delete Ada Lovelace" })[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "The actions of Ada Lovelace" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 
     expect(screen.getByText(/Delete "Ada Lovelace"\?/)).toBeInTheDocument();
     expect(calls.some((call) => call.method === "DELETE")).toBe(false);
@@ -171,7 +172,8 @@ describe("the contacts page", () => {
       expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0);
     });
 
-    await userEvent.click(screen.getAllByRole("button", { name: "Delete Ada Lovelace" })[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "The actions of Ada Lovelace" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
@@ -215,6 +217,21 @@ describe("the contacts page", () => {
       name: "Grace Hopper",
       emails: ["grace@example.com"],
     });
+  });
+
+  it("writes the default group into the URL, so the URL says what the list shows", async () => {
+    stubFetch();
+    // The grouping is of the cards, so the list is asked to be cards.
+    renderContacts("/contacts?view=cards");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0);
+    });
+    // The group is the organization: who somebody works with.
+    await userEvent.click(screen.getByRole("button", { name: /Viewing options/ }));
+    expect(screen.getByRole("button", { name: "Organization" })).toBeInTheDocument();
+    expect(screen.getByText("Analytical Engine Co (1)")).toBeInTheDocument();
+    expect(screen.getByText("No organization (1)")).toBeInTheDocument();
   });
 
   it("shows the empty state when there is no contact", async () => {

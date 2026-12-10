@@ -102,8 +102,12 @@ describe("the journal page", () => {
 
     const link = screen.getByText("A daily entry").closest("a");
     // The link carries the list's URL, so the back link of the entry
-    // returns to the list with its filters.
-    expect(link?.getAttribute("href")).toBe("/journal/j-1?returnTo=%2Fjournal");
+    // returns to the list with its filters. The list writes its
+    // defaults into the URL, so the filters are the sort and the
+    // group.
+    expect(link?.getAttribute("href")).toBe(
+      "/journal/j-1?returnTo=%2Fjournal%3Fsort%3Ddate%253Adesc%26group%3Dtype",
+    );
   });
 
   it("sends the type multi-select of the URL to the API", async () => {

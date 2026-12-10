@@ -200,12 +200,16 @@ export function assignedLabel(value: string | null | undefined): string | null {
  * anything further out is a date, because a named day that is a week
  * away is less useful than the date itself.
  *
- * The deadline is a calendar day for the user, and the wire carries
- * a datetime, so the day is the one the browser shows.
+ * The deadline is a calendar day for the user. A plain day
+ * (`YYYY-MM-DD`) is read as a local day: parsed as UTC, it would be
+ * the previous day for every timezone west of Greenwich.
  */
 export function dueLabel(value: string | null | undefined): { text: string; overdue: boolean } | null {
   if (!value) return null;
-  const date = new Date(value);
+  const plain = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const date = plain
+    ? new Date(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3]))
+    : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
 
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

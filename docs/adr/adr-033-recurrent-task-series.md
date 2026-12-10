@@ -342,7 +342,11 @@ The public API changes are additive:
 - `GET /productivity/recurrences` lists every series with its rule, its
   dates, its horizon, its status, its current occurrence, and its next
   occurrence date. This is the discovery path: an agent that knows
-  nothing about the series can find them here.
+  nothing about the series can find them here. The `status` filter
+  narrows the list to series in the given states, and it is repeatable:
+  `?status=active&status=finished`. The states are the four a series
+  can be in: active, inactive, finished and cancelled. The parameter
+  is absent means every state.
 - `GET /productivity/recurrences/{series_uid}` returns the series
   inspection state: rule, start and end date, effective N, current task
   UID, ordered future task UIDs, template, and active state.

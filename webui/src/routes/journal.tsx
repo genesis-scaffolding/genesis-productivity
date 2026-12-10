@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useJournalList, useJournalPeriod, useProjects } from "@/api/queries";
 import { JournalEditor } from "@/components/JournalEditor";
-import { JournalEntryCard } from "@/components/JournalEntryCard";
+import { JournalTable } from "@/components/journal/JournalTable";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -15,15 +15,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { todayIsoDate } from "@/lib/format";
-import { JOURNAL_ENTRY_TYPES, journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
-import { DEFAULT_LIMIT } from "@/lib/query-params";
+import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
+import { journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
+import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
+import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,6 +45,21 @@ const PAGE_SIZE = DEFAULT_LIMIT;
 
 /** The marker of "every project". */
 const ALL_PROJECTS = "all";
+
+/**
+ * The column the rows are grouped by when the reader has not chosen.
+ *
+ * The type is the column the list is read by: the daily entries, the
+ * weekly ones, the notes about one project.
+ */
+const DEFAULT_GROUP = "type";
+
+/**
+ * The sort the list starts with.
+ *
+ * The date, newest first: the journal is read backwards, from today.
+ */
+const DEFAULT_SORT: SortSpec[] = [{ field: "date", direction: "desc" }];
 
 interface TodayEntryProps {
   /** The periodic type of the button. */
@@ -99,31 +113,34 @@ export function Journal() {
   const filters = journalFiltersFromSearchParams(searchParams);
   const page = pageFromSearchParams(searchParams);
   const project = searchParams.get("project") ?? ALL_PROJECTS;
+  const sort = sortFromSearchParams(searchParams);
+  const groupBy = groupFromSearchParams(searchParams) ?? DEFAULT_GROUP;
+  // The journal is drawn as the room allows: a table when the table
+  // has the room for its columns, cards when it does not.
+  const view = viewChoiceFromSearchParams(searchParams) ?? "auto";
+
+  const hasSort = searchParams.getAll("sort").length > 0;
+  const hasGroup = searchParams.has("group");
+
+  // The URL always says what the list is showing: the default sort
+  // and the default group are written into it on the first render,
+  // with a replace, so the history keeps one entry.
+  useEffect(() => {
+    if (hasSort && hasGroup) return;
+    const next = new URLSearchParams(searchParams);
+    if (!hasSort) next.set("sort", `${DEFAULT_SORT[0]?.field}:${DEFAULT_SORT[0]?.direction}`);
+    if (!hasGroup) next.set("group", DEFAULT_GROUP);
+    setSearchParams(next, { replace: true });
+  }, [hasSort, hasGroup, searchParams, setSearchParams]);
+
+  const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
   const [creating, setCreating] = useState<{ type: PeriodicJournalType; date: string } | null>(null);
-
-  // The search box is uncontrolled: the text belongs to the user while
-  // they type, and the URL owns the filter. The effect adopts a value
-  // the URL was given from outside (the back button, a shared link).
-  const searchRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const input = searchRef.current;
-    if (input && input.value !== filters.q) input.value = filters.q;
-  }, [filters.q]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
 
   const query = useJournalList({
     limit: PAGE_SIZE,
     offset: pageToOffset(page, PAGE_SIZE),
-    sort: [{ field: "date", direction: "desc" }],
+    sort: effectiveSort,
     type: filters.type.length > 0 ? filters.type : undefined,
     project_id: project === ALL_PROJECTS ? undefined : project,
     q: filters.q === "" ? undefined : filters.q,
@@ -139,46 +156,79 @@ export function Journal() {
   // filters.
   const returnTo = `${location.pathname}${location.search}`;
 
-  function writeParams(update: (next: URLSearchParams) => void) {
+  function writeParams(update: (next: URLSearchParams) => void, keepPage = false) {
     const next = new URLSearchParams(searchParams);
     update(next);
-    next.delete("page");
+    if (!keepPage) next.delete("page");
     setSearchParams(next);
   }
 
   // The debounced search text becomes the URL's `q`.
   function handleSearch(value: string) {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      writeParams((params) => {
-        if (value === "") params.delete("q");
-        else params.set("q", value);
-      });
-    }, 300);
+    writeParams((params) => {
+      if (value === "") params.delete("q");
+      else params.set("q", value);
+    });
   }
 
-  function toggleType(type: string) {
+  function setTypes(types: string[]) {
     writeParams((params) => {
       params.delete("type");
-      const next = filters.type.includes(type)
-        ? filters.type.filter((value) => value !== type)
-        : [...filters.type, type];
-      for (const value of next) params.append("type", value);
+      for (const value of types) params.append("type", value);
     });
   }
 
   function setProject(next: string) {
     writeParams((params) => {
-      if (next === ALL_PROJECTS) params.delete("project");
+      if (next === "" || next === ALL_PROJECTS) params.delete("project");
       else params.set("project", next);
     });
   }
 
+  function setSort(next: SortSpec[]) {
+    // The sort changes which rows the list shows, so the page goes
+    // back to the first one.
+    const updated = sortToSearchParams(next, searchParams);
+    updated.delete("page");
+    setSearchParams(updated);
+  }
+
+  /**
+   * The way the list is drawn.
+   *
+   * The choice lives in the URL, beside the sort and the filters, so
+   * a link to the list carries the way it was drawn. The page keeps
+   * the page number: the way the list is drawn does not change which
+   * rows it shows.
+   */
+  function setView(next: ViewChoice) {
+    setSearchParams(viewChoiceToSearchParams(next, searchParams));
+  }
+
+  /**
+   * The way the rows are grouped.
+   *
+   * The grouping lives in the URL, beside the sort and the filters,
+   * so a link to the list carries the way it was grouped.
+   */
+  function setGroupBy(next: string | null) {
+    // The choice of no grouping is a value of its own: the absence of
+    // a group is the list's own default.
+    setSearchParams(groupToSearchParams(next ?? GROUP_NONE, searchParams));
+  }
+
   function goToPage(next: number) {
-    const params = new URLSearchParams(searchParams);
-    if (next <= 1) params.delete("page");
-    else params.set("page", String(next));
-    setSearchParams(params);
+    writeParams(
+      (params) => {
+        if (next <= 1) params.delete("page");
+        else params.set("page", String(next));
+      },
+      true,
+    );
+  }
+
+  function entryHref(uid: string) {
+    return `/journal/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 
   return (
@@ -212,115 +262,42 @@ export function Journal() {
         </div>
       </section>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Type</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={filters.type.length === 0 ? "default" : "outline"}
-            onClick={() =>
-              writeParams((params) => {
-                params.delete("type");
-              })
+      <JournalTable
+        rows={entries}
+        projects={projects}
+        loading={query.isPending}
+        total={total}
+        page={page}
+        pageSize={PAGE_SIZE}
+        onPageChange={goToPage}
+        sort={effectiveSort}
+        onSortChange={setSort}
+        view={view}
+        onViewChange={setView}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
+        openHref={(entry) => entryHref(entry.uid)}
+        search={{ value: filters.q, onCommit: handleSearch, placeholder: "Title or content" }}
+        typeFilter={{ types: filters.type, onTypesChange: setTypes }}
+        // The panel's "every project" is the empty value; the URL
+        // says it as "all", so the two are translated here.
+        projectFilter={{
+          project: project === ALL_PROJECTS ? "" : project,
+          onProjectChange: setProject,
+        }}
+        emptyState={
+          <EmptyState
+            title="No journal entries yet"
+            description="Write your first entry. A daily entry is a good default."
+            action={
+              <Button type="button" onClick={() => setCreating({ type: "daily", date: todayIsoDate() })}>
+                <Plus aria-hidden="true" className="size-4" />
+                New entry
+              </Button>
             }
-          >
-            All
-          </Button>
-          {JOURNAL_ENTRY_TYPES.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={filters.type.includes(value) ? "default" : "outline"}
-              onClick={() => toggleType(value)}
-            >
-              {journalTypeLabel(value)}
-            </Button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="journal-search">Search</Label>
-            <div className="relative">
-              <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-              <Input
-                id="journal-search"
-                ref={searchRef}
-                className="pl-8"
-                defaultValue={filters.q}
-                placeholder="Title or content"
-                onChange={(event) => handleSearch(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="journal-project">Project</Label>
-            <Select value={project} onValueChange={setProject}>
-              <SelectTrigger id="journal-project">
-                <SelectValue placeholder="Every project" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_PROJECTS}>Every project</SelectItem>
-                {projects.map((item) => (
-                  <SelectItem key={item.uid} value={item.uid}>
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </section>
-
-      {entries.length === 0 && !query.isPending ? (
-        <EmptyState
-          title="No journal entries yet"
-          description="Write your first entry. A daily entry is a good default."
-          action={
-            <Button type="button" onClick={() => setCreating({ type: "daily", date: todayIsoDate() })}>
-              <Plus aria-hidden="true" className="size-4" />
-              New entry
-            </Button>
-          }
-        />
-      ) : null}
-
-      <div className="space-y-3">
-        {entries.map((entry) => (
-          <JournalEntryCard key={entry.uid} entry={entry} returnTo={returnTo} />
-        ))}
-      </div>
-
-      {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
-          <span>
-            Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => goToPage(page - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= Math.ceil(total / PAGE_SIZE)}
-              onClick={() => goToPage(page + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      ) : null}
+          />
+        }
+      />
 
       <Dialog
         open={creating !== null}

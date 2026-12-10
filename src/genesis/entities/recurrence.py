@@ -301,6 +301,20 @@ class SeriesSummary(BaseModel):
     modified: datetime | None = None
 
 
+SERIES_STATUS_ACTIVE = "Active"
+SERIES_STATUS_INACTIVE = "Inactive"
+SERIES_STATUS_FINISHED = "Finished"
+SERIES_STATUS_CANCELLED = "Cancelled"
+
+#: The statuses a series can be in.
+SERIES_STATUSES: tuple[str, ...] = (
+    SERIES_STATUS_ACTIVE,
+    SERIES_STATUS_INACTIVE,
+    SERIES_STATUS_FINISHED,
+    SERIES_STATUS_CANCELLED,
+)
+
+
 def series_status(summary: SeriesSummary) -> str:
     """Return the human-readable status of a series.
 
@@ -309,12 +323,12 @@ def series_status(summary: SeriesSummary) -> str:
     something else (a cancelled project, for instance).
     """
     if summary.stop_reason == STOP_REASON_CANCELLED:
-        return "Cancelled"
+        return SERIES_STATUS_CANCELLED
     if summary.stop_reason == STOP_REASON_FINISHED:
-        return "Finished"
+        return SERIES_STATUS_FINISHED
     if summary.active:
-        return "Active"
-    return "Inactive"
+        return SERIES_STATUS_ACTIVE
+    return SERIES_STATUS_INACTIVE
 
 
 class SeriesUpdate(BaseModel):

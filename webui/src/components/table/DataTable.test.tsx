@@ -31,9 +31,11 @@ const COLUMNS: Array<Column<Row>> = [
 function Harness({
   rows = ROWS,
   onSortChange,
+  view,
 }: {
   rows?: Row[];
   onSortChange?: (sort: SortSpec[]) => void;
+  view?: "table" | "cards";
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<SortSpec[]>([]);
@@ -43,6 +45,7 @@ function Harness({
     <DataTable<Row>
       columns={COLUMNS}
       rows={rows}
+      view={view}
       getRowId={(row) => row.uid}
       sort={sort}
       onSortChange={(next) => {
@@ -92,20 +95,12 @@ describe("the generic table", () => {
     expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "asc" }]);
   });
 
-  it("carries the sort control in the card branch, below the table breakpoint", async () => {
-    // Below the table breakpoint the table is a list of cards and the
-    // header row is not rendered, so the sort moves into a sub-header
-    // of its own.
-    const user = userEvent.setup();
-    const onSortChange = vi.fn();
-    render(<Harness onSortChange={onSortChange} />);
+  it("carries no sort control of its own", () => {
+    // The sort is the toolbar's control: the table's header carries
+    // the sort, and the cards have the toolbar above them.
+    render(<Harness view="cards" />);
 
-    const trigger = screen.getByLabelText("Sort the rows by");
-    expect(trigger).toBeInTheDocument();
-
-    // The direction button writes the sort of the current field.
-    await user.click(screen.getByRole("button", { name: "Sort descending" }));
-    expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "desc" }]);
+    expect(screen.queryByLabelText("Sort the rows by")).toBeNull();
   });
 
   it("commits an edited cell on blur", async () => {
@@ -281,6 +276,7 @@ describe("the rows while a selection is in progress", () => {
         <DataTable<Row>
           columns={HEADING_COLUMNS}
           rows={ROWS}
+          view="cards"
           getRowId={(row) => row.uid}
           sort={[]}
           onSortChange={vi.fn()}
@@ -302,6 +298,7 @@ describe("the rows while a selection is in progress", () => {
         <DataTable<Row>
           columns={HEADING_COLUMNS}
           rows={ROWS}
+          view="cards"
           getRowId={(row) => row.uid}
           sort={[]}
           onSortChange={vi.fn()}
@@ -635,39 +632,89 @@ describe("the cell clipping", () => {
       expect(cell).toHaveClass("text-ellipsis");
     }
   });
+
+  it("wraps the content of a cell that holds a paragraph", () => {
+    render(
+      <DataTable<Row>
+        columns={[
+          ...COLUMNS,
+          { id: "excerpt", header: "Excerpt", wrap: true, render: (row) => row.title },
+        ]}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+      />,
+    );
+
+    // The excerpt is the second column of the row.
+    const excerpt = screen.getAllByRole("cell")[1];
+    expect(excerpt).toHaveClass("whitespace-normal");
+    expect(excerpt).not.toHaveClass("text-ellipsis");
+  });
 });
 
 /**
  * The layout branches.
  *
- * The table is a table from the table breakpoint up (1200px, the
- * `table:` theme breakpoint): nine columns need about 1,040px of
- * table width to be readable. Below it every row is a card.
+ * The list is drawn as a table or as cards. The way is a decision:
+ * the owner of the list measures the room the list has and asks the
+ * reader when the reader has a preference. Only one of the two is
+ * drawn.
  */
 describe("the layout branches", () => {
-  it("is a table from the table breakpoint up, and cards below it", () => {
-    render(<Harness />);
+  it("draws the table when the list is a table, and no cards", () => {
+    render(<Harness view="table" />);
 
-    const tableBranch = screen.getByRole("table").parentElement?.parentElement;
-    expect(tableBranch).toHaveClass("hidden");
-    expect(tableBranch).toHaveClass("table:block");
-    expect(tableBranch?.className).not.toContain("md:");
-
-    const cardBranch = screen.getByRole("list");
-    // The cards are a grid: one column on a phone, two from the
-    // tablet up.
-    expect(cardBranch).toHaveClass("grid");
-    expect(cardBranch).toHaveClass("md:grid-cols-2");
-    expect(cardBranch).toHaveClass("table:hidden");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
-  it("keeps the sort control in the card branch, outside the card grid", () => {
-    render(<Harness />);
+  it("draws the cards when the list is cards, and no table", () => {
+    render(<Harness view="cards" />);
 
-    // The sort belongs to the card branch, so it disappears with it
-    // when the table takes over.
-    const sort = screen.getByLabelText("Sort the rows by");
-    expect(sort.closest(".table\\:hidden")).not.toBeNull();
+    expect(screen.getByRole("list")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("lays the cards out in a grid, one column on a phone and two from the tablet up", () => {
+    render(<Harness view="cards" />);
+
+    const cardBranch = screen.getByRole("list");
+    expect(cardBranch).toHaveClass("grid");
+    expect(cardBranch).toHaveClass("grid-cols-1");
+    expect(cardBranch).toHaveClass("md:grid-cols-2");
+  });
+
+  it("takes the cards per row from the caller", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={COLUMNS}
+          rows={ROWS}
+          view="cards"
+          cardsPerRow={3}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const cardBranch = screen.getByRole("list");
+    expect(cardBranch).toHaveClass("lg:grid-cols-3");
+  });
+
+  it("keeps the sort control outside the card grid", () => {
+    render(<Harness view="cards" />);
 
     // The sort control is in the table's header: in a grid it would
     // take a cell of its own and the first card would start in the
@@ -685,6 +732,96 @@ describe("the layout branches", () => {
  * fields carry the facts at a glance and the rest are label/value
  * rows.
  */
+/**
+ * The grouping.
+ *
+ * The rows are grouped by a column that says it can group them. The
+ * groups are of the rows the list has, so their counts are of this
+ * page.
+ */
+describe("the grouping", () => {
+  const GROUPABLE: Array<Column<Row>> = [
+    {
+      id: "title",
+      header: "Title",
+      cardHeading: true,
+      render: (row) => row.title,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cardAlways: true,
+      render: (row) => (row.title === "One" ? "Open" : "Done"),
+      group: {
+        value: (row) => (row.title === "One" ? "open" : "done"),
+        label: (row) => (row.title === "One" ? "Open" : "Done"),
+        order: ["open", "done"],
+      },
+    },
+  ];
+
+  function renderGrouped(groupBy: string | null) {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={GROUPABLE}
+          rows={ROWS}
+          view="cards"
+          groupBy={groupBy}
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+  }
+
+  it("draws the groups, with their counts", () => {
+    renderGrouped("status");
+
+    expect(screen.getByRole("heading", { name: "Open (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Done (1)" })).toBeInTheDocument();
+  });
+
+  it("draws the rows without groups when there is no group", () => {
+    renderGrouped(null);
+
+    expect(screen.queryByRole("heading", { name: /Open/ })).toBeNull();
+    expect(screen.getAllByRole("listitem").length).toBe(ROWS.length);
+  });
+
+  it("ignores a column that does not group", () => {
+    renderGrouped("title");
+
+    expect(screen.queryByRole("heading", { name: /Open/ })).toBeNull();
+  });
+
+  it("draws no group control when no column groups", () => {
+    render(
+      <MemoryRouter>
+        <DataTable<Row>
+          columns={COLUMNS}
+          rows={ROWS}
+          view="cards"
+          getRowId={(row) => row.uid}
+          sort={[]}
+          onSortChange={vi.fn()}
+          page={1}
+          pageSize={50}
+          total={ROWS.length}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByLabelText("Group the rows by")).toBeNull();
+  });
+});
+
 describe("the card layout", () => {
   const HEADING_COLUMNS: Array<Column<Row>> = [
     {
@@ -698,13 +835,11 @@ describe("the card layout", () => {
       id: "status",
       header: "Status",
       cardAlways: true,
-      hideBelow: "md",
       render: () => "Needs action",
     },
     {
       id: "note",
       header: "Note",
-      hideBelow: "md",
       render: () => "A note",
     },
   ];
@@ -715,6 +850,7 @@ describe("the card layout", () => {
         <DataTable<Row>
           columns={columns}
           rows={ROWS}
+          view="cards"
           getRowId={(row) => row.uid}
           sort={[]}
           onSortChange={vi.fn()}
@@ -783,6 +919,19 @@ describe("the card layout", () => {
     expect(within(card).queryByText("table note")).toBeNull();
   });
 
+  it("leaves a field off the card when it has nothing to say", () => {
+    // A field that has nothing to say is not a field: a card that
+    // says "PROJECT" and then nothing is a card with a hole in it.
+    const columns: Array<Column<Row>> = [
+      { id: "title", header: "Title", cardHeading: true, render: (row) => row.title },
+      { id: "project", header: "Project", render: () => "(none)", cardRender: () => null },
+    ];
+    const card = renderCards(columns);
+
+    expect(within(card).queryByText("Project")).toBeNull();
+    expect(within(card).queryByText("PROJECT")).toBeNull();
+  });
+
   it("lets the card's heading wrap instead of running past the card", () => {
     const card = renderCards(HEADING_COLUMNS);
 
@@ -806,12 +955,12 @@ describe("the card layout", () => {
     expect(text).toHaveClass("break-words");
   });
 
-  it("shows the always-shown fields, whatever the breakpoint says", () => {
+  it("shows the always-shown fields as pills", () => {
     const card = renderCards(HEADING_COLUMNS);
 
-    // The status is always shown, so the breakpoint does not hide it.
-    // It is a pill: the value carries the meaning, and the label
-    // would turn the card back into a form.
+    // The status is always shown. It is a pill: the value carries
+    // the meaning, and the label would turn the card back into a
+    // form.
     expect(within(card).getByText("Needs action")).toBeInTheDocument();
     expect(within(card).queryByText("Status")).toBeNull();
     expect(within(card).getByText("Needs action").parentElement).not.toHaveClass("hidden");
@@ -823,6 +972,7 @@ describe("the card layout", () => {
         <DataTable<Row>
           columns={HEADING_COLUMNS}
           rows={ROWS}
+          view="cards"
           getRowId={(row) => row.uid}
           cardDescription={() => "A description"}
           sort={[]}
@@ -839,10 +989,18 @@ describe("the card layout", () => {
     expect(within(card).getByText("A description")).toBeInTheDocument();
   });
 
-  it("hides the other fields below the breakpoint", () => {
+  it("shows every other field, in a grid that answers to the card's width", () => {
     const card = renderCards(HEADING_COLUMNS);
 
-    expect(within(card).getByText("Note").parentElement).toHaveClass("hidden");
+    // The fields are a grid, and the card is the container: the
+    // number of columns follows the card's width and not the
+    // screen's.
+    const grid = within(card).getByText("Note").closest(".grid");
+    expect(grid).not.toBeNull();
+    expect(grid).toHaveClass("@container/card");
+    expect(grid).toHaveClass("grid-cols-1");
+    expect(grid).toHaveClass("@md/card:grid-cols-2");
+    expect(within(card).getByText("Note").parentElement).not.toHaveClass("hidden");
   });
 
   it("keeps the label/value cards when no column is a heading", () => {

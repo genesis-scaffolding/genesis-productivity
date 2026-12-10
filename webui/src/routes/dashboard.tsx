@@ -167,6 +167,12 @@ function TaskSection({
         onSortChange={section.setSort}
         defaultSort={section.sort}
         hiddenFilters={["status", "project", "q", "from", "to"]}
+        // The dashboard displays the day's work. It is not a list the
+        // reader filters, sorts or draws another way, so it shows no
+        // controls. The headers still sort, because that belongs to
+        // the table and not to the toolbar.
+        showSortButton={false}
+        showViewingOptions={false}
         openHref={(task) => openHref(task.uid)}
         // The dashboard's tables are selectable: the human asked to be
         // able to bulk edit a task where he sees it, and the dashboard

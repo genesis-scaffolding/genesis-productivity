@@ -384,11 +384,41 @@ export function useJournalsForTask(taskId: string | undefined) {
   });
 }
 
-/** Every recurrence series. */
-export function useRecurrenceSeriesList() {
+/** The query of the series list: the status filter, the text filter and the page. */
+export interface SeriesListQuery {
+  /** The page size. */
+  limit: number;
+  /** The number of rows to skip. */
+  offset: number;
+  /** The sort levels, in order. */
+  sort: SortSpec[];
+  /** The statuses. An empty list means every status. */
+  status?: string[];
+  /** The free-text filter. */
+  q?: string;
+}
+
+/**
+ * The recurrence series.
+ *
+ * Server-driven, like every other list (ADR-038, convention Q). The
+ * status filter is a multi-select and travels as a repeated `status`
+ * parameter.
+ */
+export function useRecurrenceSeriesList(query: SeriesListQuery) {
+  const params = buildCollectionQuery({
+    limit: query.limit,
+    offset: query.offset,
+    sort: query.sort,
+    q: query.q,
+    filters: {
+      status: query.status,
+    },
+  });
+
   return useQuery({
-    queryKey: queryKeys.series.list({ limit: 500 }),
-    queryFn: () => apiFetch<CollectionPage<RecurrenceSeriesSummaryOut>>("/productivity/recurrences?limit=500"),
+    queryKey: queryKeys.series.list(params.toString()),
+    queryFn: () => apiFetch<CollectionPage<RecurrenceSeriesSummaryOut>>(`/productivity/recurrences?${params.toString()}`),
     staleTime: 30_000,
   });
 }

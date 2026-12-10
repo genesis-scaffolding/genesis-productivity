@@ -1,77 +1,19 @@
-import type { ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 
 import type { ProjectOut } from "@/api/types";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { statusSelectionLabel, type TaskFilters, type TaskStatusFilter } from "@/lib/filters";
+import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 
 /**
- * The pieces of the task filter header.
+ * The pieces of the task filter panel.
  *
- * They are here and not in `TaskFilters.tsx` because the phone's
- * sheet and the desktop's header show the same controls: the status
- * list, the project list and the deadline window. The two layouts
- * differ in where the controls live.
+ * They are here and not in the panel itself because the panel is one
+ * of several places that show them: the panel in the popover, the
+ * panel in the sheet, and the list of statuses on their own.
  */
-
-/** The width a filter control may take. A control never widens the content. */
-const CONTROL_WIDTH_CLASS = "max-w-[12rem]";
-
-/**
- * The chip of an active filter.
- *
- * The chip says what is applied and removes it when it is tapped. A
- * chip without a removal is a filter the caller fixed: it is read
- * only, because the caller owns it.
- */
-export function FilterChip({
-  label,
-  onRemove,
-}: {
-  /** What the chip says. */
-  label: string;
-  /** The chip is tapped. Absent means the chip is read only. */
-  onRemove?: () => void;
-}) {
-  return (
-    <span
-      data-filter-chip=""
-      className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-panel-muted py-1 pr-1 pl-2.5 text-label text-ink"
-    >
-      <span className="min-w-0 truncate">{label}</span>
-      {onRemove ? (
-        <button
-          type="button"
-          aria-label={`Remove the filter ${label}`}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-panel hover:text-ink"
-          onClick={onRemove}
-        >
-          <X aria-hidden="true" className="size-3.5" />
-        </button>
-      ) : null}
-    </span>
-  );
-}
-
-/**
- * The badge a control's trigger carries.
- *
- * It says what the control holds, so an active filter is visible
- * without reading the list. It truncates: a long project name never
- * widens the trigger.
- */
-function TriggerBadge({ children }: { children: ReactNode }) {
-  return (
-    <span className="min-w-0 truncate rounded-full bg-panel-muted px-2 py-0.5 text-label text-ink">
-      {children}
-    </span>
-  );
-}
 
 /**
  * The status list: the statuses, each with a checkbox.
@@ -157,108 +99,6 @@ export function TaskProjectList({
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * The status control.
- *
- * In the `menu` mode it is a button that opens a popover and says
- * what it holds; in the `list` mode it is the list itself, for the
- * phone's sheet, where a popover inside a sheet would fight the
- * sheet's focus trap.
- */
-export function TaskStatusControl({
-  status,
-  onChange,
-  mode,
-}: {
-  /** The selection. */
-  status: TaskStatusFilter;
-  /** The selection changes. */
-  onChange: (next: TaskStatusFilter) => void;
-  /** Where the control is shown. */
-  mode: "menu" | "list";
-}) {
-  if (mode === "list") {
-    return (
-      <section className="space-y-1.5">
-        <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</h3>
-        <TaskStatusList status={status} onChange={onChange} />
-      </section>
-    );
-  }
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          data-filter-control="status"
-          className={`h-8 ${CONTROL_WIDTH_CLASS} justify-between gap-2`}
-        >
-          <span className="shrink-0 text-ink-muted">Status</span>
-          <TriggerBadge>{statusSelectionLabel(status)}</TriggerBadge>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-64" align="start">
-        <TaskStatusList status={status} onChange={onChange} />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * The project control.
- *
- * The control is width-bounded: it can never widen the content, so a
- * long project name never makes the page scroll sideways.
- */
-export function TaskProjectControl({
-  project,
-  projects,
-  onChange,
-  mode,
-}: {
-  /** The selected project uid. */
-  project: string;
-  /** Every project. */
-  projects: ProjectOut[];
-  /** The selection changes. */
-  onChange: (project: string) => void;
-  /** Where the control is shown. */
-  mode: "menu" | "list";
-}) {
-  const name =
-    projects.find((entry) => entry.uid === project)?.name ?? (project === "" ? "Every project" : project);
-
-  if (mode === "list") {
-    return (
-      <section className="space-y-1.5">
-        <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Project</h3>
-        <TaskProjectList project={project} projects={projects} onChange={onChange} />
-      </section>
-    );
-  }
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          data-filter-control="project"
-          className={`h-8 ${CONTROL_WIDTH_CLASS} justify-between gap-2`}
-        >
-          <span className="shrink-0 text-ink-muted">Project</span>
-          <TriggerBadge>{name}</TriggerBadge>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-64" align="start">
-        <TaskProjectList project={project} projects={projects} onChange={onChange} />
-      </PopoverContent>
-    </Popover>
   );
 }
 

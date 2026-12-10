@@ -3,11 +3,11 @@ import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
+import { groupRows, type Grouping } from "@/lib/grouping";
+import type { ViewMode } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -143,10 +143,19 @@ export interface Column<T> {
    * the flexible column never collapses to nothing.
    */
   minWidth?: number;
-  /** The alignment of the cell. */
+  /**
+   * The column groups the rows.
+   *
+   * A group is a set of rows that share a value: the tasks of one
+   * status, the tasks of one project. The column says what the value
+   * is, what the group is called and, when it has a known set of
+   * values, what order the groups come in.
+   */
+  group?: Grouping<T>;
+  /**
+   * The alignment of the cell.
+   */
   align?: "left" | "right" | "center";
-  /** The column is hidden below this breakpoint on the card layout. */
-  hideBelow?: "md" | "lg";
   /**
    * This column is the card's heading, below md.
    *
@@ -166,9 +175,9 @@ export interface Column<T> {
   /**
    * The field is always shown on the card.
    *
-   * A card is narrow, so most of the fields are hidden below a
-   * breakpoint. The always-shown ones are the fields the reader
-   * needs at a glance; they are shown whatever `hideBelow` says.
+   * A card shows a few of the row's fields as pills: the ones the
+   * reader scans for. The always-shown ones are those fields; they
+   * are shown whatever the card's width is.
    */
   cardAlways?: boolean;
   /**
@@ -188,6 +197,14 @@ export interface Column<T> {
    */
   cardHidden?: boolean;
   /**
+   * The cell wraps.
+   *
+   * A cell holds one line and clips what does not fit. A cell that
+   * holds a paragraph wraps instead: an excerpt of a journal entry is
+   * read, not scanned, and a cut-off sentence says nothing.
+   */
+  wrap?: boolean;
+  /**
    * The cell's render in the card layout.
    *
    * Absent means the same render as the table. A column that reads
@@ -201,6 +218,29 @@ export interface Column<T> {
 export interface DataTableProps<T> {
   /** The columns. */
   columns: Array<Column<T>>;
+  /**
+   * The way the list is drawn.
+   *
+   * A table is drawn when the list is a table, and the rows are
+   * drawn as cards when it is not. The owner of the list decides:
+   * it measures the room the list has and asks the reader when the
+   * reader has a preference.
+   */
+  view?: ViewMode;
+  /**
+   * The column the rows are grouped by.
+   *
+   * The column's id. The groups are of the rows the list has, so the
+   * groups and their counts are of this page.
+   */
+  groupBy?: string | null;
+  /**
+   * The cards per row.
+   *
+   * A card stretched across a laptop is a card with a field of empty
+   * space beside it, and the eye reads the space as part of the card.
+   */
+  cardsPerRow?: 1 | 2 | 3;
   /**
    * The card's description.
    *
@@ -222,9 +262,9 @@ export interface DataTableProps<T> {
    */
   getRowLabel?: (row: T) => string;
   /** The server-driven sort state. */
-  sort: SortSpec[];
+  sort?: SortSpec[];
   /** The server-driven sort change. */
-  onSortChange: (sort: SortSpec[]) => void;
+  onSortChange?: (sort: SortSpec[]) => void;
   /** The page number (1-based). */
   page: number;
   /** The page size. */
@@ -297,6 +337,14 @@ const SELECTION_COLUMN_WIDTH_PX = 40;
 const CELL_CLIP = "overflow-hidden text-ellipsis";
 
 /**
+ * The classes of a cell that holds a paragraph.
+ *
+ * The cell wraps and breaks a long word, so an excerpt reads as a
+ * paragraph inside the column's width.
+ */
+const CELL_WRAP = "whitespace-normal break-words";
+
+/**
  * The classes of a cell that stays at the edge of the table.
  *
  * The background is opaque, so the columns scrolling under it do not
@@ -359,6 +407,19 @@ function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
 }
 
 /**
+ * The classes of the card grid, by the number of cards per row.
+ *
+ * The classes are written out in full because the build only sees the
+ * class names themselves: a name built from a number is not a class
+ * the build can find.
+ */
+const CARD_GRID: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 md:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+};
+
+/**
  * The narrowest the table may be, in pixels.
  *
  * The fixed columns and the selection strip, plus the least the
@@ -366,8 +427,12 @@ function columnWidths<T>(columns: Array<Column<T>>): Array<string | undefined> {
  * sideways, which is the table's business and not the page's: the
  * strip is the only thing that ever scrolls sideways, and the page
  * never does. ADR-039.
+ *
+ * The owner of a list asks for this number to decide whether the
+ * table has the room it needs: a list is drawn as a table when its
+ * container is at least this wide, and as cards when it is not.
  */
-function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
+export function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
   const fixed = columns.reduce<number>(
     (sum, column) => sum + (column.width ?? 0),
     selectable ? SELECTION_COLUMN_WIDTH_PX : 0,
@@ -409,6 +474,9 @@ export function DataTable<T>({
   density = "comfortable",
   caption,
   onEditError,
+  view = "table",
+  cardsPerRow = 2,
+  groupBy,
 }: DataTableProps<T>) {
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -463,7 +531,6 @@ export function DataTable<T>({
   // The sortable columns, for the mobile sort control. The table's
   // header carries the sort buttons from the table breakpoint up;
   // below it the sort moves into a sub-header of its own.
-  const sortableColumns = columns.filter((column) => column.sortKey);
 
   // The width of every column, and the layout they ask for. The
   // fixed layout is the point of the widths: the content of a cell
@@ -566,16 +633,15 @@ export function DataTable<T>({
       !column.cardHeading && !column.cardAlways && !column.cardHidden && !column.cardCorner,
   );
   const cornerColumn = columns.find((column) => column.cardCorner && !column.cardHidden);
-  const primarySort = sort[0];
-  const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
-  const sortDirection = primarySort?.direction ?? "asc";
 
-  function toggleSortDirection() {
-    if (!sortField) return;
-    onSortChange([
-      { field: sortField, direction: sortDirection === "asc" ? "desc" : "asc" },
-    ]);
-  }
+  // The columns that can group the rows, and the column that does.
+  //
+  // The grouping is of the rows the list has, so the groups and their
+  // counts are of this page. A column that is not there, or that does
+  // not group, means no grouping.
+  const groupColumns = columns.filter((column) => column.group);
+  const groupColumn = groupColumns.find((column) => column.id === groupBy);
+  const groups = groupColumn?.group ? groupRows(displayRows, groupColumn.group) : [];
 
   function toggleRow(rowId: string, checked: boolean) {
     if (!onSelectionChange) return;
@@ -627,10 +693,220 @@ export function DataTable<T>({
     return <div className="rounded-[var(--radius)] border border-line bg-panel p-6 text-body text-ink-muted">{emptyState ?? "Nothing to show."}</div>;
   }
 
+  /**
+   * One row, as a card.
+   *
+   * The card is the touch surface: a tap on anything that does
+   * nothing selects the row, and a tap on a link or a button does
+   * what it says.
+   */
+  function renderCard(row: T) {
+    const rowId = getRowId(row);
+    const isSelected = selected.has(rowId);
+    return (
+        <div
+          key={rowId}
+          role="listitem"
+          data-selected={isSelected ? "true" : undefined}
+          className={cn(
+            "relative rounded-[var(--radius)] border border-line bg-panel p-3",
+            // The card is the container of its own fields: the
+            // grid of fields answers to the card's width and not
+            // to the screen's.
+            "@container/card",
+            // The card is the touch surface: a tap on anything
+            // that does nothing selects the row, and a tap on a
+            // link or a button does what it says.
+            selectable && "cursor-pointer",
+            isSelected && "border-brand bg-brand/5",
+          )}
+          onClick={
+            selectable
+              ? (event) => {
+                  // A tap on something that does something is
+                  // not a tap on the card.
+                  const target = event.target as HTMLElement;
+                  if (
+                    target.closest(
+                      "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']",
+                    )
+                  ) {
+                    return;
+                  }
+                  toggleRow(rowId, !isSelected);
+                }
+              : undefined
+          }
+        >
+          <div className="flex items-start gap-2">
+            {/* The keyboard's way in.
+                It is out of the way for a finger - the card is
+                the touch surface - and it appears when it is
+                focused, so the card is still reachable without a
+                mouse.
+
+                It is not `sr-only`: that hides the element with a
+                clip, and unhiding it on focus also changed its
+                position, so the card grew and the title
+                rewrapped when the checkbox took the focus. It
+                stays where it is and only changes its opacity,
+                so the card never moves. It takes no pointer
+                events either, so a tap in its corner reaches
+                the card and does the same thing. */}
+            {selectable ? (
+              <Checkbox
+                className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                checked={isSelected}
+                onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
+                aria-label={`Select ${rowLabel(row)}`}
+              />
+            ) : null}
+            {/* The mark of a selected row. The card tints and the
+                mark says so, so the selection is visible at a
+                glance and not only in the bulk bar. It is in the
+                bottom corner, opposite the keyboard's checkbox:
+                the top corner is the row's menu. */}
+            {isSelected ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
+              >
+                <Check aria-hidden="true" className="size-3" />
+              </span>
+            ) : null}
+            <div className="min-w-0 flex-1 space-y-2">
+              {/* The heading row: the row's identity, and the
+                  row's menu in the corner. */}
+              <div className="flex items-start gap-2">
+                {/* The heading: the row's identity. It is a link to
+                    the row itself, so the card is openable with a
+                    middle click (ADR-037 section 6.5 A). It is not
+                    an editable cell here: the table branch owns
+                    the editing, the card branch owns the reading.
+
+                    While a selection is in progress the heading
+                    is not a link: a tap on it selects the row
+                    instead of opening the task. The link's own
+                    box is kept, so the card does not move. */}
+                {headingColumn ? (
+                  <h3 className="min-w-0 flex-1 text-lead leading-snug font-semibold text-ink">
+                    {headingColumn.cardHref && !selecting ? (
+                      <Link
+                        to={headingColumn.cardHref(row)}
+                        className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
+                      >
+                        {/* The span is the flex item, and it is the
+                            item that may shrink. An anonymous flex
+                            item keeps its min-content width, and a
+                            title with a long word in it ran past
+                            the card's edge. */}
+                        <span className="min-w-0 break-words">
+                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                            selected: isSelected,
+                            selecting,
+                          })}
+                        </span>
+                      </Link>
+                    ) : (
+                      <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
+                        <span className="min-w-0 break-words">
+                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
+                            selected: isSelected,
+                            selecting,
+                          })}
+                        </span>
+                      </span>
+                    )}
+                  </h3>
+                ) : null}
+
+                {/* The corner: the row's menu. A row's menu is
+                    not a fact about the row, so it is not one of
+                    the facts below. */}
+                {cornerColumn ? (
+                  <div className="-mt-1 shrink-0">
+                    {(cornerColumn.cardRender ?? cornerColumn.render)(row, {
+                      selected: isSelected,
+                      selecting,
+                    })}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* The always-shown fields: the facts the reader
+                  needs at a glance. They are pills, not label and
+                  value pairs: a card that says "STATUS Needs
+                  action" is a form, and a form is what the card
+                  was replaced by. */}
+              {alwaysColumns.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {alwaysColumns.map((column) => {
+                    // A fact that has nothing to say is not a
+                    // fact: a card that says "(none)" in a pill
+                    // is a card with a hole in it.
+                    const content = (column.cardRender ?? column.render)(row, {
+                      selected: isSelected,
+                      selecting,
+                    });
+                    if (content === null || content === undefined || content === "") return null;
+                    return <Pill key={column.id}>{content}</Pill>;
+                  })}
+                </div>
+              ) : null}
+
+              {/* The description: one line about the row. It is
+                  what makes a card a card and a table a table.
+                  It comes after the facts: the facts are what the
+                  eye scans for, and the description is what the
+                  reader reads once the card has caught them. */}
+              {cardDescription ? (
+                <p className="line-clamp-2 text-body text-ink-muted">
+                  {cardDescription(row)}
+                </p>
+              ) : null}
+
+              {/* The other fields: a label and a value.
+
+                  They are laid out in a grid, and the number of
+                  columns follows the card's own width: one on a
+                  phone, two when the card is wide enough for
+                  them. The card is the container, so the grid
+                  answers to the card and not to the screen: a
+                  card in a row of three is narrow wherever it
+                  is, and a card alone on a laptop is wide. */}
+              {fieldColumns.length > 0 ? (
+                <div className="@container/card grid grid-cols-1 gap-x-4 gap-y-1 @md/card:grid-cols-2">
+                  {fieldColumns.map((column) => {
+                    // A field that has nothing to say is not a
+                    // field: a card that says "PROJECT" and then
+                    // nothing is a card with a hole in it.
+                    const content = (column.cardRender ?? column.render)(row, {
+                      selected: isSelected,
+                      selecting,
+                    });
+                    if (content === null || content === undefined || content === "") return null;
+                    return (
+                      <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                        <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
+                          {column.header}
+                        </span>
+                        <span className="min-w-0 text-right text-body">{content}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
-      {/* The table: from the table breakpoint up. */}
-      <div className="hidden table:block">
+      {/* The table. */}
+      {view === "table" ? (
+      <div>
         <Table className={fixed ? "table-fixed" : undefined} style={minWidth ? { minWidth } : undefined}>
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
@@ -662,11 +938,11 @@ export function DataTable<T>({
                     ...(stickyStyle(column) ? { ...stickyStyle(column), zIndex: 20 } : {}),
                   }}
                 >
-                  {column.sortKey ? (
+                  {column.sortKey && onSortChange ? (
                     <button
                       type="button"
                       className="flex w-full min-w-0 items-center gap-1 text-label font-semibold tracking-wide uppercase hover:text-ink"
-                      onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
+                      onClick={() => onSortChange?.(nextSort(sort ?? [], column.sortKey as string))}
                     >
                       {/* The button fills the cell, so it can never
                           overflow it: a header that overflowed its
@@ -674,7 +950,7 @@ export function DataTable<T>({
                           cell's edge. The label truncates inside the
                           button, and the chevron never shrinks. */}
                       <span className="min-w-0 flex-1 truncate">{column.header}</span>
-                      {sort[0]?.field === column.sortKey ? (
+                      {sort?.[0]?.field === column.sortKey ? (
                         sort[0].direction === "asc" ? (
                           <ArrowUp aria-hidden="true" className="size-2.5 shrink-0" />
                         ) : (
@@ -745,7 +1021,7 @@ export function DataTable<T>({
                           className={cn(
                             cellPadding,
                             ALIGNMENT[column.align ?? "left"],
-                            CELL_CLIP,
+                            column.wrap ? CELL_WRAP : CELL_CLIP,
                             stickyStyle(column) && CELL_STICKY,
                             stickyStyle(column) && stickyShadow(column),
                           )}
@@ -797,53 +1073,7 @@ export function DataTable<T>({
           </TableBody>
         </Table>
       </div>
-
-      {/* The cards: below the table breakpoint. */}
-      {/* The sort control: a sticky sub-header above the cards.
-          Below the table breakpoint the header row of the table is
-          not rendered, so the sort would be unreachable without it.
-          It is outside the card grid: a grid would give it a cell of
-          its own, and the first card would start in the second
-          column, beside a sort control with an empty cell under it.
-
-          It does not stick. A sticky bar sits at the top of the
-          scroller, which is where the focus clock floats, and the two
-          fought over the same strip of screen. */}
-      {sortableColumns.length > 0 ? (
-          <div className="-mx-3 px-3 py-2 table:hidden">
-            <div className="flex items-center gap-2">
-              <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
-              <Select
-                value={sortField}
-                onValueChange={(value) => onSortChange([{ field: value, direction: sortDirection }])}
-              >
-                <SelectTrigger className="h-8 flex-1" size="sm" aria-label="Sort the rows by">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortableColumns.map((column) => (
-                    <SelectItem key={column.id} value={column.sortKey ?? column.id}>
-                      {column.header}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label={sortDirection === "asc" ? "Sort descending" : "Sort ascending"}
-                onClick={toggleSortDirection}
-              >
-                {sortDirection === "asc" ? (
-                  <ArrowUp aria-hidden="true" className="size-4" />
-                ) : (
-                  <ArrowDown aria-hidden="true" className="size-4" />
-                )}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+      ) : null}
 
       {/* The rows as cards. One column on a phone, two from the
           tablet up: a card stretched across a laptop is a card with
@@ -854,189 +1084,26 @@ export function DataTable<T>({
           would grow the column and the page with it. The columns
           are `minmax(0, 1fr)`, so the content cannot make them
           wider. */}
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 table:hidden" role="list">
-        {displayRows.map((row) => {
-          const rowId = getRowId(row);
-          const isSelected = selected.has(rowId);
-          return (
-            <div
-              key={rowId}
-              role="listitem"
-              data-selected={isSelected ? "true" : undefined}
-              className={cn(
-                "relative rounded-[var(--radius)] border border-line bg-panel p-3",
-                // The card is the touch surface: a tap on anything
-                // that does nothing selects the row, and a tap on a
-                // link or a button does what it says.
-                selectable && "cursor-pointer",
-                isSelected && "border-brand bg-brand/5",
-              )}
-              onClick={
-                selectable
-                  ? (event) => {
-                      // A tap on something that does something is
-                      // not a tap on the card.
-                      const target = event.target as HTMLElement;
-                      if (
-                        target.closest(
-                          "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']",
-                        )
-                      ) {
-                        return;
-                      }
-                      toggleRow(rowId, !isSelected);
-                    }
-                  : undefined
-              }
-            >
-              <div className="flex items-start gap-2">
-                {/* The keyboard's way in.
-                    It is out of the way for a finger - the card is
-                    the touch surface - and it appears when it is
-                    focused, so the card is still reachable without a
-                    mouse.
-
-                    It is not `sr-only`: that hides the element with a
-                    clip, and unhiding it on focus also changed its
-                    position, so the card grew and the title
-                    rewrapped when the checkbox took the focus. It
-                    stays where it is and only changes its opacity,
-                    so the card never moves. It takes no pointer
-                    events either, so a tap in its corner reaches
-                    the card and does the same thing. */}
-                {selectable ? (
-                  <Checkbox
-                    className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
-                    checked={isSelected}
-                    onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                    aria-label={`Select ${rowLabel(row)}`}
-                  />
-                ) : null}
-                {/* The mark of a selected row. The card tints and the
-                    mark says so, so the selection is visible at a
-                    glance and not only in the bulk bar. It is in the
-                    bottom corner, opposite the keyboard's checkbox:
-                    the top corner is the row's menu. */}
-                {isSelected ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
-                  >
-                    <Check aria-hidden="true" className="size-3" />
-                  </span>
-                ) : null}
-                <div className="min-w-0 flex-1 space-y-2">
-                  {/* The heading row: the row's identity, and the
-                      row's menu in the corner. */}
-                  <div className="flex items-start gap-2">
-                    {/* The heading: the row's identity. It is a link to
-                        the row itself, so the card is openable with a
-                        middle click (ADR-037 section 6.5 A). It is not
-                        an editable cell here: the table branch owns
-                        the editing, the card branch owns the reading.
-
-                        While a selection is in progress the heading
-                        is not a link: a tap on it selects the row
-                        instead of opening the task. The link's own
-                        box is kept, so the card does not move. */}
-                    {headingColumn ? (
-                      <h3 className="min-w-0 flex-1 text-lead leading-snug font-semibold text-ink">
-                        {headingColumn.cardHref && !selecting ? (
-                          <Link
-                            to={headingColumn.cardHref(row)}
-                            className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
-                          >
-                            {/* The span is the flex item, and it is the
-                                item that may shrink. An anonymous flex
-                                item keeps its min-content width, and a
-                                title with a long word in it ran past
-                                the card's edge. */}
-                            <span className="min-w-0 break-words">
-                              {(headingColumn.cardRender ?? headingColumn.render)(row, {
-                                selected: isSelected,
-                                selecting,
-                              })}
-                            </span>
-                          </Link>
-                        ) : (
-                          <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
-                            <span className="min-w-0 break-words">
-                              {(headingColumn.cardRender ?? headingColumn.render)(row, {
-                                selected: isSelected,
-                                selecting,
-                              })}
-                            </span>
-                          </span>
-                        )}
-                      </h3>
-                    ) : null}
-
-                    {/* The corner: the row's menu. A row's menu is
-                        not a fact about the row, so it is not one of
-                        the facts below. */}
-                    {cornerColumn ? (
-                      <div className="-mt-1 shrink-0">
-                        {(cornerColumn.cardRender ?? cornerColumn.render)(row, {
-                          selected: isSelected,
-                          selecting,
-                        })}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* The always-shown fields: the facts the reader
-                      needs at a glance. They are pills, not label and
-                      value pairs: a card that says "STATUS Needs
-                      action" is a form, and a form is what the card
-                      was replaced by. */}
-                  {alwaysColumns.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {alwaysColumns.map((column) => {
-                        // A fact that has nothing to say is not a
-                        // fact: a card that says "(none)" in a pill
-                        // is a card with a hole in it.
-                        const content = (column.cardRender ?? column.render)(row, {
-                          selected: isSelected,
-                          selecting,
-                        });
-                        if (content === null || content === undefined || content === "") return null;
-                        return <Pill key={column.id}>{content}</Pill>;
-                      })}
-                    </div>
-                  ) : null}
-
-                  {/* The description: one line about the row. It is
-                      what makes a card a card and a table a table.
-                      It comes after the facts: the facts are what the
-                      eye scans for, and the description is what the
-                      reader reads once the card has caught them. */}
-                  {cardDescription ? (
-                    <p className="line-clamp-2 text-body text-ink-muted">
-                      {cardDescription(row)}
-                    </p>
-                  ) : null}
-
-                  {/* The other fields: a label and a value. */}
-                  {fieldColumns.map((column) => (
-                    <div
-                      key={column.id}
-                      className={cn(
-                        "flex items-baseline justify-between gap-3",
-                        column.hideBelow === "md" && "hidden",
-                      )}
-                    >
-                      <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
-                        {column.header}
-                      </span>
-                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected, selecting })}</span>
-                    </div>
-                  ))}
+      {view === "cards" ? (
+        groups.length > 0 ? (
+          <div className="space-y-4">
+            {groups.map((group) => (
+              <section key={group.key} className="space-y-2">
+                <h3 className="text-lead font-semibold text-ink">
+                  {group.label} ({group.rows.length})
+                </h3>
+                <div className={cn("grid gap-2", CARD_GRID[cardsPerRow])} role="list">
+                  {group.rows.map((row) => renderCard(row))}
                 </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className={cn("grid gap-2", CARD_GRID[cardsPerRow])} role="list">
+            {displayRows.map((row) => renderCard(row))}
+          </div>
+        )
+      ) : null}
 
       {/* The pager. */}
       <TablePagination

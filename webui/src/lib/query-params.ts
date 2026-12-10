@@ -110,10 +110,11 @@ export function parseSortEntry(entry: string): SortSpec | null {
 }
 
 /**
- * Parse the sort entries of a query string.
+ * The sort of a query string.
  *
- * An unknown direction is dropped, not thrown: the URL is the user's
- * state, and a hand-edited URL must not break the page.
+ * A bare field name means ascending. An unknown direction is
+ * dropped, not thrown: the URL is the user's state, and a
+ * hand-edited URL must not break the page.
  */
 export function parseSort(entries: string[]): SortSpec[] {
   const parsed: SortSpec[] = [];
@@ -122,6 +123,28 @@ export function parseSort(entries: string[]): SortSpec[] {
     if (spec) parsed.push(spec);
   }
   return parsed;
+}
+
+/**
+ * The sort of a query string's `sort` parameters.
+ */
+export function sortFromSearchParams(params: URLSearchParams): SortSpec[] {
+  return parseSort(params.getAll("sort"));
+}
+
+/**
+ * A query string with the sort written into it.
+ *
+ * The sort is a repeated parameter: `?sort=name:asc&sort=created:desc`.
+ * The levels are in order, and the first is the primary sort.
+ */
+export function sortToSearchParams(sort: SortSpec[], params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete("sort");
+  for (const level of sort) {
+    next.append("sort", `${level.field}:${level.direction}`);
+  }
+  return next;
 }
 
 /**

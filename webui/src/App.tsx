@@ -31,7 +31,7 @@ import { useLayout } from "./providers/layout-provider";
  * decides where a scrollbar is allowed to be.
  */
 export function App() {
-  const { sidebarCollapsed, toggleSidebar, bulkSelectionActive } = useLayout();
+  const { sidebarCollapsed, toggleSidebar, bulkSelectionActive, focusPillVisible } = useLayout();
 
   return (
     <div className="flex h-dvh overflow-hidden overscroll-none bg-canvas">
@@ -54,6 +54,12 @@ export function App() {
             // arrives.
             "transition-[padding] duration-300 ease-out motion-reduce:transition-none",
             bulkSelectionActive ? "pb-36 lg:pb-16" : "pb-28 lg:pb-0",
+            // The focus clock floats over the top of the content, so
+            // the content needs room under it: the page's own title
+            // is the first thing there, and it must not be behind the
+            // clock. The inset follows the clock, so it grows and
+            // shrinks with it.
+            focusPillVisible ? "pt-12 lg:pt-0" : "",
           )}
         >
           <PageContainer>

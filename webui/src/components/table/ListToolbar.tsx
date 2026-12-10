@@ -127,17 +127,26 @@ export function ListToolbar({
 }) {
   const isDesktop = useMediaQuery(MD_UP);
 
+  // The buttons are as tall as the search field beside them: a row of
+  // controls of two heights reads as two rows.
+  const buttonHeight = isDesktop ? "h-8" : "h-11";
+
   const buttons = (
     <>
       {filters ? (
-        <FilterButton count={filters.count} content={filters.content} onClear={filters.onClear} />
+        <FilterButton
+          count={filters.count}
+          content={filters.content}
+          onClear={filters.onClear}
+          className={buttonHeight}
+        />
       ) : null}
       {sort && sort.button !== false ? (
         <SortMenu
           fields={sort.fields}
           levels={sort.levels}
           onChange={sort.onChange}
-          className="max-w-[8rem] sm:max-w-[12rem]"
+          className={`${buttonHeight} max-w-[8rem] sm:max-w-[12rem]`}
         />
       ) : null}
       {viewing ? (
@@ -146,6 +155,7 @@ export function ListToolbar({
           view={viewing.view}
           group={viewing.group}
           columns={viewing.columns}
+          className={buttonHeight}
         />
       ) : null}
     </>

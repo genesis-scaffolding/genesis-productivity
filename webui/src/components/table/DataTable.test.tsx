@@ -647,6 +647,30 @@ describe("the cell clipping", () => {
       expect(cell).toHaveClass("text-ellipsis");
     }
   });
+
+  it("wraps the content of a cell that holds a paragraph", () => {
+    render(
+      <DataTable<Row>
+        columns={[
+          ...COLUMNS,
+          { id: "excerpt", header: "Excerpt", wrap: true, render: (row) => row.title },
+        ]}
+        rows={ROWS}
+        getRowId={(row) => row.uid}
+        sort={[]}
+        onSortChange={vi.fn()}
+        page={1}
+        pageSize={50}
+        total={ROWS.length}
+        onPageChange={vi.fn()}
+      />,
+    );
+
+    // The excerpt is the second column of the row.
+    const excerpt = screen.getAllByRole("cell")[1];
+    expect(excerpt).toHaveClass("whitespace-normal");
+    expect(excerpt).not.toHaveClass("text-ellipsis");
+  });
 });
 
 /**

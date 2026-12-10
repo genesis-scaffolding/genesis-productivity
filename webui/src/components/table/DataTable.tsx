@@ -199,6 +199,14 @@ export interface Column<T> {
    */
   cardHidden?: boolean;
   /**
+   * The cell wraps.
+   *
+   * A cell holds one line and clips what does not fit. A cell that
+   * holds a paragraph wraps instead: an excerpt of a journal entry is
+   * read, not scanned, and a cut-off sentence says nothing.
+   */
+  wrap?: boolean;
+  /**
    * The cell's render in the card layout.
    *
    * Absent means the same render as the table. A column that reads
@@ -331,6 +339,14 @@ const SELECTION_COLUMN_WIDTH_PX = 40;
  * so the classes come in through the `className` prop.
  */
 const CELL_CLIP = "overflow-hidden text-ellipsis";
+
+/**
+ * The classes of a cell that holds a paragraph.
+ *
+ * The cell wraps and breaks a long word, so an excerpt reads as a
+ * paragraph inside the column's width.
+ */
+const CELL_WRAP = "whitespace-normal break-words";
 
 /**
  * The classes of a cell that stays at the edge of the table.
@@ -1011,7 +1027,7 @@ export function DataTable<T>({
                           className={cn(
                             cellPadding,
                             ALIGNMENT[column.align ?? "left"],
-                            CELL_CLIP,
+                            column.wrap ? CELL_WRAP : CELL_CLIP,
                             stickyStyle(column) && CELL_STICKY,
                             stickyStyle(column) && stickyShadow(column),
                           )}

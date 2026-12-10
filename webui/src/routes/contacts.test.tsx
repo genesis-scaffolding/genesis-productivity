@@ -228,7 +228,8 @@ describe("the contacts page", () => {
       expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0);
     });
     // The group is the organization: who somebody works with.
-    expect(screen.getByLabelText("Group the rows by")).toHaveTextContent("Organization");
+    await userEvent.click(screen.getByRole("button", { name: /Viewing options/ }));
+    expect(screen.getByRole("button", { name: "Organization" })).toBeInTheDocument();
     expect(screen.getByText("Analytical Engine Co (1)")).toBeInTheDocument();
     expect(screen.getByText("No organization (1)")).toBeInTheDocument();
   });

@@ -2,14 +2,11 @@ import { useEffect, useMemo } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
 import { useProjects, useRecurrenceSeriesList } from "@/api/queries";
-import { SearchField } from "@/components/filters/SearchField";
 import { PageHeader } from "@/components/PageHeader";
 import { SeriesTable } from "@/components/series/SeriesTable";
-import { Button } from "@/components/ui/button";
 import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
-import { SERIES_STATUSES, seriesStatusLabel } from "@/lib/series";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 
 /**
@@ -182,39 +179,6 @@ export function Series() {
         caption="The running tasks: the rules that bring them back."
       />
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={everyStatus ? "default" : "outline"}
-            onClick={() => setStatus(ALL_STATUSES)}
-          >
-            All
-          </Button>
-          {SERIES_STATUSES.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={status === value ? "default" : "outline"}
-              onClick={() => setStatus(value)}
-            >
-              {seriesStatusLabel(value)}
-            </Button>
-          ))}
-        </div>
-
-        <SearchField
-          id="series-search"
-          value={q}
-          onCommit={onSearch}
-          placeholder="Title"
-          className="max-w-sm"
-        />
-      </div>
-
       <SeriesTable
         rows={rows}
         projects={projects}
@@ -230,6 +194,13 @@ export function Series() {
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
         taskHref={taskHref}
+        search={{ value: q, onCommit: onSearch, placeholder: "Title" }}
+        // The panel's "every status" is the empty value; the URL says
+        // it as "all", so the two are translated here.
+        statusFilter={{
+          value: everyStatus ? "" : status,
+          onChange: (next) => setStatus(next === "" ? ALL_STATUSES : next),
+        }}
       />
     </div>
   );

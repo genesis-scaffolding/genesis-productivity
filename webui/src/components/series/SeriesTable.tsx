@@ -11,7 +11,15 @@ import { rowActionsColumn } from "@/components/table/row-actions";
 import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
 import { useToast } from "@/providers/toast-provider";
+import { StatusFilterPanel } from "@/components/filters/StatusFilter";
+import { SERIES_STATUSES, seriesStatusLabel } from "@/lib/series";
 import { buildSeriesColumns } from "./series-columns";
+
+/** The statuses the series can be filtered by. */
+const SERIES_STATUS_OPTIONS = SERIES_STATUSES.map((value) => ({
+  value,
+  label: seriesStatusLabel(value),
+}));
 
 export interface SeriesTableProps {
   /** The rows of the current page. */
@@ -51,6 +59,10 @@ export interface SeriesTableProps {
   caption?: string;
   /** Where the current occurrence's task is. */
   taskHref?: (taskUid: string) => string;
+  /** The search. */
+  search?: { value: string; onCommit: (value: string) => void; placeholder?: string };
+  /** The status filter. */
+  statusFilter?: { value: string; onChange: (value: string) => void };
 }
 
 /**
@@ -81,6 +93,8 @@ export function SeriesTable({
   emptyState,
   caption,
   taskHref,
+  search,
+  statusFilter,
 }: SeriesTableProps) {
   const cancelSeries = useCancelSeries();
   const toast = useToast();
@@ -121,20 +135,37 @@ export function SeriesTable({
         // The selection's label is the series' title: "Select
         // r-3fbhal" tells nobody which series.
         getRowLabel={(series) => series.title}
-        countLabel={`${total} series`}
-        sort={sort}
-        onSortChange={onSortChange}
         page={page}
         pageSize={pageSize}
         total={total}
         onPageChange={onPageChange}
-        view={view}
-        onViewChange={onViewChange}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
         loading={loading}
         caption={caption}
         emptyState={emptyState ?? "No recurrence series to show."}
+        controls={{
+          search: search
+            ? { id: "series-search", value: search.value, onCommit: search.onCommit, placeholder: search.placeholder }
+            : undefined,
+          filters: statusFilter
+            ? {
+                count: statusFilter.value === "" ? 0 : 1,
+                content: (
+                  <StatusFilterPanel
+                    options={SERIES_STATUS_OPTIONS}
+                    value={statusFilter.value}
+                    onChange={statusFilter.onChange}
+                    everyLabel="Every status"
+                  />
+                ),
+                onClear: () => statusFilter.onChange(""),
+              }
+            : undefined,
+          sort: { levels: sort, onChange: onSortChange },
+          viewing: {
+            view: { choice: view, onChange: onViewChange },
+            group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
+          },
+        }}
       />
 
       <SeriesFormDialog

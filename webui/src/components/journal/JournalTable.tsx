@@ -6,6 +6,7 @@ import { rowActionsColumn } from "@/components/table/row-actions";
 import { markdownExcerpt } from "@/lib/markdown";
 import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
+import { JournalFilterPanel } from "@/components/journal/JournalFilterPanel";
 import { buildJournalColumns } from "./journal-columns";
 
 export interface JournalTableProps {
@@ -46,6 +47,12 @@ export interface JournalTableProps {
   caption?: string;
   /** Where the entry's own page is. */
   openHref: (entry: JournalEntryOut) => string;
+  /** The search. */
+  search?: { value: string; onCommit: (value: string) => void; placeholder?: string };
+  /** The type filter. */
+  typeFilter?: { types: string[]; onTypesChange: (types: string[]) => void };
+  /** The project filter. */
+  projectFilter?: { project: string; onProjectChange: (project: string) => void };
 }
 
 /**
@@ -72,6 +79,9 @@ export function JournalTable({
   emptyState,
   caption,
   openHref,
+  search,
+  typeFilter,
+  projectFilter,
 }: JournalTableProps) {
   const columns = useMemo(() => {
     const journalColumns = buildJournalColumns({ projects, openHref });
@@ -100,20 +110,42 @@ export function JournalTable({
       // The card carries the entry's excerpt: it is what makes the
       // card a card.
       cardDescription={(entry) => markdownExcerpt(entry.content)}
-      countLabel={`${total} entr${total === 1 ? "y" : "ies"}`}
-      sort={sort}
-      onSortChange={onSortChange}
       page={page}
       pageSize={pageSize}
       total={total}
       onPageChange={onPageChange}
-      view={view}
-      onViewChange={onViewChange}
-      groupBy={groupBy}
-      onGroupByChange={onGroupByChange}
       loading={loading}
       caption={caption}
       emptyState={emptyState ?? "No journal entries to show."}
+      controls={{
+        search: search
+          ? { id: "journal-search", value: search.value, onCommit: search.onCommit, placeholder: search.placeholder }
+          : undefined,
+        filters:
+          typeFilter && projectFilter
+            ? {
+                count: typeFilter.types.length + (projectFilter.project === "" ? 0 : 1),
+                content: (
+                  <JournalFilterPanel
+                    types={typeFilter.types}
+                    onTypesChange={typeFilter.onTypesChange}
+                    project={projectFilter.project}
+                    onProjectChange={projectFilter.onProjectChange}
+                    projects={projects}
+                  />
+                ),
+                onClear: () => {
+                  typeFilter.onTypesChange([]);
+                  projectFilter.onProjectChange("");
+                },
+              }
+            : undefined,
+        sort: { levels: sort, onChange: onSortChange },
+        viewing: {
+          view: { choice: view, onChange: onViewChange },
+          group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
+        },
+      }}
     />
   );
 }

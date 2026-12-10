@@ -95,25 +95,10 @@ describe("the generic table", () => {
     expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "asc" }]);
   });
 
-  it("carries the sort control when the list is drawn as cards", async () => {
-    // The cards have no header row, so the sort moves into a control
-    // of its own.
-    const user = userEvent.setup();
-    const onSortChange = vi.fn();
-    render(<Harness onSortChange={onSortChange} view="cards" />);
-
-    const trigger = screen.getByLabelText("Sort the rows by");
-    expect(trigger).toBeInTheDocument();
-
-    // The direction button writes the sort of the current field.
-    await user.click(screen.getByRole("button", { name: "Sort descending" }));
-    expect(onSortChange).toHaveBeenCalledWith([{ field: "title", direction: "desc" }]);
-  });
-
-  it("carries no sort control when the list is drawn as a table", () => {
-    // The table's header carries the sort, so a second control would
-    // be two ways of doing the same thing.
-    render(<Harness view="table" />);
+  it("carries no sort control of its own", () => {
+    // The sort is the toolbar's control: the table's header carries
+    // the sort, and the cards have the toolbar above them.
+    render(<Harness view="cards" />);
 
     expect(screen.queryByLabelText("Sort the rows by")).toBeNull();
   });
@@ -775,7 +760,7 @@ describe("the grouping", () => {
     },
   ];
 
-  function renderGrouped(groupBy: string | null, onGroupByChange?: (id: string | null) => void) {
+  function renderGrouped(groupBy: string | null) {
     render(
       <MemoryRouter>
         <DataTable<Row>
@@ -783,7 +768,6 @@ describe("the grouping", () => {
           rows={ROWS}
           view="cards"
           groupBy={groupBy}
-          onGroupByChange={onGroupByChange}
           getRowId={(row) => row.uid}
           sort={[]}
           onSortChange={vi.fn()}
@@ -814,21 +798,6 @@ describe("the grouping", () => {
     renderGrouped("title");
 
     expect(screen.queryByRole("heading", { name: /Open/ })).toBeNull();
-  });
-
-  it("offers the columns that group, and none", () => {
-    renderGrouped(null, vi.fn());
-
-    const control = screen.getByLabelText("Group the rows by");
-    expect(control).toBeInTheDocument();
-  });
-
-  it("draws no group control when the caller offers no choice", () => {
-    // A list that does not offer the choice does not show the
-    // control: a control nobody can use is a control nobody reads.
-    renderGrouped(null);
-
-    expect(screen.queryByLabelText("Group the rows by")).toBeNull();
   });
 
   it("draws no group control when no column groups", () => {

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { ToastProvider } from "@/providers/toast-provider";
@@ -123,7 +124,9 @@ describe("the projects page", () => {
       expect(screen.getByText("Reading")).toBeInTheDocument();
     });
     // The group is the status: the projects that need action and the
-    // projects being worked on.
-    expect(screen.getByLabelText("Group the rows by")).toHaveTextContent("Status");
+    // projects being worked on. It is a choice of the viewing
+    // options.
+    await userEvent.click(screen.getByRole("button", { name: /Viewing options/ }));
+    expect(screen.getByRole("button", { name: "Status" })).toBeInTheDocument();
   });
 });

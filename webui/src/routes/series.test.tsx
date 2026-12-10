@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { ToastProvider } from "@/providers/toast-provider";
@@ -170,6 +171,7 @@ describe("the series page", () => {
     });
     // The group is the rhythm: the weekly series and the monthly
     // ones.
-    expect(screen.getByLabelText("Group the rows by")).toHaveTextContent("Repeats");
+    await userEvent.click(screen.getByRole("button", { name: /Viewing options/ }));
+    expect(screen.getByRole("button", { name: "Repeats" })).toBeInTheDocument();
   });
 });

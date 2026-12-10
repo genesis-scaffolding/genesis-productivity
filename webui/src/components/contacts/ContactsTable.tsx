@@ -49,6 +49,8 @@ export interface ContactsTableProps {
   caption?: string;
   /** Where the contact's own page is. */
   openHref: (contact: ContactOut) => string;
+  /** The search. */
+  search?: { value: string; onCommit: (value: string) => void; placeholder?: string };
 }
 
 /**
@@ -74,6 +76,7 @@ export function ContactsTable({
   emptyState,
   caption,
   openHref,
+  search,
 }: ContactsTableProps) {
   const deleteContact = useDeleteContact();
   const toast = useToast();
@@ -121,20 +124,23 @@ export function ContactsTable({
         // The card carries the contact's note: it is what makes the
         // card a card.
         cardDescription={(contact) => contact.note ?? ""}
-        countLabel={`${total} contact${total === 1 ? "" : "s"}`}
-        sort={sort}
-        onSortChange={onSortChange}
         page={page}
         pageSize={pageSize}
         total={total}
         onPageChange={onPageChange}
-        view={view}
-        onViewChange={onViewChange}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
         loading={loading}
         caption={caption}
         emptyState={emptyState ?? "No contacts to show."}
+        controls={{
+          search: search
+            ? { id: "contacts-search", value: search.value, onCommit: search.onCommit, placeholder: search.placeholder }
+            : undefined,
+          sort: { levels: sort, onChange: onSortChange },
+          viewing: {
+            view: { choice: view, onChange: onViewChange },
+            group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
+          },
+        }}
       />
 
       <ContactFormDialog

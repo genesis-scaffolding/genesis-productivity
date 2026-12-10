@@ -11,15 +11,6 @@ import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { ListTable } from "@/components/table/ListTable";
 import { rowActionsColumn } from "@/components/table/row-actions";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/providers/toast-provider";
 import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
 import type { ViewChoice } from "@/lib/view-mode";
@@ -30,7 +21,12 @@ import {
   type TaskColumnId,
 } from "@/lib/task-sort";
 import { TaskBulkBar } from "./TaskBulkBar";
-import { TaskFilters as TaskFilterControls } from "./TaskFilters";
+import {
+  buildTaskConditions,
+  clearTaskFilters,
+  TaskConditions,
+  TaskFilterPanel,
+} from "./TaskFilterPanel";
 import { buildTaskColumns } from "./task-columns";
 import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
@@ -142,6 +138,22 @@ export interface TaskTableProps {
   onSortChange: (sort: SortSpec[]) => void;
   /** The sort the table falls back to. */
   defaultSort?: SortSpec[];
+  /**
+   * The list shows the sort button.
+   *
+   * The button is the control for a list whose headers are not in
+   * reach. A page that is only displaying information does not want
+   * it: the day's work is not a list the reader sorts.
+   */
+  showSortButton?: boolean;
+  /**
+   * The list shows the viewing options.
+   *
+   * They are the choices about how the list is drawn: the view, the
+   * group and the columns. A page that is only displaying information
+   * does not want them.
+   */
+  showViewingOptions?: boolean;
 
   // --- the columns -------------------------------------------------------
   /** The visible columns. The caller owns them when it passes them. */
@@ -254,6 +266,8 @@ export function TaskTable({
   sort,
   onSortChange,
   defaultSort,
+  showSortButton = true,
+  showViewingOptions = true,
   columns,
   onColumnsChange,
   density = "comfortable",
@@ -371,6 +385,50 @@ export function TaskTable({
 
   const effectiveSort = sort.length > 0 ? sort : (defaultSort ?? []);
 
+  // The controls the list shows. A page that is only displaying
+  // information hides them: the dashboard's sections are the day's
+  // work, not a list the reader filters.
+  const showsSearch = !hiddenFilters.includes("q");
+  const showsFilters =
+    !hiddenFilters.includes("status") ||
+    !hiddenFilters.includes("project") ||
+    !hiddenFilters.includes("from") ||
+    !hiddenFilters.includes("to");
+
+  // The conditions: the chips of the active filters. They are the
+  // reader's evidence that the list is filtered.
+  const conditions = useMemo(
+    () =>
+      buildTaskConditions({
+        filters,
+        status,
+        projects,
+        hiddenFilters,
+        fixedFilters,
+        onFiltersChange,
+        onStatusChange,
+      }),
+    [filters, status, projects, hiddenFilters, fixedFilters, onFiltersChange, onStatusChange],
+  );
+
+  // The columns the reader can show or hide. The headers are the
+  // column names, not the column keys.
+  const columnOptions = useMemo(
+    () =>
+      taskColumns
+        .filter((column) => TASK_COLUMN_IDS.includes(column.id as TaskColumnId))
+        .filter((column) => !hiddenColumns.includes(column.id as TaskColumnId))
+        .map((column) => ({
+          id: column.id,
+          header: column.header,
+          visible: activeColumns.includes(column.id as TaskColumnId),
+          onToggle: (visible: boolean) => toggleColumn(column.id as TaskColumnId, visible),
+        })),
+    // The options follow the columns and the choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [taskColumns, activeColumns, hiddenColumns],
+  );
+
   const actionsColumn = rowActionsColumn<TaskOut>({
     label: (task) => task.title,
     actions: (task) => [
@@ -432,17 +490,10 @@ export function TaskTable({
         // the card a card, and a card without it says nothing about
         // the task beyond its title.
         cardDescription={(task) => task.description ?? ""}
-        countLabel={`${total} task${total === 1 ? "" : "s"}`}
-        sort={effectiveSort}
-        onSortChange={onSortChange}
         page={page}
         pageSize={pageSize}
         total={total}
         onPageChange={onPageChange}
-        view={view}
-        onViewChange={onViewChange}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
         selectable={selectable}
         selectedIds={effectiveSelectedIds}
         onSelectionChange={changeSelection}
@@ -452,39 +503,42 @@ export function TaskTable({
         emptyState={emptyState ?? "No tasks to show."}
         onEditError={(message) => toast.push(message, "danger")}
         bottomRoom={bulkBarRoom}
-        headerControls={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm">
-                Columns
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Columns</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {TASK_COLUMN_IDS.filter((columnId) => !hiddenColumns.includes(columnId)).map((columnId) => (
-                <DropdownMenuCheckboxItem
-                  key={columnId}
-                  checked={activeColumns.includes(columnId)}
-                  onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  {columnId}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      >
-        <TaskFilterControls
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-          status={status}
-          onStatusChange={onStatusChange}
-          hiddenFilters={hiddenFilters}
-          fixedFilters={fixedFilters}
-        />
-      </ListTable>
+        controls={{
+          search: showsSearch
+            ? {
+                id: "task-search",
+                value: filters.q,
+                onCommit: (q) => onFiltersChange({ ...filters, q }),
+                placeholder: "Title or description",
+              }
+            : undefined,
+          filters: showsFilters
+            ? {
+                count: conditions.filterCount,
+                content: (
+                  <TaskFilterPanel
+                    filters={filters}
+                    onFiltersChange={onFiltersChange}
+                    status={status}
+                    onStatusChange={onStatusChange}
+                    hiddenFilters={hiddenFilters}
+                  />
+                ),
+                onClear: () => clearTaskFilters(filters, onFiltersChange, onStatusChange),
+              }
+            : undefined,
+          sort: { levels: effectiveSort, onChange: onSortChange, button: showSortButton },
+          viewing: showViewingOptions
+            ? {
+                view: { choice: view, onChange: onViewChange },
+                group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
+                columns: columnOptions,
+              }
+            : undefined,
+          conditions:
+            conditions.chips.length > 0 ? <TaskConditions chips={conditions.chips} /> : undefined,
+        }}
+      />
 
       {selectable && bulkBar ? (
         <TaskBulkBar

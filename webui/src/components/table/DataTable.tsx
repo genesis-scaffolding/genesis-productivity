@@ -3,13 +3,11 @@ import { ArrowDown, ArrowUp, Check, ChevronsUpDown } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { nextSort, type SortSpec } from "@/lib/query-params";
-import { GROUP_NONE, groupRows, type Grouping } from "@/lib/grouping";
+import { groupRows, type Grouping } from "@/lib/grouping";
 import type { ViewMode } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -236,8 +234,6 @@ export interface DataTableProps<T> {
    * groups and their counts are of this page.
    */
   groupBy?: string | null;
-  /** The group-by changes. */
-  onGroupByChange?: (columnId: string | null) => void;
   /**
    * The cards per row.
    *
@@ -266,9 +262,9 @@ export interface DataTableProps<T> {
    */
   getRowLabel?: (row: T) => string;
   /** The server-driven sort state. */
-  sort: SortSpec[];
+  sort?: SortSpec[];
   /** The server-driven sort change. */
-  onSortChange: (sort: SortSpec[]) => void;
+  onSortChange?: (sort: SortSpec[]) => void;
   /** The page number (1-based). */
   page: number;
   /** The page size. */
@@ -481,7 +477,6 @@ export function DataTable<T>({
   view = "table",
   cardsPerRow = 2,
   groupBy,
-  onGroupByChange,
 }: DataTableProps<T>) {
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -536,7 +531,6 @@ export function DataTable<T>({
   // The sortable columns, for the mobile sort control. The table's
   // header carries the sort buttons from the table breakpoint up;
   // below it the sort moves into a sub-header of its own.
-  const sortableColumns = columns.filter((column) => column.sortKey);
 
   // The width of every column, and the layout they ask for. The
   // fixed layout is the point of the widths: the content of a cell
@@ -639,9 +633,6 @@ export function DataTable<T>({
       !column.cardHeading && !column.cardAlways && !column.cardHidden && !column.cardCorner,
   );
   const cornerColumn = columns.find((column) => column.cardCorner && !column.cardHidden);
-  const primarySort = sort[0];
-  const sortField = primarySort?.field ?? sortableColumns[0]?.sortKey ?? "";
-  const sortDirection = primarySort?.direction ?? "asc";
 
   // The columns that can group the rows, and the column that does.
   //
@@ -651,13 +642,6 @@ export function DataTable<T>({
   const groupColumns = columns.filter((column) => column.group);
   const groupColumn = groupColumns.find((column) => column.id === groupBy);
   const groups = groupColumn?.group ? groupRows(displayRows, groupColumn.group) : [];
-
-  function toggleSortDirection() {
-    if (!sortField) return;
-    onSortChange([
-      { field: sortField, direction: sortDirection === "asc" ? "desc" : "asc" },
-    ]);
-  }
 
   function toggleRow(rowId: string, checked: boolean) {
     if (!onSelectionChange) return;
@@ -954,11 +938,11 @@ export function DataTable<T>({
                     ...(stickyStyle(column) ? { ...stickyStyle(column), zIndex: 20 } : {}),
                   }}
                 >
-                  {column.sortKey ? (
+                  {column.sortKey && onSortChange ? (
                     <button
                       type="button"
                       className="flex w-full min-w-0 items-center gap-1 text-label font-semibold tracking-wide uppercase hover:text-ink"
-                      onClick={() => onSortChange(nextSort(sort, column.sortKey as string))}
+                      onClick={() => onSortChange?.(nextSort(sort ?? [], column.sortKey as string))}
                     >
                       {/* The button fills the cell, so it can never
                           overflow it: a header that overflowed its
@@ -966,7 +950,7 @@ export function DataTable<T>({
                           cell's edge. The label truncates inside the
                           button, and the chevron never shrinks. */}
                       <span className="min-w-0 flex-1 truncate">{column.header}</span>
-                      {sort[0]?.field === column.sortKey ? (
+                      {sort?.[0]?.field === column.sortKey ? (
                         sort[0].direction === "asc" ? (
                           <ArrowUp aria-hidden="true" className="size-2.5 shrink-0" />
                         ) : (
@@ -1090,84 +1074,6 @@ export function DataTable<T>({
         </Table>
       </div>
       ) : null}
-
-      {/* The sort control.
-          The table's header carries the sort, so the control is only
-          needed when there is no header: the cards.
-
-          It is outside the card grid: a grid would give it a cell of
-          its own, and the first card would start in the second
-          column, beside a sort control with an empty cell under it.
-
-          It does not stick. A sticky bar sits at the top of the
-          scroller, which is where the focus clock floats, and the two
-          fought over the same strip of screen. */}
-      {view === "cards" && (sortableColumns.length > 0 || (groupColumns.length > 0 && onGroupByChange)) ? (
-          <div className="-mx-3 px-3 py-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {sortableColumns.length > 0 ? (
-                <>
-                  <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Sort</span>
-                  <Select
-                    value={sortField}
-                    onValueChange={(value) => onSortChange([{ field: value, direction: sortDirection }])}
-                  >
-                    <SelectTrigger className="h-8 flex-1" size="sm" aria-label="Sort the rows by">
-                      <SelectValue placeholder="Sort by" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {sortableColumns.map((column) => (
-                        <SelectItem key={column.id} value={column.sortKey ?? column.id}>
-                          {column.header}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={sortDirection === "asc" ? "Sort descending" : "Sort ascending"}
-                    onClick={toggleSortDirection}
-                  >
-                    {sortDirection === "asc" ? (
-                      <ArrowUp aria-hidden="true" className="size-4" />
-                    ) : (
-                      <ArrowDown aria-hidden="true" className="size-4" />
-                    )}
-                  </Button>
-                </>
-              ) : null}
-
-              {/* The group control.
-                  It is on a line of its own on a phone: the sort and
-                  the group together do not fit across a phone, and a
-                  control that is too narrow is a control nobody
-                  reads. */}
-              {groupColumns.length > 0 && onGroupByChange ? (
-                <div className="flex basis-full items-center gap-2 sm:basis-auto">
-                  <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Group</span>
-                  <Select
-                    value={groupBy ?? GROUP_NONE}
-                    onValueChange={(value) => onGroupByChange?.(value === GROUP_NONE ? null : value)}
-                  >
-                    <SelectTrigger className="h-8 w-40" size="sm" aria-label="Group the rows by">
-                      <SelectValue placeholder="Group by" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={GROUP_NONE}>None</SelectItem>
-                      {groupColumns.map((column) => (
-                        <SelectItem key={column.id} value={column.id}>
-                          {column.header}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
 
       {/* The rows as cards. One column on a phone, two from the
           tablet up: a card stretched across a laptop is a card with

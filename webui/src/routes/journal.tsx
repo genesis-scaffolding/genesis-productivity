@@ -3,13 +3,11 @@ import { Plus } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useJournalList, useJournalPeriod, useProjects } from "@/api/queries";
-import { SearchField } from "@/components/filters/SearchField";
 import { JournalEditor } from "@/components/JournalEditor";
 import { JournalTable } from "@/components/journal/JournalTable";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -17,12 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { todayIsoDate } from "@/lib/format";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
-import { JOURNAL_ENTRY_TYPES, journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
+import { journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
@@ -174,19 +171,16 @@ export function Journal() {
     });
   }
 
-  function toggleType(type: string) {
+  function setTypes(types: string[]) {
     writeParams((params) => {
       params.delete("type");
-      const next = filters.type.includes(type)
-        ? filters.type.filter((value) => value !== type)
-        : [...filters.type, type];
-      for (const value of next) params.append("type", value);
+      for (const value of types) params.append("type", value);
     });
   }
 
   function setProject(next: string) {
     writeParams((params) => {
-      if (next === ALL_PROJECTS) params.delete("project");
+      if (next === "" || next === ALL_PROJECTS) params.delete("project");
       else params.set("project", next);
     });
   }
@@ -268,61 +262,6 @@ export function Journal() {
         </div>
       </section>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Type</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={filters.type.length === 0 ? "default" : "outline"}
-            onClick={() =>
-              writeParams((params) => {
-                params.delete("type");
-              })
-            }
-          >
-            All
-          </Button>
-          {JOURNAL_ENTRY_TYPES.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={filters.type.includes(value) ? "default" : "outline"}
-              onClick={() => toggleType(value)}
-            >
-              {journalTypeLabel(value)}
-            </Button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <SearchField
-            id="journal-search"
-            value={filters.q}
-            onCommit={handleSearch}
-            placeholder="Title or content"
-          />
-
-          <div className="space-y-1.5">
-            <Label htmlFor="journal-project">Project</Label>
-            <Select value={project} onValueChange={setProject}>
-              <SelectTrigger id="journal-project">
-                <SelectValue placeholder="Every project" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_PROJECTS}>Every project</SelectItem>
-                {projects.map((item) => (
-                  <SelectItem key={item.uid} value={item.uid}>
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </section>
-
       <JournalTable
         rows={entries}
         projects={projects}
@@ -338,6 +277,14 @@ export function Journal() {
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
         openHref={(entry) => entryHref(entry.uid)}
+        search={{ value: filters.q, onCommit: handleSearch, placeholder: "Title or content" }}
+        typeFilter={{ types: filters.type, onTypesChange: setTypes }}
+        // The panel's "every project" is the empty value; the URL
+        // says it as "all", so the two are translated here.
+        projectFilter={{
+          project: project === ALL_PROJECTS ? "" : project,
+          onProjectChange: setProject,
+        }}
         emptyState={
           <EmptyState
             title="No journal entries yet"

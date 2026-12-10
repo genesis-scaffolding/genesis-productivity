@@ -6,12 +6,10 @@ import { useProjectList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
 import { ProjectTable } from "@/components/projects/ProjectTable";
-import { SearchField } from "@/components/filters/SearchField";
 import { Button } from "@/components/ui/button";
 import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
-import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 
 /**
@@ -162,39 +160,6 @@ export function Projects() {
         }
       />
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</span>
-          <Button
-            type="button"
-            size="sm"
-            variant={status === "" ? "default" : "outline"}
-            onClick={() => setStatus("")}
-          >
-            All
-          </Button>
-          {PROJECT_STATUSES.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={status === value ? "default" : "outline"}
-              onClick={() => setStatus(value)}
-            >
-              {statusLabel(value)}
-            </Button>
-          ))}
-        </div>
-
-        <SearchField
-          id="projects-search"
-          value={q}
-          onCommit={onSearch}
-          placeholder="Name or description"
-          className="max-w-sm"
-        />
-      </div>
-
       <ProjectTable
         rows={projects}
         loading={query.isPending}
@@ -208,6 +173,8 @@ export function Projects() {
         onViewChange={setView}
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
+        search={{ value: q, onCommit: onSearch, placeholder: "Name or description" }}
+        statusFilter={{ value: status, onChange: setStatus }}
       />
 
       <ProjectFormDialog open={creating} onOpenChange={setCreating} />

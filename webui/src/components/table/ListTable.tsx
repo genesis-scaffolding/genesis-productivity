@@ -1,18 +1,27 @@
 import type { ReactNode } from "react";
 
 import { DataTable, tableMinWidth, type Column } from "@/components/table/DataTable";
-import { ViewModeButton } from "@/components/ViewModeButton";
+import { ListToolbar, type ListControls } from "@/components/table/ListToolbar";
 import { useViewMode } from "@/hooks/use-view-mode";
 import type { ViewChoice } from "@/lib/view-mode";
 import type { SortSpec } from "@/lib/query-params";
 import { cn } from "@/lib/utils";
 
 /**
+ * The controls of a list.
+ *
+ * What a list shows above itself is the list's decision: a page that
+ * is only displaying information passes no controls, and the list
+ * shows the rows and nothing else.
+ */
+export type { ListControls };
+
+/**
  * The shell of a list.
  *
- * It owns what every list owns: the count of the rows, the way the
- * list is drawn, the group the rows are in and the pager. The rows
- * themselves come from the columns the caller supplies.
+ * It owns what every list owns: the controls, the way the list is
+ * drawn, the group the rows are in and the pager. The rows themselves
+ * come from the columns the caller supplies.
  *
  * A list is not a task list and not a project list. The task table
  * and the project table are two lists that differ in their columns,
@@ -36,12 +45,6 @@ export interface ListTableProps<T> {
   getRowLabel?: (row: T) => string;
   /** The card's description. */
   cardDescription?: (row: T) => ReactNode;
-  /** The count of the rows, in words: "19 tasks". */
-  countLabel: string;
-  /** The server-driven sort. */
-  sort: SortSpec[];
-  /** The server-driven sort change. */
-  onSortChange: (sort: SortSpec[]) => void;
   /** The page number (1-based). */
   page: number;
   /** The page size. */
@@ -50,19 +53,8 @@ export interface ListTableProps<T> {
   total: number;
   /** The page change. */
   onPageChange: (page: number) => void;
-  /**
-   * The way the list is drawn.
-   *
-   * `auto` lets the room decide: a table when the table has the room
-   * for its columns, cards when it does not.
-   */
-  view?: ViewChoice;
-  /** The reader chooses the way the list is drawn. */
-  onViewChange?: (choice: ViewChoice) => void;
-  /** The column the rows are grouped by. */
-  groupBy?: string | null;
-  /** The group-by changes. */
-  onGroupByChange?: (columnId: string | null) => void;
+  /** The controls the list shows above itself. */
+  controls?: ListControls;
   /**
    * The cards per row.
    *
@@ -86,12 +78,8 @@ export interface ListTableProps<T> {
   density?: "comfortable" | "compact";
   /** A refused edit. The caller shows it. */
   onEditError?: (message: string) => void;
-  /** The controls in the header, beside the view button. */
-  headerControls?: ReactNode;
   /** The room the list needs under it, for a bar fixed to the bottom. */
   bottomRoom?: string;
-  /** The controls above the list: the filters. */
-  children?: ReactNode;
 }
 
 /**
@@ -108,17 +96,11 @@ export function ListTable<T>({
   getRowId,
   getRowLabel,
   cardDescription,
-  countLabel,
-  sort,
-  onSortChange,
   page,
   pageSize,
   total,
   onPageChange,
-  view = "auto",
-  onViewChange,
-  groupBy,
-  onGroupByChange,
+  controls,
   cardsPerRow = 2,
   selectable = false,
   selectedIds,
@@ -128,12 +110,27 @@ export function ListTable<T>({
   caption,
   density = "comfortable",
   onEditError,
-  headerControls,
   bottomRoom = "",
-  children,
 }: ListTableProps<T>) {
+  // The sort and the group are the list's state: the controls report
+  // a change, and the table draws the rows the state says.
+  const sort = controls?.sort;
+  const group = controls?.viewing?.group;
+
+  // The fields the reader can sort by and group by are the list's
+  // own columns: a column that says what it is can be sorted by, and
+  // a column that groups says what a group is.
+  const sortableFields = columns
+    .filter((column) => column.sortKey)
+    .map((column) => ({ field: column.sortKey as string, header: column.header }));
+  const groupableFields = columns
+    .filter((column) => column.group)
+    .map((column) => ({ id: column.id, header: column.header }));
+
+  const viewChoice: ViewChoice = controls?.viewing?.view?.choice ?? "auto";
+
   const { mode, containerRef } = useViewMode({
-    choice: view,
+    choice: viewChoice,
     minWidth: tableMinWidth(columns, selectable) ?? 0,
   });
 
@@ -144,28 +141,39 @@ export function ListTable<T>({
 
   return (
     <div ref={containerRef} className={cn("space-y-3", bottomRoom)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-body text-ink-muted">{loading ? "Loading..." : countLabel}</p>
-        <div className="flex items-center gap-2">
-          {onViewChange ? <ViewModeButton mode={mode} onChange={onViewChange} /> : null}
-          {headerControls}
-        </div>
-      </div>
-
-      {children}
+      {controls ? (
+        <ListToolbar
+          {...controls}
+          sort={
+            sort
+              ? { ...sort, button: sort.button !== false, fields: sortableFields }
+              : undefined
+          }
+          viewing={
+            controls.viewing
+              ? {
+                  ...controls.viewing,
+                  mode,
+                  group: group
+                    ? { ...group, fields: groupableFields }
+                    : undefined,
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       <DataTable<T>
         columns={columns}
         rows={rows}
         view={mode}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
+        groupBy={group?.value ?? null}
         getRowId={getRowId}
         getRowLabel={getRowLabel}
         cardDescription={cardDescription}
         cardsPerRow={cardsPerRow}
-        sort={sort}
-        onSortChange={onSortChange}
+        sort={sort?.levels ?? []}
+        onSortChange={sort?.onChange}
         page={page}
         pageSize={pageSize}
         total={total}
@@ -183,3 +191,6 @@ export function ListTable<T>({
     </div>
   );
 }
+
+/** The sort of a list, for the pages that own the URL. */
+export type ListSort = SortSpec[];

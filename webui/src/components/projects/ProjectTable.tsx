@@ -8,10 +8,18 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
 import { ListTable } from "@/components/table/ListTable";
 import { rowActionsColumn } from "@/components/table/row-actions";
+import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
 import { useToast } from "@/providers/toast-provider";
+import { StatusFilterPanel } from "@/components/filters/StatusFilter";
 import { buildProjectColumns, projectHref } from "./project-columns";
+
+/** The statuses the projects can be filtered by. */
+const PROJECT_STATUS_OPTIONS = PROJECT_STATUSES.map((value) => ({
+  value,
+  label: statusLabel(value),
+}));
 
 export interface ProjectTableProps {
   /** The rows of the current page. */
@@ -47,6 +55,10 @@ export interface ProjectTableProps {
   emptyState?: ReactNode;
   /** The list's caption, for the screen reader. */
   caption?: string;
+  /** The search. */
+  search?: { value: string; onCommit: (value: string) => void; placeholder?: string };
+  /** The status filter. */
+  statusFilter?: { value: string; onChange: (value: string) => void };
 }
 
 /**
@@ -75,6 +87,8 @@ export function ProjectTable({
   onGroupByChange,
   emptyState,
   caption,
+  search,
+  statusFilter,
 }: ProjectTableProps) {
   const deleteProject = useDeleteProject();
   const toast = useToast();
@@ -122,20 +136,37 @@ export function ProjectTable({
         // The card carries the project's description: it is what
         // makes the card a card.
         cardDescription={(project) => project.description ?? ""}
-        countLabel={`${total} project${total === 1 ? "" : "s"}`}
-        sort={sort}
-        onSortChange={onSortChange}
         page={page}
         pageSize={pageSize}
         total={total}
         onPageChange={onPageChange}
-        view={view}
-        onViewChange={onViewChange}
-        groupBy={groupBy}
-        onGroupByChange={onGroupByChange}
         loading={loading}
         caption={caption}
         emptyState={emptyState ?? "No projects to show."}
+        controls={{
+          search: search
+            ? { id: "projects-search", value: search.value, onCommit: search.onCommit, placeholder: search.placeholder }
+            : undefined,
+          filters: statusFilter
+            ? {
+                count: statusFilter.value === "" ? 0 : 1,
+                content: (
+                  <StatusFilterPanel
+                    options={PROJECT_STATUS_OPTIONS}
+                    value={statusFilter.value}
+                    onChange={statusFilter.onChange}
+                    everyLabel="Every status"
+                  />
+                ),
+                onClear: () => statusFilter.onChange(""),
+              }
+            : undefined,
+          sort: { levels: sort, onChange: onSortChange },
+          viewing: {
+            view: { choice: view, onChange: onViewChange },
+            group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
+          },
+        }}
       />
 
       <ProjectFormDialog

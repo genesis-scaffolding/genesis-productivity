@@ -7,7 +7,6 @@ import { ContactsTable } from "@/components/contacts/ContactsTable";
 import { ContactFormDialog } from "@/components/ContactFormDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
-import { SearchField } from "@/components/filters/SearchField";
 import { Button } from "@/components/ui/button";
 import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
@@ -155,14 +154,6 @@ export function Contacts() {
         }
       />
 
-      <SearchField
-        id="contacts-search"
-        value={q}
-        onCommit={onSearch}
-        placeholder="Name, organization, nickname, or email"
-        className="max-w-sm"
-      />
-
       <ContactsTable
         rows={contacts}
         loading={query.isPending}
@@ -177,6 +168,11 @@ export function Contacts() {
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
         openHref={(contact) => contactHref(contact.uid)}
+        search={{
+          value: q,
+          onCommit: onSearch,
+          placeholder: "Name, organization, nickname, or email",
+        }}
         emptyState={
           <EmptyState
             title={q === "" ? "No contacts yet" : "No contact matches the search"}

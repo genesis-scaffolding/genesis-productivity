@@ -20,6 +20,7 @@ import { Onboarding } from "./routes/onboarding";
 import { Profile } from "./routes/profile";
 import { ProjectDetail } from "./routes/project-detail";
 import { Projects } from "./routes/projects";
+import { Series } from "./routes/series";
 import { Settings } from "./routes/settings";
 import { Statistics } from "./routes/statistics";
 import { TaskDetail } from "./routes/task-detail";
@@ -105,6 +106,7 @@ export const router = createBrowserRouter([
       { path: "tasks/:uid", element: <TaskDetail /> },
       { path: "tasks/:uid/edit", element: <TaskEdit /> },
       { path: "calendar", element: <Calendar /> },
+      { path: "series", element: <Series /> },
       { path: "journal", element: <Journal /> },
       { path: "journal/:uid", element: <JournalEntry /> },
       { path: "contacts", element: <Contacts /> },

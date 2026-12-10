@@ -7,17 +7,6 @@
 @custom-variant coarse (@media (pointer: coarse));
 
 @theme inline {
-  /* The breakpoint of the wide data tables.
-     The task table has nine columns and needs about 1,040px of table
-     width to be readable, and the table is as wide as the content
-     column: with the 240px sidebar open and the gutters on each
-     side, that is 400px less than the viewport. The table is
-     therefore a table from 1360px up, which is the width at which it
-     fits without being cut off. Below that the rows are cards, in
-     two columns from the tablet up. It is a theme value, so the rule
-     is named instead of being a magic number in a class. */
-  --breakpoint-table: 85rem;
-
   --color-canvas: var(--canvas);
   --color-panel: var(--panel);
   --color-panel-muted: var(--panel-muted);

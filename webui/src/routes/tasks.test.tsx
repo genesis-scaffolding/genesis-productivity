@@ -42,6 +42,20 @@ const TASK = {
   recurrence: null,
 };
 
+/** The viewport is the desktop one: the media query matches. */
+function stubDesktop() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("48rem"),
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
 function stubFetch() {
   const calls: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -158,6 +172,7 @@ describe("the tasks page", () => {
   });
 
   it("takes the parameter of a filter out of the URL when its chip is removed", async () => {
+    stubDesktop();
     stubFetch();
     renderTasks("/tasks?q=rent&status=needs-action");
 

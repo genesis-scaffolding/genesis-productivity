@@ -4,7 +4,6 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
-import { SeriesTable } from "@/components/SeriesTable";
 import { Button } from "@/components/ui/button";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import {
@@ -16,11 +15,21 @@ import {
   type TaskFilters as TaskFilterSet,
   type TaskStatusFilter,
 } from "@/lib/filters";
-import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
+import { DEFAULT_LIMIT, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
+import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
+import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 
 /** The statuses the list starts with: the two open ones. */
 const DEFAULT_STATUSES = ["needs-action", "in-progress"];
+
+/**
+ * The column the rows are grouped by when the reader has not chosen.
+ *
+ * The status is the column the list is read by: the work that needs
+ * action and the work being done.
+ */
+const DEFAULT_GROUP = "status";
 
 /**
  * The tasks page.
@@ -40,14 +49,21 @@ export function Tasks() {
   const sort = taskSortFromSearchParams(params);
   const page = pageFromSearchParams(params);
   const pageSize = DEFAULT_LIMIT;
+  const view = viewChoiceFromSearchParams(params) ?? "auto";
+  const groupBy = groupFromSearchParams(params) ?? DEFAULT_GROUP;
 
   const hasSort = params.getAll("sort").length > 0;
   const hasStatus = params.has("status");
+  const hasGroup = params.has("group");
 
   // The URL always says what the table is showing: the default sort
   // and the default status selection are written into it on the first
   // render, with a replace, so the history keeps one entry.
-  const needsDefaults = !hasSort || !hasStatus;
+  //
+  // The way the list is drawn is not written: the URL carries what
+  // the reader chose, and the absence of a choice is the list's own
+  // mind.
+  const needsDefaults = !hasSort || !hasStatus || !hasGroup;
   useEffect(() => {
     if (!needsDefaults) return;
     const next = new URLSearchParams(params);
@@ -59,8 +75,9 @@ export function Tasks() {
     if (!hasStatus) {
       for (const value of DEFAULT_STATUSES) next.append("status", value);
     }
+    if (!hasGroup) next.set("group", DEFAULT_GROUP);
     setSearchParams(next, { replace: true });
-  }, [needsDefaults, hasSort, hasStatus, params, setSearchParams]);
+  }, [needsDefaults, hasSort, hasStatus, hasGroup, params, setSearchParams]);
 
   const effectiveSort = hasSort ? sort : TASK_TABLE_DEFAULT_SORT;
   const effectiveStatus = hasStatus ? (status.all ? undefined : status.statuses) : DEFAULT_STATUSES;
@@ -107,10 +124,11 @@ export function Tasks() {
   }
 
   function setSort(next: SortSpec[]) {
-    writeParams((params) => {
-      params.delete("sort");
-      for (const level of next) params.append("sort", `${level.field}:${level.direction}`);
-    });
+    // The sort changes which rows the list shows, so the page goes
+    // back to the first one.
+    const updated = sortToSearchParams(next, params);
+    updated.delete("page");
+    setSearchParams(updated);
   }
 
   function goToPage(next: number) {
@@ -121,6 +139,31 @@ export function Tasks() {
       },
       true,
     );
+  }
+
+  /**
+   * The way the list is drawn.
+   *
+   * The choice lives in the URL, beside the sort and the filters, so
+   * a link to the list carries the way it was drawn. The page keeps
+   * the page number: the way the list is drawn does not change which
+   * rows it shows.
+   */
+  function setView(next: ViewChoice) {
+    const updated = viewChoiceToSearchParams(next, params);
+    setSearchParams(updated);
+  }
+
+  /**
+   * The way the rows are grouped.
+   *
+   * The grouping lives in the URL, beside the sort and the filters,
+   * so a link to the list carries the way it was grouped.
+   */
+  function setGroupBy(next: string | null) {
+    // The choice of no grouping is a value of its own: the absence of
+    // a group is the list's own default.
+    setSearchParams(groupToSearchParams(next ?? GROUP_NONE, params));
   }
 
   function taskHref(uid: string) {
@@ -160,14 +203,13 @@ export function Tasks() {
         onSortChange={setSort}
         defaultSort={TASK_TABLE_DEFAULT_SORT}
         selectable
+        view={view}
+        onViewChange={setView}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
         openHref={(task) => taskHref(task.uid)}
         emptyState="No tasks to show."
       />
-
-      <section className="space-y-3">
-        <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">Recurrence series</h3>
-        <SeriesTable />
-      </section>
 
     </div>
   );

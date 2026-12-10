@@ -635,6 +635,86 @@ def test_the_series_status_is_reported(api_server: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
+# The series status filter
+# ---------------------------------------------------------------------------
+
+
+def test_the_series_filter_narrows_the_list_to_one_status(api_server: TestClient) -> None:
+    """The status filter is a filter, and the count follows it."""
+    token = _login(api_server)
+    active = _create_recurrent(api_server, token, count=2, title="Pay rent")
+    cancelled = _create_recurrent(api_server, token, count=2, title="Water the plants")
+    api_server.post(
+        f"/api/v1/productivity/recurrences/{cancelled['recurrence']['series_uid']}/cancel",
+        headers=_auth(token),
+    )
+
+    resp = api_server.get(
+        "/api/v1/productivity/recurrences",
+        params={"status": "active"},
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    payload = resp.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["uid"] == active["recurrence"]["series_uid"]
+
+    resp = api_server.get(
+        "/api/v1/productivity/recurrences",
+        params={"status": "cancelled"},
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["total"] == 1
+    assert resp.json()["items"][0]["uid"] == cancelled["recurrence"]["series_uid"]
+
+
+def test_the_series_filter_takes_many_statuses(api_server: TestClient) -> None:
+    """The parameter is repeatable, and the answer is the union."""
+    token = _login(api_server)
+    _create_recurrent(api_server, token, count=2, title="Pay rent")
+    cancelled = _create_recurrent(api_server, token, count=2, title="Water the plants")
+    api_server.post(
+        f"/api/v1/productivity/recurrences/{cancelled['recurrence']['series_uid']}/cancel",
+        headers=_auth(token),
+    )
+
+    resp = api_server.get(
+        "/api/v1/productivity/recurrences",
+        params=[("status", "active"), ("status", "cancelled")],
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["total"] == 2
+
+
+def test_the_series_without_a_status_filter_is_every_series(api_server: TestClient) -> None:
+    """The filter is the caller's choice: absent means every status."""
+    token = _login(api_server)
+    _create_recurrent(api_server, token, count=2)
+    cancelled = _create_recurrent(api_server, token, count=2)
+    api_server.post(
+        f"/api/v1/productivity/recurrences/{cancelled['recurrence']['series_uid']}/cancel",
+        headers=_auth(token),
+    )
+
+    resp = api_server.get("/api/v1/productivity/recurrences", headers=_auth(token))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["total"] == 2
+
+
+def test_an_unknown_series_status_is_400(api_server: TestClient) -> None:
+    """A typo in a filter value is not silent."""
+    token = _login(api_server)
+    resp = api_server.get(
+        "/api/v1/productivity/recurrences",
+        params={"status": "running"},
+        headers=_auth(token),
+    )
+    assert resp.status_code == 400, resp.text
+
+
+# ---------------------------------------------------------------------------
 # Deleting an occurrence
 # ---------------------------------------------------------------------------
 

@@ -51,6 +51,18 @@ describe("the deadline in words", () => {
     expect(dueLabel("")).toBeNull();
     expect(dueLabel("not a date")).toBeNull();
   });
+
+  it("reads a plain day as a local day", () => {
+    // A project's deadline is a day, not an instant. Parsed as UTC,
+    // it would be the previous day for every timezone west of
+    // Greenwich.
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
+      today.getDate(),
+    ).padStart(2, "0")}`;
+
+    expect(dueLabel(day)).toEqual({ text: "Due today", overdue: false });
+  });
 });
 
 /**

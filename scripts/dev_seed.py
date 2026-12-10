@@ -223,6 +223,7 @@ def seed(home: Path, fixture: dict) -> None:
     facade.onboarding.complete()
 
     projects: dict[str, str] = {}
+    project_names: dict[str, str] = {}
     for project in fixture.get("projects", []):
         created = facade.caldav.create_project(
             ProjectCreate(
@@ -233,6 +234,7 @@ def seed(home: Path, fixture: dict) -> None:
             )
         )
         projects[project["key"]] = created.uid
+        project_names[project["key"]] = project["name"]
     print(f"  {len(projects)} projects")
 
     tasks: dict[str, str] = {}
@@ -304,12 +306,18 @@ def seed(home: Path, fixture: dict) -> None:
 
     entries = 0
     for entry in fixture.get("journal", []):
+        # The project of a journal entry lives in a footer of the
+        # body: "> Project: <name>". The API reads it from there.
+        content = entry["content"]
+        project_key = entry.get("project")
+        if project_key:
+            content = f"{content.rstrip()}\n\n> Project: {project_names[project_key]}\n"
         facade.journal.save_entry(
             Entry(
                 date=resolve_day(entry.get("date"), today=today),
                 title=entry.get("title"),
                 type=EntryType(entry["type"]) if entry.get("type") else None,
-                content=entry["content"],
+                content=content,
             )
         )
         entries += 1

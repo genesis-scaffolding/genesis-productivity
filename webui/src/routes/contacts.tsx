@@ -1,31 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
-import { ApiError } from "@/api/client";
-import { useDeleteContact } from "@/api/mutations";
 import { useContactList } from "@/api/queries";
-import type { ContactOut } from "@/api/types";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { ContactCard } from "@/components/ContactCard";
+import { ContactsTable } from "@/components/contacts/ContactsTable";
 import { ContactFormDialog } from "@/components/ContactFormDialog";
-import { ContactTable } from "@/components/ContactTable";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
+import { SearchField } from "@/components/filters/SearchField";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
-import { DEFAULT_LIMIT } from "@/lib/query-params";
-import { useToast } from "@/providers/toast-provider";
+import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
+import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
+import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
 
 /**
  * The contacts list.
  *
- * The list is server-driven: the text filter and the page live in the
- * URL, so a filtered list is shareable and the back link of a contact
- * returns to the list with its filter intact.
+ * The list is server-driven: the text filter, the sort and the page
+ * live in the URL, so a filtered list is shareable and the back link
+ * of a contact returns to the list with its filter intact.
  *
  * Every contact has its own URL (`/contacts/<uid>`), so a contact is
  * a link.
@@ -35,25 +29,58 @@ import { useToast } from "@/providers/toast-provider";
 const PAGE_SIZE = DEFAULT_LIMIT;
 
 /**
+ * The column the rows are grouped by when the reader has not chosen.
+ *
+ * The organization is the column the list is read by: who somebody
+ * works with.
+ */
+const DEFAULT_GROUP = "organization";
+
+/**
+ * The sort the list starts with.
+ *
+ * The name, ascending: the list is an address book, and the reader
+ * finds a contact by their name.
+ */
+const DEFAULT_SORT: SortSpec[] = [{ field: "name", direction: "asc" }];
+
+/**
  * The contacts page.
  */
 export function Contacts() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const toast = useToast();
-  const deleteContact = useDeleteContact();
 
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<ContactOut | null>(null);
-  const [deleting, setDeleting] = useState<ContactOut | null>(null);
 
   const q = searchParams.get("q") ?? "";
   const page = pageFromSearchParams(searchParams);
+  const sort = sortFromSearchParams(searchParams);
+  const groupBy = groupFromSearchParams(searchParams) ?? DEFAULT_GROUP;
+  // The contacts are drawn as the room allows: a table when the
+  // table has the room for its columns, cards when it does not.
+  const view = viewChoiceFromSearchParams(searchParams) ?? "auto";
+
+  const hasSort = searchParams.getAll("sort").length > 0;
+  const hasGroup = searchParams.has("group");
+
+  // The URL always says what the list is showing: the default sort
+  // and the default group are written into it on the first render,
+  // with a replace, so the history keeps one entry.
+  useEffect(() => {
+    if (hasSort && hasGroup) return;
+    const next = new URLSearchParams(searchParams);
+    if (!hasSort) next.set("sort", `${DEFAULT_SORT[0]?.field}:${DEFAULT_SORT[0]?.direction}`);
+    if (!hasGroup) next.set("group", DEFAULT_GROUP);
+    setSearchParams(next, { replace: true });
+  }, [hasSort, hasGroup, searchParams, setSearchParams]);
+
+  const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
   const query = useContactList({
     limit: PAGE_SIZE,
     offset: pageToOffset(page, PAGE_SIZE),
-    sort: [{ field: "name", direction: "asc" }],
+    sort: effectiveSort,
     q: q === "" ? undefined : q,
   });
 
@@ -64,47 +91,55 @@ export function Contacts() {
   // filter.
   const returnTo = `${location.pathname}${location.search}`;
 
-  // The search box is uncontrolled: the text belongs to the user
-  // while they type, and the URL owns the filter. The effect adopts
-  // a value the URL was given from outside (the back button, a
-  // shared link).
-  const searchRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const input = searchRef.current;
-    if (input && input.value !== q) input.value = q;
-  }, [q]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  function writeParams(update: (next: URLSearchParams) => void) {
-    const next = new URLSearchParams(searchParams);
-    update(next);
-    next.delete("page");
-    setSearchParams(next);
+  function onSearch(next: string) {
+    const updated = new URLSearchParams(searchParams);
+    if (next === "") updated.delete("q");
+    else updated.set("q", next);
+    updated.delete("page");
+    setSearchParams(updated);
   }
 
-  function handleSearch(value: string) {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      writeParams((params) => {
-        if (value === "") params.delete("q");
-        else params.set("q", value);
-      });
-    }, 300);
+  function setSort(next: SortSpec[]) {
+    // The sort changes which rows the list shows, so the page goes
+    // back to the first one.
+    const updated = sortToSearchParams(next, searchParams);
+    updated.delete("page");
+    setSearchParams(updated);
+  }
+
+  /**
+   * The way the list is drawn.
+   *
+   * The choice lives in the URL, beside the sort and the filters, so
+   * a link to the list carries the way it was drawn. The page keeps
+   * the page number: the way the list is drawn does not change which
+   * rows it shows.
+   */
+  function setView(next: ViewChoice) {
+    setSearchParams(viewChoiceToSearchParams(next, searchParams));
+  }
+
+  /**
+   * The way the rows are grouped.
+   *
+   * The grouping lives in the URL, beside the sort and the filters,
+   * so a link to the list carries the way it was grouped.
+   */
+  function setGroupBy(next: string | null) {
+    // The choice of no grouping is a value of its own: the absence of
+    // a group is the list's own default.
+    setSearchParams(groupToSearchParams(next ?? GROUP_NONE, searchParams));
   }
 
   function goToPage(next: number) {
-    const params = new URLSearchParams(searchParams);
-    if (next <= 1) params.delete("page");
-    else params.set("page", String(next));
-    setSearchParams(params);
+    const updated = new URLSearchParams(searchParams);
+    if (next <= 1) updated.delete("page");
+    else updated.set("page", String(next));
+    setSearchParams(updated);
+  }
+
+  function contactHref(uid: string) {
+    return `/contacts/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 
   return (
@@ -120,119 +155,49 @@ export function Contacts() {
         }
       />
 
-      <div className="space-y-1.5">
-        <Label htmlFor="contacts-search">Search</Label>
-        <div className="relative max-w-sm">
-          <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-          <Input
-            id="contacts-search"
-            ref={searchRef}
-            className="pl-8"
-            defaultValue={q}
-            placeholder="Name, organization, nickname, or email"
-            onChange={(event) => handleSearch(event.target.value)}
-          />
-        </div>
-      </div>
+      <SearchField
+        id="contacts-search"
+        value={q}
+        onCommit={onSearch}
+        placeholder="Name, organization, nickname, or email"
+        className="max-w-sm"
+      />
 
-      {query.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : contacts.length === 0 ? (
-        <EmptyState
-          title={q === "" ? "No contacts yet" : "No contact matches the search"}
-          description={
-            q === ""
-              ? "Add your first contact to reach them from here."
-              : "Try another name, organization or email."
-          }
-          action={
-            q === "" ? (
-              <Button type="button" onClick={() => setCreating(true)}>
-                <Plus aria-hidden="true" className="size-4" />
-                New contact
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          <ContactTable
-            contacts={contacts}
-            returnTo={returnTo}
-            onEdit={setEditing}
-            onDelete={setDeleting}
+      <ContactsTable
+        rows={contacts}
+        loading={query.isPending}
+        total={total}
+        page={page}
+        pageSize={PAGE_SIZE}
+        onPageChange={goToPage}
+        sort={effectiveSort}
+        onSortChange={setSort}
+        view={view}
+        onViewChange={setView}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
+        openHref={(contact) => contactHref(contact.uid)}
+        emptyState={
+          <EmptyState
+            title={q === "" ? "No contacts yet" : "No contact matches the search"}
+            description={
+              q === ""
+                ? "Add your first contact to reach them from here."
+                : "Try another name, organization or email."
+            }
+            action={
+              q === "" ? (
+                <Button type="button" onClick={() => setCreating(true)}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  New contact
+                </Button>
+              ) : undefined
+            }
           />
-          <div className="space-y-2 md:hidden">
-            {contacts.map((contact) => (
-              <ContactCard
-                key={contact.uid}
-                contact={contact}
-                returnTo={returnTo}
-                onEdit={setEditing}
-                onDelete={setDeleting}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {total > PAGE_SIZE ? (
-        <div className="flex items-center justify-between gap-2 text-body text-ink-muted">
-          <span>
-            Page {page} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => goToPage(page - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= Math.ceil(total / PAGE_SIZE)}
-              onClick={() => goToPage(page + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      ) : null}
+        }
+      />
 
       <ContactFormDialog open={creating} onOpenChange={setCreating} />
-      <ContactFormDialog
-        open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
-        contact={editing}
-      />
-
-      <ConfirmDialog
-        open={deleting !== null}
-        title={`Delete "${deleting?.name ?? ""}"?`}
-        description="The contact is deleted. This cannot be undone."
-        busy={deleteContact.isPending}
-        onConfirm={() => {
-          const contact = deleting;
-          if (!contact) return;
-          deleteContact.mutate(contact.uid, {
-            onSuccess: () => {
-              toast.push(`Deleted: ${contact.name}`, "success");
-              setDeleting(null);
-            },
-            onError: (error) => {
-              toast.push(error instanceof ApiError ? error.message : "The delete failed.", "danger");
-            },
-          });
-        }}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-      />
     </div>
   );
 }

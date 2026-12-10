@@ -892,14 +892,24 @@ export function DataTable<T>({
                   is, and a card alone on a laptop is wide. */}
               {fieldColumns.length > 0 ? (
                 <div className="@container/card grid grid-cols-1 gap-x-4 gap-y-1 @md/card:grid-cols-2">
-                  {fieldColumns.map((column) => (
-                    <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
-                      <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
-                        {column.header}
-                      </span>
-                      <span className="min-w-0 text-right text-body">{(column.cardRender ?? column.render)(row, { selected: isSelected, selecting })}</span>
-                    </div>
-                  ))}
+                  {fieldColumns.map((column) => {
+                    // A field that has nothing to say is not a
+                    // field: a card that says "PROJECT" and then
+                    // nothing is a card with a hole in it.
+                    const content = (column.cardRender ?? column.render)(row, {
+                      selected: isSelected,
+                      selecting,
+                    });
+                    if (content === null || content === undefined || content === "") return null;
+                    return (
+                      <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                        <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
+                          {column.header}
+                        </span>
+                        <span className="min-w-0 text-right text-body">{content}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>

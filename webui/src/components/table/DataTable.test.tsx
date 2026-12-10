@@ -950,6 +950,19 @@ describe("the card layout", () => {
     expect(within(card).queryByText("table note")).toBeNull();
   });
 
+  it("leaves a field off the card when it has nothing to say", () => {
+    // A field that has nothing to say is not a field: a card that
+    // says "PROJECT" and then nothing is a card with a hole in it.
+    const columns: Array<Column<Row>> = [
+      { id: "title", header: "Title", cardHeading: true, render: (row) => row.title },
+      { id: "project", header: "Project", render: () => "(none)", cardRender: () => null },
+    ];
+    const card = renderCards(columns);
+
+    expect(within(card).queryByText("Project")).toBeNull();
+    expect(within(card).queryByText("PROJECT")).toBeNull();
+  });
+
   it("lets the card's heading wrap instead of running past the card", () => {
     const card = renderCards(HEADING_COLUMNS);
 

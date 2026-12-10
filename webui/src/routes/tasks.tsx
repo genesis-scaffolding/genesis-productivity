@@ -4,7 +4,6 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
-import { SeriesTable } from "@/components/SeriesTable";
 import { Button } from "@/components/ui/button";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import {
@@ -211,11 +210,6 @@ export function Tasks() {
         openHref={(task) => taskHref(task.uid)}
         emptyState="No tasks to show."
       />
-
-      <section className="space-y-3">
-        <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">Recurrence series</h3>
-        <SeriesTable />
-      </section>
 
     </div>
   );

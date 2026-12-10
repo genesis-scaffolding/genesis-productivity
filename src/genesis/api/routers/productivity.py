@@ -32,6 +32,7 @@ from ...core.deadlines import snap_deadline_date
 from ...core.facade import Facade
 from ...core.sorting import TASK_TABLE_DEFAULT_SORT
 from ...entities import (
+    SERIES_STATUSES,
     ProjectCreate,
     ProjectUpdate,
     RecurrenceAnchor,
@@ -949,6 +950,17 @@ def _series_update_from_wire(body: RecurrenceSeriesUpdateIn) -> SeriesUpdate:
 def list_recurrence_series(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
+    series_status: Annotated[
+        list[str] | None,
+        Query(
+            alias="status",
+            description=(
+                "The statuses of the series to return. Repeatable. "
+                "One of: " + ", ".join(status.lower() for status in SERIES_STATUSES) + ". "
+                "Absent means every status."
+            ),
+        ),
+    ] = None,
 ) -> RecurrenceSeriesListOut:
     """List every recurrence series. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=SERIES_SORT_FIELDS)
@@ -958,6 +970,20 @@ def list_recurrence_series(
     if query.q:
         needle = query.q.lower()
         items = [i for i in items if needle in (i.title or "").lower()]
+    if series_status:
+        # The status filter is a multi-select: the parameter is
+        # repeatable and the answer is the union of the statuses
+        # (ADR-038, convention Q: "equality, many values"). One
+        # value still means one status.
+        wanted = {value.strip().lower() for value in series_status}
+        known = {status.lower() for status in SERIES_STATUSES}
+        unknown = wanted - known
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"unknown series status: {sorted(unknown)[0]}",
+            )
+        items = [i for i in items if i.status.lower() in wanted]
     items = sort_items(items, query.sort)
     page, total, offset, limit = paginate(items, query.offset, query.limit)
     return RecurrenceSeriesListOut(items=page, total=total, offset=offset, limit=limit)

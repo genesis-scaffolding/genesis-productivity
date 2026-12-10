@@ -228,6 +228,7 @@
       "type": "project",
       "date": "-6d",
       "title": "A note about the genesis project",
+      "project": "genesis",
       "content": "A project note, with a [link](https://example.com) and some **bold**."
     }
   ],

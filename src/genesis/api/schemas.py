@@ -913,6 +913,16 @@ class ScorecardLifeBalanceOut(BaseModel):
     work_to_life_ratio: float
 
 
+class ScorecardWeekDayOut(BaseModel):
+    day: date
+    work_minutes: float
+
+
+class ScorecardSleepNightOut(BaseModel):
+    night: date
+    minutes: float
+
+
 class ScorecardOut(BaseModel):
     as_of: date
     day: ScorecardDayOut
@@ -922,6 +932,8 @@ class ScorecardOut(BaseModel):
     cycle_time: ScorecardCycleOut
     life_balance: ScorecardLifeBalanceOut
     minutes_by_category: dict[str, float]
+    week_days: list[ScorecardWeekDayOut]
+    sleep_nights: list[ScorecardSleepNightOut]
 
 
 class StatisticsOut(BaseModel):

@@ -190,6 +190,25 @@ class ScorecardLifeBalance:
 
 
 @dataclass(frozen=True)
+class ScorecardWeekDay:
+    """One work day of the current week (Mon-Fri), for the week chart."""
+
+    day: date
+    work_minutes: float
+
+
+@dataclass(frozen=True)
+class ScorecardSleepNight:
+    """One night of the trailing seven, for the sleep chart.
+
+    ``night`` is the local day the sleep session ended on.
+    """
+
+    night: date
+    minutes: float
+
+
+@dataclass(frozen=True)
 class Scorecard:
     """The full scorecard for today."""
 
@@ -202,6 +221,10 @@ class Scorecard:
     life_balance: ScorecardLifeBalance
     #: Category composition over the trailing 30 days (seconds).
     minutes_by_category: dict[str, float] = field(default_factory=dict)
+    #: The current work week, Monday to Friday, for the week chart.
+    week_days: list[ScorecardWeekDay] = field(default_factory=list)
+    #: The trailing seven nights (oldest first), for the sleep chart.
+    sleep_nights: list[ScorecardSleepNight] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -296,6 +319,21 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
     life = _life_balance_reading(rows, today)
     composition = _composition(rows, today)
 
+    # ---- Charts: the week and the trailing seven nights -----------------
+    week_start = _week_start(today)
+    week_days = [
+        ScorecardWeekDay(
+            day=d, work_minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0)
+        )
+        for d in _work_days_in_range(week_start, week_start + timedelta(days=4))
+    ]
+    sleep_nights = [
+        ScorecardSleepNight(
+            night=d, minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "sleep") / 60.0)
+        )
+        for d in _days_between(today - timedelta(days=6), today)
+    ]
+
     return Scorecard(
         as_of=today,
         day=day,
@@ -305,6 +343,8 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
         cycle_time=cycle,
         life_balance=life,
         minutes_by_category=composition,
+        week_days=week_days,
+        sleep_nights=sleep_nights,
     )
 
 

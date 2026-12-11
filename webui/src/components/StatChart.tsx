@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
-import type { DailyPoint, TimeLogCategory } from "@/api/types";
+import type { DailyPoint } from "@/api/types";
+import { CATEGORY_FILL, CATEGORY_SWATCH, CATEGORY_ORDER } from "@/lib/categoryColors";
 import { categoryLabel } from "@/lib/focus";
 
 /**
@@ -37,48 +38,6 @@ const LEFT_MARGIN = 44;
 
 /** The room on the right. */
 const RIGHT_MARGIN = 8;
-
-/** The categories, in the order they are stacked. */
-const STACK_ORDER: ReadonlyArray<TimeLogCategory> = [
-  "work",
-  "learning",
-  "workout",
-  "family",
-  "personal",
-  "housework",
-  "break",
-  "sleep",
-  "play",
-  "other",
-];
-
-/** The fill of every category. The tailwind class, so dark mode works. */
-const CATEGORY_FILL: Record<string, string> = {
-  work: "fill-brand",
-  learning: "fill-violet-500",
-  workout: "fill-emerald-500",
-  family: "fill-rose-500",
-  personal: "fill-amber-500",
-  housework: "fill-orange-600",
-  break: "fill-teal-400",
-  sleep: "fill-indigo-400",
-  play: "fill-sky-500",
-  other: "fill-ink-muted",
-};
-
-/** The background of every category's legend swatch. */
-const CATEGORY_SWATCH: Record<string, string> = {
-  work: "bg-brand",
-  learning: "bg-violet-500",
-  workout: "bg-emerald-500",
-  family: "bg-rose-500",
-  personal: "bg-amber-500",
-  housework: "bg-orange-600",
-  break: "bg-teal-400",
-  sleep: "bg-indigo-400",
-  play: "bg-sky-500",
-  other: "bg-ink-muted",
-};
 
 /** The label of a day: the weekday and the day of the month. */
 function dayLabel(day: string): string {
@@ -155,7 +114,7 @@ export function StatChart({ daily }: StatChartProps) {
           const total = point.minutes;
           return (
             <g key={point.day}>
-              {STACK_ORDER.map((category) => {
+              {CATEGORY_ORDER.map((category) => {
                 const minutes = point.minutes_by_category?.[category] ?? 0;
                 if (minutes <= 0) return null;
                 const height = minutes * scale;
@@ -193,7 +152,7 @@ export function StatChart({ daily }: StatChartProps) {
       </svg>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {STACK_ORDER.map((category) => (
+        {CATEGORY_ORDER.map((category) => (
           <span key={category} className="flex items-center gap-1.5 text-label text-ink-muted">
             <span
               aria-hidden="true"

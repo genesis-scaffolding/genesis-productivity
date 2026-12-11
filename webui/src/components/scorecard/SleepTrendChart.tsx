@@ -12,7 +12,13 @@ import {
 
 import type { ScorecardSleepNight } from "@/api/types";
 import { formatMinutes } from "@/lib/format";
-import { BANDS, formatAxisMinutes } from "@/lib/scorecard";
+import {
+  BANDS,
+  CHART_TOOLTIP_CONTENT_STYLE,
+  CHART_TOOLTIP_ITEM_STYLE,
+  CHART_TOOLTIP_LABEL_STYLE,
+  formatAxisMinutes,
+} from "@/lib/scorecard";
 
 /**
  * The sleep trend: the trailing seven nights, oldest first.
@@ -59,13 +65,9 @@ export function SleepTrendChart({ nights }: { nights: ScorecardSleepNight[] }) {
               `${formatMinutes(Number(value))} sleep`,
               "",
             ]}
-            contentStyle={{
-              background: "var(--panel)",
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              fontSize: 12,
-              color: "var(--ink)",
-            }}
+            contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+            itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+            labelStyle={CHART_TOOLTIP_LABEL_STYLE}
           />
           <ReferenceLine
             y={BANDS.sleep.floor}

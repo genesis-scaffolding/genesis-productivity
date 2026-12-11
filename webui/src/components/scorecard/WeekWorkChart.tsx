@@ -12,7 +12,14 @@ import {
 
 import type { ScorecardWeekDay } from "@/api/types";
 import { formatMinutes } from "@/lib/format";
-import { axisTicksFor, BANDS, formatAxisMinutes } from "@/lib/scorecard";
+import {
+  axisTicksFor,
+  BANDS,
+  CHART_TOOLTIP_CONTENT_STYLE,
+  CHART_TOOLTIP_ITEM_STYLE,
+  CHART_TOOLTIP_LABEL_STYLE,
+  formatAxisMinutes,
+} from "@/lib/scorecard";
 
 /**
  * The work week chart: one bar per work day, Monday to Friday.
@@ -57,13 +64,9 @@ export function WeekWorkChart({ weekDays, today }: { weekDays: ScorecardWeekDay[
               dayLabel(payload?.[0]?.payload?.day ?? "")
             }
             formatter={(value) => [`${formatMinutes(Number(value))} work`, ""]}
-            contentStyle={{
-              background: "var(--panel)",
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              fontSize: 12,
-              color: "var(--ink)",
-            }}
+            contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+            itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+            labelStyle={CHART_TOOLTIP_LABEL_STYLE}
           />
           <ReferenceLine
             y={BANDS.dayWork.floor}

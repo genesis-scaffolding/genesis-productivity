@@ -6,6 +6,8 @@
  * No React here, so the mapping is testable in isolation.
  */
 
+import type { CSSProperties } from "react";
+
 /**
  * The level of a scorecard reading.
  *
@@ -167,3 +169,30 @@ export function formatAxisMinutes(minutes: number): string {
 export function axisTicksFor(top: number): Array<number> {
   return [0, top / 4, top / 2, (top * 3) / 4, top];
 }
+
+/**
+ * The style of a Recharts tooltip, from the page's tokens.
+ *
+ * Recharts hardcodes black item text (its default `itemStyle` is
+ * `color: '#000'`), which reads as dark text on the dark panel in
+ * dark theme. The panel background, the item text and the label text
+ * are all token-based, so the tooltip follows the theme.
+ */
+export const CHART_TOOLTIP_CONTENT_STYLE: CSSProperties = {
+  background: "var(--panel)",
+  border: "1px solid var(--line)",
+  borderRadius: 8,
+  fontSize: 12,
+  color: "var(--ink)",
+};
+
+/** The item text of a Recharts tooltip, token-based. */
+export const CHART_TOOLTIP_ITEM_STYLE: CSSProperties = {
+  color: "var(--ink)",
+};
+
+/** The label text of a Recharts tooltip, token-based. */
+export const CHART_TOOLTIP_LABEL_STYLE: CSSProperties = {
+  color: "var(--ink-muted)",
+  margin: 0,
+};

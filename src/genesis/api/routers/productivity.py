@@ -124,6 +124,8 @@ from ..schemas import (
     ScorecardMonthOut,
     ScorecardOut,
     ScorecardRollingOut,
+    ScorecardSleepNightOut,
+    ScorecardWeekDayOut,
     ScorecardWeekOut,
     SeriesFutureOccurrenceOut,
     StatisticsOut,
@@ -1883,6 +1885,8 @@ def get_statistics(
             cycle_time=ScorecardCycleOut(**scorecard.cycle_time.__dict__),
             life_balance=ScorecardLifeBalanceOut(**scorecard.life_balance.__dict__),
             minutes_by_category={k: round(v / 60.0, 1) for k, v in scorecard.minutes_by_category.items()},
+            week_days=[ScorecardWeekDayOut(**wd.__dict__) for wd in scorecard.week_days],
+            sleep_nights=[ScorecardSleepNightOut(**sn.__dict__) for sn in scorecard.sleep_nights],
         ),
     )
 

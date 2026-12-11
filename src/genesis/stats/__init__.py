@@ -35,6 +35,17 @@ from .facade import (
     duration_seconds,
     period_bounds,
 )
+from .store import (
+    DayRow,
+    backfill,
+    days_for_window,
+    load_row,
+    load_rows,
+    mark_dirty,
+    roll_day,
+    save_row,
+    snapshot_etag,
+)
 
 __all__ = [
     "Period",
@@ -49,4 +60,13 @@ __all__ = [
     "count_completed_tasks",
     "duration_seconds",
     "period_bounds",
+    "DayRow",
+    "load_row",
+    "save_row",
+    "load_rows",
+    "roll_day",
+    "mark_dirty",
+    "days_for_window",
+    "backfill",
+    "snapshot_etag",
 ]

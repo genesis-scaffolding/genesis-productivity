@@ -7,7 +7,17 @@
  */
 
 /** The session categories. The values are the API's wire values. */
-export type TimeLogCategory = "work" | "play" | "workout" | "personal" | "other";
+export type TimeLogCategory =
+  | "work"
+  | "learning"
+  | "workout"
+  | "family"
+  | "personal"
+  | "housework"
+  | "break"
+  | "sleep"
+  | "play"
+  | "other";
 
 /** The session modes. The values are the API's wire values. */
 export type TimeLogMode = "countdown" | "countup";
@@ -46,9 +56,14 @@ export const MILESTONE_MINUTES = 30;
 /** The category labels. The values are the API's wire values. */
 const CATEGORY_LABELS: Record<TimeLogCategory, string> = {
   work: "Work",
-  play: "Play",
+  learning: "Learning",
   workout: "Workout",
+  family: "Family",
   personal: "Personal",
+  housework: "Housework",
+  break: "Break",
+  sleep: "Sleep",
+  play: "Play",
   other: "Other",
 };
 
@@ -60,9 +75,14 @@ export function categoryLabel(category: string): string {
 /** The categories, in the order the API's enum declares them. */
 export const TIME_LOG_CATEGORIES: ReadonlyArray<TimeLogCategory> = [
   "work",
-  "play",
+  "learning",
   "workout",
+  "family",
   "personal",
+  "housework",
+  "break",
+  "sleep",
+  "play",
   "other",
 ];
 

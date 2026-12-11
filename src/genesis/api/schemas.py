@@ -25,6 +25,7 @@ edited through the series endpoints.
 
 import datetime
 from datetime import UTC
+from datetime import date
 from datetime import datetime as _datetime
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar
@@ -843,14 +844,110 @@ class RecentSessionOut(BaseModel):
     category: TimeLogCategory = TimeLogCategory.OTHER
 
 
+class ScorecardDayOut(BaseModel):
+    work_minutes: float
+    work_level: str
+    sleep_minutes: float
+    sleep_level: str
+    break_ratio: float
+    break_ratio_level: str
+    window_utilisation: float
+    window_utilisation_level: str
+    off_window_minutes: float
+    off_window_level: str
+    tasks_completed: int
+    tasks_completed_level: str
+
+
+class ScorecardWeekOut(BaseModel):
+    work_minutes: float
+    work_level: str
+    work_minutes_per_work_day: float
+    active_days: int
+    active_days_level: str
+    floor_days: int
+    floor_days_level: str
+    gym_days: int
+    gym_days_level: str
+    learning_days: int
+    learning_days_level: str
+    late_start_days: int
+    avg_start_lag_minutes: float
+    tasks_completed: int
+    week_over_week_delta: float
+
+
+class ScorecardMonthOut(BaseModel):
+    work_minutes: float
+    work_level: str
+    work_minutes_per_work_day: float
+    active_days: int
+    floor_days: int
+    gym_days: int
+    learning_days: int
+    late_start_days: int
+    median_start_lag_minutes: float
+    tasks_completed: int
+    month_over_month_delta: float
+    family_minutes: float
+    family_level: str
+
+
+class ScorecardRollingOut(BaseModel):
+    streak: int
+    rolling_7_mean: float
+    rolling_30_mean: float
+    volatility_30d: float
+
+
+class ScorecardCycleOut(BaseModel):
+    completed: int
+    median_minutes: float
+    p85_minutes: float
+    level: str
+
+
+class ScorecardLifeBalanceOut(BaseModel):
+    work_minutes: float
+    non_work_minutes: float
+    work_to_life_ratio: float
+
+
+class ScorecardWeekDayOut(BaseModel):
+    day: date
+    work_minutes: float
+
+
+class ScorecardSleepNightOut(BaseModel):
+    night: date
+    minutes: float
+
+
+class ScorecardOut(BaseModel):
+    as_of: date
+    day: ScorecardDayOut
+    week: ScorecardWeekOut
+    month: ScorecardMonthOut
+    rolling: ScorecardRollingOut
+    cycle_time: ScorecardCycleOut
+    life_balance: ScorecardLifeBalanceOut
+    minutes_by_category: dict[str, float]
+    week_days: list[ScorecardWeekDayOut]
+    sleep_nights: list[ScorecardSleepNightOut]
+
+
 class StatisticsOut(BaseModel):
     period: StatisticsPeriod
     kpis: KpisOut
     tasks_completed: int = 0
+    tasks_created: int = 0
+    cycle_time_median_minutes: float = 0.0
+    cycle_time_p85_minutes: float = 0.0
     daily: list[DailyPointOut]
     by_task: list[ByTaskOut]
     by_category: list[ByCategoryOut]
     recent: list[RecentSessionOut]
+    scorecard: ScorecardOut
 
 
 # ---------------------------------------------------------------------------

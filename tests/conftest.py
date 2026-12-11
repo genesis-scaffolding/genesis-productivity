@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import urllib.error
 import urllib.request
 from collections.abc import Generator
@@ -108,10 +109,26 @@ def _build_mock_facade() -> object:
         tests can flip ``game.enabled`` in place."""
 
         def __init__(self) -> None:
+            import tempfile
+            from pathlib import Path
+
             from genesis.configs import GameConfig, RecurrenceConfig
 
             self.game = GameConfig(enabled=True)
             self.recurrence = RecurrenceConfig()
+            # A per-mock temp dir for the scorecard's day-row store. Each
+            # test gets a fresh mock, so the dir is unique and isolated.
+            self._data_dir = Path(tempfile.mkdtemp(prefix="genesis-stats-"))
+
+        @property
+        def paths(self):
+            # Minimal stand-in exposing ``paths.data`` (the per-user data
+            # dir) that the statistics endpoint reads the day rows from.
+            return types.SimpleNamespace(data=self._data_dir)
+
+        @property
+        def user(self) -> str:
+            return "default"
 
     class _MockNotify:
         """Records the notifications the facade sends.
@@ -319,6 +336,22 @@ def _build_mock_facade() -> object:
             from genesis.entities import TaskStatus, TaskUpdate
 
             return self.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
+
+        def delete_task(self, uid, *, cancel_series: bool = False):
+            """Delete a task. Mirrors ``Facade.delete_task``.
+
+            The dirty-mark is a no-op in the mock (there is no stats
+            store); the delete itself is what the API asserts on.
+            """
+            return self.caldav.delete_task(uid, cancel_series=cancel_series)
+
+        def _mark_stats_dirty_safely(self, *moments):
+            """No-op in the mock: there is no stats day-store to mark.
+
+            The real facade marks the scorecard's day rows dirty here
+            (ADR-041); the mock has no file store, so it does nothing.
+            """
+            return None
 
         def stop_session(self, uid, *, completed_at, category=None):
             from genesis.notify import messages

@@ -12,14 +12,21 @@
     "The edge cases are the point. A task with no date, one with a very",
     "long title, one that is overdue, one with no priority, one in a",
     "project whose name is long: those are the rows that break a layout,",
-    "and they are the rows a random dataset never has."
+    "and they are the rows a random dataset never has.",
+    "",
+    "The time_log section feeds the statistics scorecard. The pattern is",
+    "the point: a five-day work-day streak at the target, a rest day,",
+    "one below-floor day, one missed day, and one zero-log day, so the",
+    "levels (missed / floor / good) all show up in a single week. Sleep",
+    "spans two nights. The 'done' and 'markdown' tasks carry",
+    "The 'done' and 'markdown' tasks are completed, so the",
+    "seeder stamps them with now: the statistics page has a",
+    "tasks_completed count."
   ],
-
   "user": {
     "username": "dev_user",
     "password": "dev_password"
   },
-
   "projects": [
     {
       "key": "genesis",
@@ -43,7 +50,6 @@
       "deadline": null
     }
   ],
-
   "tasks": [
     {
       "key": "rent",
@@ -186,31 +192,37 @@
       "project": null
     }
   ],
-
   "contacts": [
     {
       "name": "Ada Lovelace",
       "given_name": "Ada",
       "family_name": "Lovelace",
-      "emails": ["ada@example.com"],
+      "emails": [
+        "ada@example.com"
+      ],
       "organization": "Analytical Engine Co",
       "title": "First programmer",
       "note": "A contact with the fields the contact form offers."
     },
     {
       "name": "A contact with a very long name that will be truncated in the contacts table",
-      "emails": ["long@example.com"],
+      "emails": [
+        "long@example.com"
+      ],
       "note": "The long-name row."
     },
     {
       "name": "Grace Hopper",
       "given_name": "Grace",
       "family_name": "Hopper",
-      "emails": ["grace@example.com"],
-      "phones": ["+1 555 0100"]
+      "emails": [
+        "grace@example.com"
+      ],
+      "phones": [
+        "+1 555 0100"
+      ]
     }
   ],
-
   "journal": [
     {
       "type": "daily",
@@ -232,8 +244,286 @@
       "content": "A project note, with a [link](https://example.com) and some **bold**."
     }
   ],
-
   "profile": "# Profile\n\nWho the dev user is, for the profile page.\n\n- **Name:** Dev User\n- **Role:** The person the app is developed against\n- **Timezone:** Australia/Adelaide\n",
-
-  "life_story": "# Life story\n\nThe dev user's life story, for the life story page.\n\nIt is fake, and it exists so the page has something in it.\n"
+  "life_story": "# Life story\n\nThe dev user's life story, for the life story page.\n\nIt is fake, and it exists so the page has something in it.\n",
+  "time_log": [
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countup",
+      "start": "now",
+      "task": "long-title",
+      "status": "in-progress"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-6d 09:00",
+      "due": "-6d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-6d 13:30",
+      "due": "-6d 14:20",
+      "task": "long-title"
+    },
+    {
+      "label": "Paper: attention",
+      "category": "learning",
+      "mode": "countup",
+      "start": "-6d 15:00",
+      "due": "-6d 15:45"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-6d 18:00",
+      "due": "-6d 18:45"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-4d 07:30",
+      "due": "-4d 08:15"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-3d 09:00",
+      "due": "-3d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-3d 13:30",
+      "due": "-3d 13:55",
+      "task": "long-title"
+    },
+    {
+      "label": "Cooking",
+      "category": "housework",
+      "mode": "countup",
+      "start": "-3d 18:30",
+      "due": "-3d 19:10"
+    },
+    {
+      "label": "Family dinner",
+      "category": "family",
+      "mode": "countup",
+      "start": "-2d 19:00",
+      "due": "-2d 19:40"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-2d 18:00",
+      "due": "-2d 18:45"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-1d 07:30",
+      "due": "-1d 08:15"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-1d 09:00",
+      "due": "-1d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "Paper: attention",
+      "category": "learning",
+      "mode": "countup",
+      "start": "-1d 16:00",
+      "due": "-1d 16:45"
+    },
+    {
+      "label": "Zelda",
+      "category": "play",
+      "mode": "countup",
+      "start": "today 20:00",
+      "due": "today 20:45"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "today 09:00",
+      "due": "today 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "today 10:00",
+      "due": "today 10:50",
+      "task": "long-title"
+    },
+    {
+      "label": "Break",
+      "category": "break",
+      "mode": "countup",
+      "start": "today 12:30",
+      "due": "today 12:45"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "today 13:30",
+      "due": "today 14:20",
+      "task": "long-title"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "today 18:00",
+      "due": "today 18:45"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-13d 09:00",
+      "due": "-13d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-13d 13:30",
+      "due": "-13d 13:55",
+      "task": "long-title"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-13d 18:00",
+      "due": "-13d 18:45"
+    },
+    {
+      "label": "Paper: attention",
+      "category": "learning",
+      "mode": "countup",
+      "start": "-12d 15:00",
+      "due": "-12d 15:45"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-11d 09:00",
+      "due": "-11d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "Cooking",
+      "category": "housework",
+      "mode": "countup",
+      "start": "-11d 18:30",
+      "due": "-11d 19:00"
+    },
+    {
+      "label": "Gym",
+      "category": "workout",
+      "mode": "countup",
+      "start": "-10d 07:30",
+      "due": "-10d 08:15"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-10d 09:00",
+      "due": "-10d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-10d 13:30",
+      "due": "-10d 14:20",
+      "task": "long-title"
+    },
+    {
+      "label": "Family dinner",
+      "category": "family",
+      "mode": "countup",
+      "start": "-9d 19:00",
+      "due": "-9d 19:40"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-20d 09:00",
+      "due": "-20d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-19d 09:00",
+      "due": "-19d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-18d 09:00",
+      "due": "-18d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-17d 09:00",
+      "due": "-17d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "The spec",
+      "category": "work",
+      "mode": "countdown",
+      "start": "-16d 09:00",
+      "due": "-16d 09:25",
+      "task": "long-title"
+    },
+    {
+      "label": "Sleep",
+      "category": "sleep",
+      "mode": "countup",
+      "start": "-2d 22:30",
+      "due": "-1d 06:30"
+    },
+    {
+      "label": "Sleep",
+      "category": "sleep",
+      "mode": "countup",
+      "start": "-1d 22:30",
+      "due": "today 06:30"
+    }
+  ]
 }

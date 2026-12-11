@@ -459,6 +459,18 @@ class Facade:
         from ..entities import TaskStatus
 
         completing = update.status == TaskStatus.COMPLETED
+        if not completing:
+            # A completed task that leaves the completed state drops
+            # out of that day's completed count: mark that day dirty
+            # before the write erases the timestamp.
+            existing = self.caldav.get_task(uid)
+            if (
+                existing is not None
+                and existing.status == TaskStatus.COMPLETED
+                and existing.completed_at is not None
+            ):
+                self._mark_stats_dirty_safely(existing.completed_at)
+
         updated = self.caldav.update_task(uid, update)
         if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
             self._fire_xp_safely(
@@ -466,6 +478,11 @@ class Facade:
                 task_id=uid,
                 occurred_at=updated.completed_at or datetime.now(UTC),
             )
+            # The day the completion lands on changes its completed
+            # count and cycle-time list. The moment is the domain's
+            # stamped ``completed_at``, not the caller's.
+            if updated.completed_at is not None:
+                self._mark_stats_dirty_safely(updated.completed_at)
         return updated
 
     def stop_session(
@@ -493,6 +510,11 @@ class Facade:
             category=category,
         )
         if updated is not None:
+            # The session touched the local day of its start and the
+            # local day of its recorded end; a session that straddles
+            # midnight touches two. Past-day marks keep the day rows
+            # honest; today is never served from cache anyway.
+            self._mark_stats_dirty_safely(updated.start, completed_at or datetime.now(UTC))
             self._fire_xp_safely(
                 self.record_xp_event,
                 session_id=uid,
@@ -610,11 +632,52 @@ class Facade:
             session_id=entry.uid,
             occurred_at=end_utc,
         )
+        # A retrospective log usually lands in a past day: that is
+        # precisely the case the cache cannot know about on its own.
+        self._mark_stats_dirty_safely(start_utc, end_utc)
         return entry
 
     def discard_session(self, uid: str) -> bool:
         """Delete an active session. Returns True if deleted."""
         return self.caldav.delete_time_log_entry(uid)
+
+    def delete_task(self, uid: str, *, cancel_series: bool = False) -> bool:
+        """Delete a task and mark its data days dirty.
+
+        The write is ``caldav.delete_task`` plus the scorecard's dirty
+        mark: a task that carried a ``completed_at`` (or was open at
+        some point) changes the day rows of its lifecycle, and only the
+        task's own timestamps say which days those are. Read them
+        before the delete, because the delete removes the object.
+
+        The domain's ``ValueError`` (a write a recurrence series owns)
+        propagates, as it does from :meth:`update_task`.
+        """
+        existing = self.caldav.get_task(uid)
+        deleted = self.caldav.delete_task(uid, cancel_series=cancel_series)
+        if deleted and existing is not None:
+            moments = [m for m in (existing.created, existing.completed_at, existing.modified) if m is not None]
+            self._mark_stats_dirty_safely(*moments)
+        return deleted
+
+    def _mark_stats_dirty_safely(self, *moments: datetime | None) -> None:
+        """Mark the scorecard's day rows dirty for the local days the
+        UTC moments touch. Swallow exceptions, log them.
+
+        The third side effect of a domain event, alongside the XP event
+        and the notification (ADR-040, extended by ADR-041). The
+        failure policy is the same mechanism with a weaker promise:
+        a missed mark is a stale day, not a data loss, and the row's
+        etag snapshot repairs it on the next roll. The facade passes
+        raw UTC moments and never dates; the local-day mapping is the
+        stats module's business.
+        """
+        from ..stats.store import mark_dirty
+
+        try:
+            mark_dirty(self.configs.paths.data, *moments)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("stats day-mark failed: %s", exc)
 
     def _fire_xp_safely(self, fn, **kwargs) -> None:
         """Run ``fn(**kwargs)``. Swallow exceptions, log them.

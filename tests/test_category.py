@@ -62,9 +62,14 @@ def test_time_log_category_iterates_in_definition_order() -> None:
     """The stats module relies on enum iteration order for KPI keys."""
     assert [c.value for c in TimeLogCategory] == [
         "work",
-        "play",
+        "learning",
         "workout",
+        "family",
         "personal",
+        "housework",
+        "break",
+        "sleep",
+        "play",
         "other",
     ]
 
@@ -108,12 +113,39 @@ def test_infer_workout_keyword() -> None:
 
 
 def test_infer_play_keyword() -> None:
-    for label in ("Zelda", "Netflix", "PS5 gaming", "Reading a book"):
+    for label in ("Zelda", "Netflix", "PS5 gaming", "Zelda on the switch"):
         assert infer_category(label, None, []) == TimeLogCategory.PLAY, label
 
 
+def test_infer_learning_keyword() -> None:
+    for label in ("Reading a book", "Study session", "paper review"):
+        assert infer_category(label, None, []) == TimeLogCategory.LEARNING, label
+
+
+def test_infer_housework_keyword() -> None:
+    for label in ("Cooking dinner", "Laundry", "Clean the kitchen"):
+        assert infer_category(label, None, []) == TimeLogCategory.HOUSEWORK, label
+
+
+def test_infer_break_sleep_keyword() -> None:
+    assert infer_category("afternoon nap", None, []) == TimeLogCategory.SLEEP
+    assert infer_category("coffee break", None, []) == TimeLogCategory.BREAK
+
+
+def test_infer_breakfast_is_personal_not_break() -> None:
+    # "break" is a substring of "breakfast"; the break keywords must
+    # not match it.
+    assert infer_category("breakfast", None, []) == TimeLogCategory.PERSONAL
+    assert infer_category("team standup", None, []) is None
+
+
+def test_infer_family_keyword() -> None:
+    for label in ("Family dinner", "date night with Alisa"):
+        assert infer_category(label, None, []) == TimeLogCategory.FAMILY, label
+
+
 def test_infer_personal_keyword() -> None:
-    for label in ("Cooking dinner", "Laundry", "Family dinner"):
+    for label in ("breakfast", "Errands", "Hang out with friends"):
         assert infer_category(label, None, []) == TimeLogCategory.PERSONAL, label
 
 
@@ -127,7 +159,7 @@ def test_infer_empty_label_returns_none() -> None:
 
 def test_infer_keywords_are_case_insensitive() -> None:
     assert infer_category("GYM", None, []) == TimeLogCategory.WORKOUT
-    assert infer_category("cooking", None, []) == TimeLogCategory.PERSONAL
+    assert infer_category("Cooking", None, []) == TimeLogCategory.HOUSEWORK
 
 
 # ---------------------------------------------------------------------------

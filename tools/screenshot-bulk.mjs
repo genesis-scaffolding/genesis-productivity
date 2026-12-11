@@ -33,24 +33,27 @@ for (const width of WIDTHS) {
 
     // The selection.
     //
-    // The card layout and the table layout are both in the DOM, so
-    // the visible one is the one that is driven. In the table the
-    // row's checkbox is the control; in the cards the card itself is
-    // the touch surface and the checkbox is the keyboard's way in, so
-    // the card is what a finger would press.
+    // The way in differs by list. A list that only selects (the
+    // journal, the contacts) keeps the row's select checkbox, and the
+    // phone selects by tapping the card. A task list has no select
+    // checkbox: its row checkbox is the complete control, and the
+    // selection goes through the row menu's Select item, so that is
+    // what a finger would do.
+    const selectBox = page.locator('[aria-label^="Select "]:visible').first();
+    const rowActions = page.locator('[aria-label^="The actions of "]:visible').first();
     const description = page.locator("[role='listitem']:visible p").first();
     const card = page.locator("[role='listitem']:visible").first();
-    if ((await description.count()) > 0) {
+    if ((await selectBox.count()) > 0) {
+      await selectBox.click();
+    } else if ((await rowActions.count()) > 0) {
+      await rowActions.click();
+      await page.getByRole("menuitem", { name: "Select" }).click();
+    } else if ((await description.count()) > 0) {
       // The description is text on the card, so a tap on it is a tap
       // on the card: the card is the touch surface.
       await description.click();
     } else if ((await card.count()) > 0) {
       await card.click({ position: { x: 12, y: 12 } });
-    } else {
-      const checkbox = page.locator('[aria-label^="Select "]:visible').first();
-      if ((await checkbox.count()) > 0) {
-        await checkbox.click();
-      }
     }
     await page.waitForTimeout(400);
 

@@ -37,6 +37,14 @@ export interface TaskColumnOptions {
    * heading is not a link.
    */
   openHref?: (task: TaskOut) => string;
+  /**
+   * The checkbox of the row is the complete control.
+   *
+   * The tick sets the task's status: checked is `completed`, and an
+   * untick restores the status the task had before. Absent means the
+   * row has no complete checkbox: a list that only selects.
+   */
+  onComplete?: (task: TaskOut, complete: boolean) => void;
 }
 
 /** The name of a project, or a placeholder. */
@@ -290,9 +298,15 @@ function dateEditor({ type, label, clearLabel }: DateEditorOptions) {
  * P), never a `clear_*` flag.
  */
 export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskOut>> {
-  const { projects, editableColumns, showProject, onPatch, openHref } = options;
+  const { projects, editableColumns, showProject, onPatch, openHref, onComplete } = options;
   const editable = (columnId: string) =>
     editableColumns === undefined || editableColumns.includes(columnId);
+
+  // The completed visual: a done task is read as done, and a row of
+  // done work is read as one body of done work. The title is struck
+  // through, and the row's text is faded. The tone of a fact (a
+  // status, an overdue deadline) is not faded: the tone is the state.
+  const done = (task: TaskOut) => task.status === "completed";
 
   const columns: Array<Column<TaskOut>> = [
     {
@@ -320,20 +334,31 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         openHref && !ctx.selecting ? (
           <Link
             to={openHref(task)}
-            className="block truncate font-medium text-ink no-underline hover:text-brand"
+            className={cn(
+              "block truncate font-medium text-ink no-underline hover:text-brand",
+              done(task) && "text-ink-muted line-through",
+            )}
             title={task.title}
           >
             {task.title}
           </Link>
         ) : (
-          <span className="block truncate font-medium text-ink" title={task.title}>
+          <span
+            className={cn("block truncate font-medium text-ink", done(task) && "text-ink-muted line-through")}
+            title={task.title}
+          >
             {task.title}
           </span>
         ),
       // The card's heading wraps. On a phone the title has the whole
       // width, so it is not cut off.
       cardRender: (task) => (
-        <span className="block break-words font-medium whitespace-normal text-ink">
+        <span
+          className={cn(
+            "block break-words font-medium whitespace-normal text-ink",
+            done(task) && "text-ink-muted line-through",
+          )}
+        >
           {task.title}
         </span>
       ),
@@ -359,6 +384,9 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // facts are not.
       cardRender: (task) => {
         const tone = statusTone(task.status);
+        // The done task's pill stays the normal tone: the tone is the
+        // state, and a faded tone says nothing. The row's fade comes
+        // from the title and the cells.
         return (
           <span
             className={cn(
@@ -629,6 +657,26 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       },
     },
   );
+
+  // The complete control sits on the identity column: the title is
+  // the thing the checkbox completes. It is the first column by
+  // construction, so the table's strip, which reads the column, is
+  // the title's.
+  if (onComplete) {
+    const identity = columns[0];
+    if (identity) {
+      columns[0] = {
+        ...identity,
+        complete: {
+          checked: (task) => task.status === "completed",
+          // A canceled task is a final state: it cannot be completed
+          // into, and it does not come back from an untick.
+          disabled: (task) => task.status === "canceled",
+          onToggle: (task, complete) => onComplete(task, complete),
+        },
+      };
+    }
+  }
 
   return columns;
 }

@@ -48,9 +48,12 @@ export const ROW_ACTIONS_WIDTH = 46;
  * where the reader's eye already goes for the row's affordances, and
  * in the corner of the card, where a finger goes.
  *
- * While a selection is in progress the menu does not open: a tap on
- * the dots would land on the row's menu instead of on the selection.
- * The button stays where it is and goes quiet.
+ * While a selection is in progress the menu does not open: in the
+ * bulk-select mode the rows are the surface, and a tap on the dots
+ * would land on the row's menu instead of on the selection. The
+ * button stays where it is and goes quiet. The menu is how a
+ * selection is started (the first pick), and the row's tap is how it
+ * is extended and cleared after that.
  */
 export function rowActionsColumn<T>(options: {
   /** The name of the row, for the menu's label. */
@@ -80,6 +83,11 @@ export function rowActionsColumn<T>(options: {
             variant="ghost"
             size="icon-sm"
             disabled
+            // The menu is closed, and the button is a dead control.
+            // A tap on its place must reach the row (or the card)
+            // and select it, so the button stops catching the
+            // pointer and lets it fall through to the surface.
+            className="pointer-events-none"
             aria-label={`The actions of ${name}`}
           >
             {icon}

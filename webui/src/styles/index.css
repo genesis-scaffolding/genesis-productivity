@@ -256,9 +256,12 @@
        A table row is not a phone control: the cell is the touch
        surface, it is 40px wide and the row is 65px tall, and the
        checkbox brings its own hit area. So the box keeps its own
-       size here. */
+       size here. The card's complete checkbox is the same: a stock
+       16px box at the top of the card, and the card's room is the
+       touch target, not the box. */
     td [role="checkbox"],
-    th [role="checkbox"] {
+    th [role="checkbox"],
+    .card-complete [role="checkbox"] {
       min-height: 1rem;
       min-width: 1rem;
     }

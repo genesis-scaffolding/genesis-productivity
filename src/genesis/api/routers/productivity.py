@@ -50,8 +50,15 @@ from ...entities import (
     series_status,
 )
 from ...journal.facade import Entry, EntryType
-from ...stats import Period as StatsPeriod
-from ...stats import compute_rollup, count_completed_tasks
+from ...stats import (
+    Period as StatsPeriod,
+    compute_scorecard,
+    days_for_window,
+    duration_seconds,
+    earliest_activity_day,
+    period_bounds,
+)
+from ...tz import to_local
 from ..auth import current_subject
 from ..facades import _facade as _shared_facade
 from ..facades import _facade_cache_clear as _clear_facade_cache
@@ -111,6 +118,15 @@ from ..schemas import (
     RecurrenceSeriesUpdateIn,
     RecurrenceSeriesUpdateOut,
     RecurrenceTemplateOut,
+    ScorecardCycleOut,
+    ScorecardDayOut,
+    ScorecardLifeBalanceOut,
+    ScorecardMonthOut,
+    ScorecardOut,
+    ScorecardRollingOut,
+    ScorecardSleepNightOut,
+    ScorecardWeekDayOut,
+    ScorecardWeekOut,
     SeriesFutureOccurrenceOut,
     StatisticsOut,
     StatisticsPeriod,
@@ -844,7 +860,7 @@ def batch_delete_tasks(
     errors: list[TaskBatchErrorOut] = []
     for uid in body.uids:
         try:
-            removed = facade.caldav.delete_task(uid)
+            removed = facade.delete_task(uid)
         except ValueError as exc:
             errors.append(TaskBatchErrorOut(uid=uid, detail=str(exc)))
             continue
@@ -1143,7 +1159,7 @@ def delete_task(
     the series is cancelled in the same call.
     """
     facade = _facade(subject)
-    if not facade.caldav.delete_task(uid, cancel_series=cancel_series):
+    if not facade.delete_task(uid, cancel_series=cancel_series):
         raise HTTPException(status_code=404, detail="Task not found")
 
 
@@ -1717,71 +1733,161 @@ def get_statistics(
     recent-sessions lists.
     """
     facade = _facade(subject)
+    # One REPORT each for the sessions and the tasks; the day rows and
+    # the by-task / recent sections all read from these same objects,
+    # so a refresh costs two bounded queries, never one per dirty day.
     completed = facade.caldav.list_time_log()
-    task_ids = {e.task_id for e in completed if e.task_id is not None}
-    # Build the title map from a SINGLE list_tasks() call instead of one
-    # get_task() per distinct task id. The old per-task loop was an N+1
-    # CalDAV REPORT storm (55+ tasks => 55+ round-trips => ~20s). One
-    # REPORT returns every task; missing ids (deleted) fall back below.
     tasks = facade.caldav.list_tasks()
     all_task_titles = {t.uid: t.title for t in tasks}
-    task_titles = {tid: all_task_titles.get(tid, "(deleted)") for tid in task_ids}
+    today = date.today()
 
-    rollup = compute_rollup(
-        entries=completed,
-        period=StatsPeriod(period.value),
-        today=date.today(),
-        task_titles=task_titles,
-        top_n=top_n,
-        recent_n=recent_limit,
+    # ---- Day rows: KPIs, daily, by-category, tasks, cycle time, scorecard
+    bounds = period_bounds(StatsPeriod(period.value), today)
+    # The day-row window is [first_day, last_day] inclusive. Fixed periods
+    # take the period's local span; all-time is bound by the data span
+    # (earliest session day to today), matching the old rollup and keeping
+    # the read from iterating back to the epoch.
+    last_day = (
+        to_local(bounds.end).date() - timedelta(days=1)
+        if bounds.end is not None
+        else today
     )
+    if period == StatisticsPeriod.ALL_TIME:
+        first_day = today
+        for e in completed:
+            if e.start is not None:
+                first_day = min(first_day, to_local(e.start).date())
+    else:
+        first_day = to_local(bounds.start).date()
+    rows = days_for_window(
+        facade.configs.paths.data,
+        facade.caldav,
+        first_day,
+        last_day + timedelta(days=1),
+        entries=completed,
+        tasks=tasks,
+    )
+
+    # The scorecard spans the full data range, because a streak and a
+    # rolling 30 ignore the selected period: earliest logged activity
+    # day to today. No activity means today only.
+    scorecard_start = earliest_activity_day(completed) or today
+    scorecard_rows = days_for_window(
+        facade.configs.paths.data,
+        facade.caldav,
+        scorecard_start,
+        last_day + timedelta(days=1),
+        entries=completed,
+        tasks=tasks,
+    )
+    scorecard = compute_scorecard(scorecard_rows, today=today)
+
+    # ---- by-task and recent: session-shaped, computed from the window's
+    # session list (the day rows carry no per-session labels or titles).
+    in_period = [
+        e
+        for e in completed
+        if e.start is not None and e.start >= bounds.start and (bounds.end is None or e.start < bounds.end)
+    ]
+    task_titles = {
+        e.task_id: all_task_titles.get(e.task_id, "(deleted)")
+        for e in in_period
+        if e.task_id is not None
+    }
+    by_task_map: dict[str, dict] = {}
+    for e in in_period:
+        if e.task_id is None:
+            continue
+        secs = duration_seconds(e)
+        bucket = by_task_map.get(e.task_id)
+        if bucket is None:
+            by_task_map[e.task_id] = {
+                "title": all_task_titles.get(e.task_id, "(deleted)"),
+                "count": 1,
+                "total": secs,
+            }
+        else:
+            bucket["count"] += 1
+            bucket["total"] += secs
+    ranked = sorted(by_task_map.values(), key=lambda b: b["total"], reverse=True)[:top_n]
+    by_task = [
+        ByTaskOut(
+            title=b["title"],
+            count=b["count"],
+            total_seconds=b["total"],
+            avg_seconds=b["total"] / b["count"],
+        )
+        for b in ranked
+    ]
+    recent_sorted = sorted(in_period, key=lambda e: e.start, reverse=True)[:recent_limit]
+    recent = [
+        RecentSessionOut(
+            uid=e.uid,
+            start=e.start,
+            label=e.label,
+            task_title=(all_task_titles.get(e.task_id, "(deleted)") if e.task_id is not None else ""),
+            mode=e.mode,
+            duration_seconds=duration_seconds(e),
+            category=e.category,
+        )
+        for e in recent_sorted
+    ]
+
+    # ---- KPIs / daily / by-category from the window's day rows.
+    total_seconds = sum(sum(r.minutes_by_category.values()) for r in rows.values())
+    total_minutes = round(total_seconds / 60.0, 1)
+    session_count = sum(r.session_count for r in rows.values())
+    by_category = [
+        ByCategoryOut(
+            category=cat,
+            total_seconds=round(sum(r.minutes_by_category.get(cat, 0.0) for r in rows.values()), 1),
+            count=sum(1 for e in in_period if e.category == cat),
+        )
+        for cat in TimeLogCategory
+    ]
+    by_category.sort(key=lambda b: b.total_seconds, reverse=True)
+
     return StatisticsOut(
-        period=StatisticsPeriod(rollup.period.value),
+        period=period,
         kpis=KpisOut(
-            total_minutes=rollup.kpis.total_minutes,
-            session_count=rollup.kpis.session_count,
-            avg_minutes=rollup.kpis.avg_minutes,
-            tasks_touched=rollup.kpis.tasks_touched,
-            minutes_by_category=rollup.kpis.minutes_by_category,
+            total_minutes=total_minutes,
+            session_count=session_count,
+            avg_minutes=round(total_minutes / session_count, 1) if session_count else 0.0,
+            tasks_touched=len({e.task_id for e in in_period if e.task_id is not None}),
+            minutes_by_category={
+                cat.value: round(sum(r.minutes_by_category.get(cat, 0.0) for r in rows.values()) / 60.0, 1)
+                for cat in TimeLogCategory
+            },
         ),
-        tasks_completed=count_completed_tasks(tasks, StatsPeriod(period.value), date.today()),
+        tasks_completed=sum(r.tasks_completed for r in rows.values()),
+        tasks_created=sum(r.tasks_created for r in rows.values()),
+        cycle_time_median_minutes=scorecard.cycle_time.median_minutes,
+        cycle_time_p85_minutes=scorecard.cycle_time.p85_minutes,
         daily=[
             DailyPointOut(
-                day=p.day,
-                minutes=p.minutes,
-                minutes_by_category=p.minutes_by_category,
+                day=d,
+                minutes=round(sum(r.minutes_by_category.values()) / 60.0, 1),
+                minutes_by_category={
+                    cat.value: round(r.minutes_by_category.get(cat, 0.0) / 60.0, 1) for cat in TimeLogCategory
+                },
             )
-            for p in rollup.daily
+            for d, r in sorted(rows.items())
         ],
-        by_task=[
-            ByTaskOut(
-                title=b.title,
-                count=b.count,
-                total_seconds=b.total_seconds,
-                avg_seconds=b.avg_seconds,
-            )
-            for b in rollup.by_task
-        ],
-        by_category=[
-            ByCategoryOut(
-                category=TimeLogCategory(b.category.value),
-                total_seconds=b.total_seconds,
-                count=b.count,
-            )
-            for b in rollup.by_category
-        ],
-        recent=[
-            RecentSessionOut(
-                uid=s.uid,
-                start=s.start,
-                label=s.label,
-                task_title=s.task_title,
-                mode=TimeLogMode(s.mode),
-                duration_seconds=s.duration_seconds,
-                category=TimeLogCategory(s.category.value),
-            )
-            for s in rollup.recent
-        ],
+        by_task=by_task,
+        by_category=by_category,
+        recent=recent,
+        scorecard=ScorecardOut(
+            as_of=scorecard.as_of,
+            day=ScorecardDayOut(**scorecard.day.__dict__),
+            week=ScorecardWeekOut(**scorecard.week.__dict__),
+            month=ScorecardMonthOut(**scorecard.month.__dict__),
+            rolling=ScorecardRollingOut(**scorecard.rolling.__dict__),
+            cycle_time=ScorecardCycleOut(**scorecard.cycle_time.__dict__),
+            life_balance=ScorecardLifeBalanceOut(**scorecard.life_balance.__dict__),
+            minutes_by_category={k: round(v / 60.0, 1) for k, v in scorecard.minutes_by_category.items()},
+            week_days=[ScorecardWeekDayOut(**wd.__dict__) for wd in scorecard.week_days],
+            sleep_nights=[ScorecardSleepNightOut(**sn.__dict__) for sn in scorecard.sleep_nights],
+        ),
     )
 
 

@@ -1,4 +1,5 @@
 import type { FocusSession, TimeLogCategory, TimeLogMode } from "@/lib/focus";
+import type { ScorecardLevel } from "@/lib/scorecard";
 
 /**
  * The wire types, mirrored from the API's OpenAPI schemas.
@@ -592,8 +593,11 @@ export interface CategoryInferOut {
   category: TimeLogCategory | null;
 }
 
-/** The statistics periods. `GET /api/v1/productivity/statistics`. */
+/**
+  * The statistics periods. `GET /api/v1/productivity/statistics`.
+ */
 export type StatisticsPeriod = "today" | "this-week" | "this-month" | "last-30-days" | "all-time";
+
 
 /** The KPI row of the statistics response. */
 export interface StatisticsKpis {
@@ -642,10 +646,118 @@ export interface StatisticsOut {
   period: StatisticsPeriod;
   kpis: StatisticsKpis;
   tasks_completed: number;
+  tasks_created: number;
+  cycle_time_median_minutes: number;
+  cycle_time_p85_minutes: number;
   daily: DailyPoint[];
   by_task: ByTask[];
   by_category: ByCategory[];
   recent: RecentSession[];
+  scorecard: Scorecard;
+}
+
+/** The current day's levelled readings. */
+export interface ScorecardDay {
+  work_minutes: number;
+  work_level: ScorecardLevel;
+  sleep_minutes: number;
+  sleep_level: ScorecardLevel;
+  break_ratio: number;
+  break_ratio_level: ScorecardLevel;
+  window_utilisation: number;
+  window_utilisation_level: ScorecardLevel;
+  off_window_minutes: number;
+  off_window_level: ScorecardLevel;
+  tasks_completed: number;
+  tasks_completed_level: ScorecardLevel;
+}
+
+/** The current work week's readings (Mon-Fri). */
+export interface ScorecardWeek {
+  work_minutes: number;
+  work_level: ScorecardLevel;
+  work_minutes_per_work_day: number;
+  active_days: number;
+  active_days_level: ScorecardLevel;
+  floor_days: number;
+  floor_days_level: ScorecardLevel;
+  gym_days: number;
+  gym_days_level: ScorecardLevel;
+  learning_days: number;
+  learning_days_level: ScorecardLevel;
+  late_start_days: number;
+  avg_start_lag_minutes: number;
+  tasks_completed: number;
+  week_over_week_delta: number;
+}
+
+/** The current calendar month's readings. */
+export interface ScorecardMonth {
+  work_minutes: number;
+  work_level: ScorecardLevel;
+  work_minutes_per_work_day: number;
+  active_days: number;
+  floor_days: number;
+  gym_days: number;
+  learning_days: number;
+  late_start_days: number;
+  median_start_lag_minutes: number;
+  tasks_completed: number;
+  month_over_month_delta: number;
+  family_minutes: number;
+  family_level: ScorecardLevel;
+}
+
+/** The unbounded / trailing lookback aggregates. */
+export interface ScorecardRolling {
+  streak: number;
+  rolling_7_mean: number;
+  rolling_30_mean: number;
+  volatility_30d: number;
+}
+
+/** The effectiveness axis: cycle time over the trailing 30 days. */
+export interface ScorecardCycle {
+  completed: number;
+  median_minutes: number;
+  p85_minutes: number;
+  level: ScorecardLevel;
+}
+
+/** The life-balance composition over the trailing 30 days. */
+export interface ScorecardLifeBalance {
+  work_minutes: number;
+  non_work_minutes: number;
+  work_to_life_ratio: number;
+}
+
+/** One work day of the current week (Mon-Fri), for the week chart. */
+export interface ScorecardWeekDay {
+  day: string;
+  work_minutes: number;
+}
+
+/** One night of the trailing seven, for the sleep chart. */
+export interface ScorecardSleepNight {
+  night: string;
+  minutes: number;
+}
+
+/** The scorecard: the life-system metrics over the full data span. */
+export interface Scorecard {
+  as_of: string;
+  day: ScorecardDay;
+  week: ScorecardWeek;
+  month: ScorecardMonth;
+  rolling: ScorecardRolling;
+  cycle_time: ScorecardCycle;
+  life_balance: ScorecardLifeBalance;
+  /** Category composition over the trailing 30 days, in minutes. */
+  minutes_by_category: Record<string, number>;
+  /** The current work week, Monday to Friday. */
+  week_days: ScorecardWeekDay[];
+  /** The trailing seven nights, oldest first. */
+  sleep_nights: ScorecardSleepNight[];
 }
 
 /**

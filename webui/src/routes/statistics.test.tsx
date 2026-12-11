@@ -54,6 +54,89 @@ const ROLLUP = {
       category: "work",
     },
   ],
+  scorecard: {
+    as_of: "2026-09-04",
+    day: {
+      work_minutes: 120,
+      work_level: "floor",
+      sleep_minutes: 480,
+      sleep_level: "good",
+      break_ratio: 0.2,
+      break_ratio_level: "good",
+      window_utilisation: 0.6,
+      window_utilisation_level: "floor",
+      off_window_minutes: 20,
+      off_window_level: "minor",
+      tasks_completed: 2,
+      tasks_completed_level: "floor",
+    },
+    week: {
+      work_minutes: 420,
+      work_level: "missed",
+      work_minutes_per_work_day: 84,
+      active_days: 3,
+      active_days_level: "partial",
+      floor_days: 2,
+      floor_days_level: "partial",
+      gym_days: 1,
+      gym_days_level: "partial",
+      learning_days: 2,
+      learning_days_level: "partial",
+      late_start_days: 1,
+      avg_start_lag_minutes: 45,
+      tasks_completed: 3,
+      week_over_week_delta: 20,
+    },
+    month: {
+      work_minutes: 1800,
+      work_level: "floor",
+      work_minutes_per_work_day: 150,
+      active_days: 10,
+      floor_days: 8,
+      gym_days: 4,
+      learning_days: 6,
+      late_start_days: 2,
+      median_start_lag_minutes: 30,
+      tasks_completed: 14,
+      month_over_month_delta: -10,
+      family_minutes: 150,
+      family_level: "met",
+    },
+    rolling: {
+      streak: 3,
+      rolling_7_mean: 95,
+      rolling_30_mean: 88,
+      volatility_30d: 12,
+    },
+    cycle_time: {
+      completed: 14,
+      median_minutes: 120,
+      p85_minutes: 480,
+      level: "fast",
+    },
+    life_balance: {
+      work_minutes: 2400,
+      non_work_minutes: 600,
+      work_to_life_ratio: 4,
+    },
+    minutes_by_category: { work: 2400, play: 300, workout: 200, personal: 100, other: 0 },
+    week_days: [
+      { day: "2026-08-31", work_minutes: 90 },
+      { day: "2026-09-01", work_minutes: 60 },
+      { day: "2026-09-02", work_minutes: 100 },
+      { day: "2026-09-03", work_minutes: 0 },
+      { day: "2026-09-04", work_minutes: 120 },
+    ],
+    sleep_nights: [
+      { night: "2026-08-29", minutes: 480 },
+      { night: "2026-08-30", minutes: 420 },
+      { night: "2026-08-31", minutes: 360 },
+      { night: "2026-09-01", minutes: 480 },
+      { night: "2026-09-02", minutes: 480 },
+      { night: "2026-09-03", minutes: 480 },
+      { night: "2026-09-04", minutes: 480 },
+    ],
+  },
 };
 
 function stubFetch() {
@@ -101,6 +184,22 @@ function cardValue(label: string): string | undefined {
 }
 
 describe("the statistics page", () => {
+  it("shows the glance above the details", async () => {
+    stubFetch();
+
+    renderStatistics();
+
+    await waitFor(() => {
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+    });
+    // The streak reading: three days at the floor.
+    expect(screen.getByText("3 days")).toBeInTheDocument();
+    // The level badge of today's work (and of the month): at the floor.
+    expect(screen.getAllByText("At floor").length).toBeGreaterThan(0);
+    // The details section is period-labelled and below the glance.
+    expect(screen.getByText("Details, this week")).toBeInTheDocument();
+  });
+
   it("asks the API for the period in the URL", async () => {
     const calls = stubFetch();
 

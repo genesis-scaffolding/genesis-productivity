@@ -14,7 +14,12 @@ class TimeLogCategory(StrEnum):
     """
 
     WORK = "work"
-    PLAY = "play"
+    LEARNING = "learning"
     WORKOUT = "workout"
+    FAMILY = "family"
     PERSONAL = "personal"
+    HOUSEWORK = "housework"
+    BREAK = "break"
+    SLEEP = "sleep"
+    PLAY = "play"
     OTHER = "other"

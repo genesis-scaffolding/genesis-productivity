@@ -4,6 +4,11 @@ import type { TimeLogCategory } from "@/lib/focus";
 import { categoryLabel } from "@/lib/focus";
 import { CATEGORY_HEX, CATEGORY_ORDER } from "@/lib/categoryColors";
 import { formatMinutes } from "@/lib/format";
+import {
+  CHART_TOOLTIP_CONTENT_STYLE,
+  CHART_TOOLTIP_ITEM_STYLE,
+  CHART_TOOLTIP_LABEL_STYLE,
+} from "@/lib/scorecard";
 
 /**
  * The life-balance composition: the ten categories over the trailing
@@ -50,13 +55,10 @@ export function CompositionChart({
                 `${formatMinutes(Number(value))} (${Math.round(((Number(value) / total) * 100))}%)`,
                 categoryLabel(String(name)),
               ]}
-              contentStyle={{
-                background: "var(--panel)",
-                border: "1px solid var(--line)",
-                borderRadius: 8,
-                fontSize: 12,
-                color: "var(--ink)",
-              }}
+              contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+              itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+              labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+              wrapperStyle={{ zIndex: 10 }}
             />
           </PieChart>
         </ResponsiveContainer>

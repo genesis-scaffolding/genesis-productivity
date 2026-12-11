@@ -88,12 +88,14 @@ def xp_to_next_level(level: int, current_xp: int) -> int | None:
 def stat_from_session_category(category: TimeLogCategory) -> str | None:
     """Return the tier-1 stat mapping for a session category.
 
-    Returns ``None`` for PERSONAL / OTHER (caller falls through to
-    keyword inference). PLAY is included so the caller can apply
-    the negative delta formula in ``delta_from_session_duration``.
+    Returns ``None`` for the categories that carry no direct stat
+    (the caller falls through to keyword inference). PLAY is included
+    so the caller can apply the negative delta formula in
+    ``delta_from_session_duration``.
     """
     mapping = {
         TimeLogCategory.WORK: "discipline",
+        TimeLogCategory.LEARNING: "knowledge",
         TimeLogCategory.WORKOUT: "vitality",
         TimeLogCategory.PLAY: "discipline",
     }

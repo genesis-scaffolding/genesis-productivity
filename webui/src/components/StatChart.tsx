@@ -39,23 +39,44 @@ const LEFT_MARGIN = 44;
 const RIGHT_MARGIN = 8;
 
 /** The categories, in the order they are stacked. */
-const STACK_ORDER: ReadonlyArray<TimeLogCategory> = ["work", "play", "workout", "personal", "other"];
+const STACK_ORDER: ReadonlyArray<TimeLogCategory> = [
+  "work",
+  "learning",
+  "workout",
+  "family",
+  "personal",
+  "housework",
+  "break",
+  "sleep",
+  "play",
+  "other",
+];
 
 /** The fill of every category. The tailwind class, so dark mode works. */
 const CATEGORY_FILL: Record<string, string> = {
   work: "fill-brand",
-  play: "fill-sky-500",
+  learning: "fill-violet-500",
   workout: "fill-emerald-500",
+  family: "fill-rose-500",
   personal: "fill-amber-500",
+  housework: "fill-orange-600",
+  break: "fill-teal-400",
+  sleep: "fill-indigo-400",
+  play: "fill-sky-500",
   other: "fill-ink-muted",
 };
 
 /** The background of every category's legend swatch. */
 const CATEGORY_SWATCH: Record<string, string> = {
   work: "bg-brand",
-  play: "bg-sky-500",
+  learning: "bg-violet-500",
   workout: "bg-emerald-500",
+  family: "bg-rose-500",
   personal: "bg-amber-500",
+  housework: "bg-orange-600",
+  break: "bg-teal-400",
+  sleep: "bg-indigo-400",
+  play: "bg-sky-500",
   other: "bg-ink-muted",
 };
 

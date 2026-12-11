@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { setTaskStatusInCache, useProjects, type TaskOpenStatus } from "@/api/queries";
+import { useProjects, type TaskOpenStatus } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -305,7 +304,6 @@ export function TaskTable({
   // to this list and not to somewhere else.
   const location = useLocation();
 
-  const queryClient = useQueryClient();
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
   const toast = useToast();
@@ -364,58 +362,40 @@ export function TaskTable({
   }
 
   /**
-   * The complete control of a row: one action, optimistic.
+   * The complete control of a row: one action, the decision of which
+   * status the row moves to.
    *
-   * The tick writes the cache first, so the row re-renders as done in
-   * the same frame and does not wait for the server. The PATCH is
-   * sent, and the query is invalidated when it answers. A refused or
-   * failed request reverts the row to the status it had before the
-   * tick and names the task in a danger toast. Completing remembers
-   * the previous status; unticking restores it.
+   * The tick sends the patch `status: completed`; the untick sends
+   * the status the row had before the tick, remembered in the map
+   * when the tick went out (the server does not store it). The cache
+   * is not written here: the mutation writes it optimistically before
+   * the request and reverts it when the request is refused, for every
+   * field the patch touches. A refused request also names the task in
+   * a danger toast.
    */
   const completeTask = useCallback(
     function (task: TaskOut, complete: boolean) {
+      // A refused patch reverts on its own (the mutation's `onError`);
+      // what is left for the caller is to say so.
+      const refusal = {
+        onError: (error: unknown) => {
+          toast.push(error instanceof ApiError ? error.message : "The change was refused.", "danger");
+        },
+      };
       const current = task.status;
-      const now = new Date().toISOString();
       if (complete) {
         if (current === "completed" || current === "canceled") return;
         const was: TaskOpenStatus =
           current === "in-progress" ? "in-progress" : "needs-action";
         PREVIOUS_STATUS.set(task.uid, was);
-        setTaskStatusInCache(queryClient, task.uid, "completed", now);
-        updateTask.mutate(
-          { uid: task.uid, body: { status: "completed" } },
-          {
-            onError: (error) => {
-              PREVIOUS_STATUS.delete(task.uid);
-              setTaskStatusInCache(queryClient, task.uid, was, null);
-              toast.push(
-                error instanceof ApiError ? error.message : `Could not complete ${task.title}.`,
-                "danger",
-              );
-            },
-          },
-        );
+        updateTask.mutate({ uid: task.uid, body: { status: "completed" } }, refusal);
       } else {
         const was = PREVIOUS_STATUS.get(task.uid) ?? "needs-action";
         PREVIOUS_STATUS.delete(task.uid);
-        setTaskStatusInCache(queryClient, task.uid, was, null);
-        updateTask.mutate(
-          { uid: task.uid, body: { status: was } },
-          {
-            onError: (error) => {
-              setTaskStatusInCache(queryClient, task.uid, "completed", now);
-              PREVIOUS_STATUS.set(task.uid, was);
-              toast.push(
-                error instanceof ApiError ? error.message : `Could not reopen ${task.title}.`,
-                "danger",
-              );
-            },
-          },
-        );
+        updateTask.mutate({ uid: task.uid, body: { status: was } }, refusal);
       }
     },
-    [queryClient, updateTask, toast],
+    [updateTask, toast],
   );
 
   function toggleColumn(columnId: TaskColumnId, checked: boolean) {

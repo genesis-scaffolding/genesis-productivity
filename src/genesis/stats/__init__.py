@@ -35,10 +35,13 @@ from .facade import (
     duration_seconds,
     period_bounds,
 )
+from .scorecard import Scorecard, compute_scorecard
 from .store import (
     DayRow,
+    all_time_start_day,
     backfill,
     days_for_window,
+    earliest_activity_day,
     load_row,
     load_rows,
     mark_dirty,
@@ -69,4 +72,8 @@ __all__ = [
     "days_for_window",
     "backfill",
     "snapshot_etag",
+    "all_time_start_day",
+    "earliest_activity_day",
+    "Scorecard",
+    "compute_scorecard",
 ]

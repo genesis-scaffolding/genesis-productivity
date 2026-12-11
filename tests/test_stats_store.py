@@ -38,8 +38,8 @@ DAY_KEYS = [
     "countdown_session_count",
     "countup_session_count",
     "minutes_by_category",
-    "on_window_minutes",
-    "off_window_minutes",
+    "on_window_seconds",
+    "off_window_seconds",
     "first_work_session_start",
     "last_work_session_end",
     "unlinked_work_minutes",
@@ -192,8 +192,8 @@ def _full_row(day: date = date(2026, 9, 7)) -> DayRow:
         countdown_session_count=1,
         countup_session_count=1,
         minutes_by_category={**dict.fromkeys(TimeLogCategory, 0.0), TimeLogCategory.WORK: 1800.0},
-        on_window_minutes=1200.0,
-        off_window_minutes=600.0,
+        on_window_seconds=1200.0,
+        off_window_seconds=600.0,
         first_work_session_start="09:15",
         last_work_session_end="16:42",
         unlinked_work_minutes=300.0,
@@ -265,12 +265,12 @@ def test_roll_splits_a_midnight_straddling_session_across_two_day_files(data_dir
     assert d7.session_count == 1
     assert d8.session_count == 0
     # Work window: on+off equals the day's work total, on both days.
-    assert d7.on_window_minutes + d7.off_window_minutes == d7.minutes_by_category[TimeLogCategory.WORK]
-    assert d8.on_window_minutes + d8.off_window_minutes == d8.minutes_by_category[TimeLogCategory.WORK]
-    assert d7.on_window_minutes == 1800.0  # 15:30-16:00
-    assert d7.off_window_minutes == 28800.0  # 08:00-15:30 and 16:00-24:00
-    assert d8.on_window_minutes == 0.0  # 00:00-03:00 is off-window
-    assert d8.off_window_minutes == 10800.0
+    assert d7.on_window_seconds + d7.off_window_seconds == d7.minutes_by_category[TimeLogCategory.WORK]
+    assert d8.on_window_seconds + d8.off_window_seconds == d8.minutes_by_category[TimeLogCategory.WORK]
+    assert d7.on_window_seconds == 1800.0  # 15:30-16:00
+    assert d7.off_window_seconds == 28800.0  # 08:00-15:30 and 16:00-24:00
+    assert d8.on_window_seconds == 0.0  # 00:00-03:00 is off-window
+    assert d8.off_window_seconds == 10800.0
     # Work boundaries: the start lands on the start day, the end on the end day.
     assert d7.first_work_session_start == "15:30"
     assert d7.last_work_session_end is None
@@ -340,17 +340,17 @@ def test_roll_work_window_split_on_window_off_window(data_dir: Path) -> None:
         _entry("mixed", _utc(2026, 9, 7, 15, 30), _utc(2026, 9, 7, 16, 30), category=TimeLogCategory.WORK),
     ]
     d = roll_day(data_dir, _FakeFacade(entries), date(2026, 9, 7))
-    assert d.on_window_minutes == 3600.0 + 1800.0
-    assert d.off_window_minutes == 1800.0 + 1800.0
-    assert d.on_window_minutes + d.off_window_minutes == d.minutes_by_category[TimeLogCategory.WORK]
+    assert d.on_window_seconds == 3600.0 + 1800.0
+    assert d.off_window_seconds == 1800.0 + 1800.0
+    assert d.on_window_seconds + d.off_window_seconds == d.minutes_by_category[TimeLogCategory.WORK]
 
 
 def test_roll_non_work_session_off_window_does_not_move_off_window(data_dir: Path) -> None:
     entries = [_entry("p1", _utc(2026, 9, 7, 22, 0), _utc(2026, 9, 7, 23, 0), category=TimeLogCategory.PERSONAL)]
     d = roll_day(data_dir, _FakeFacade(entries), date(2026, 9, 7))
     assert d.minutes_by_category[TimeLogCategory.PERSONAL] == 3600.0
-    assert d.on_window_minutes == 0.0
-    assert d.off_window_minutes == 0.0
+    assert d.on_window_seconds == 0.0
+    assert d.off_window_seconds == 0.0
 
 
 def test_roll_unlinked_work_minutes_counts_only_work_without_task_id(data_dir: Path) -> None:
@@ -502,8 +502,8 @@ def test_days_for_window_rolls_missing_dirty_and_current_days(data_dir: Path) ->
 
     rows = days_for_window(data_dir, facade, date(2026, 9, 7), date(2026, 9, 10), now=now)
     assert set(rows) == {date(2026, 9, 7), date(2026, 9, 8), date(2026, 9, 9)}
-    # No file existed: all three days were rolled.
-    assert facade.list_time_log_calls == 3
+    # No file existed: all three days were rolled from a single fetch.
+    assert facade.list_time_log_calls == 1
     assert rows[date(2026, 9, 7)].session_count == 1
     assert rows[date(2026, 9, 8)].session_count == 0  # rolled zero row
 
@@ -522,7 +522,8 @@ def test_days_for_window_rolls_missing_dirty_and_current_days(data_dir: Path) ->
     mark_dirty(data_dir, _utc(2026, 9, 7, 10, 0))
     calls = facade.list_time_log_calls
     rows = days_for_window(data_dir, facade, date(2026, 9, 7), date(2026, 9, 10), now=now)
-    assert facade.list_time_log_calls - calls == 2  # 9/7 (dirty) and 9/9 (current)
+    # 9/7 (dirty) and 9/9 (current) re-roll from a single shared fetch.
+    assert facade.list_time_log_calls - calls == 1
     assert rows[date(2026, 9, 7)].session_count == 2
     stored = load_row(data_dir, date(2026, 9, 7))
     assert stored is not None
@@ -552,7 +553,7 @@ def test_days_for_window_rerolls_a_clean_day_when_the_etag_drifts(data_dir: Path
     assert stored is not None
     assert stored.collection_etag == "time-log:tl-1;tasks:tk-2"
 
-    # Stable again: the clean days are served from cache.
+    # Stable again: the clean days are served from cache, no fetch.
     calls = facade.list_time_log_calls
     rows = days_for_window(data_dir, facade, *window, now=now)
     assert facade.list_time_log_calls - calls == 0

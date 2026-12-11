@@ -90,9 +90,17 @@ def resolve_day(value: str | None, *, today: date) -> date | None:
 
 
 def resolve_moment(value: str | None, *, today: date) -> datetime | None:
-    """Resolve a fixture datetime: a relative day and a time of day."""
+    """Resolve a fixture datetime: a relative day and a time of day.
+
+    The value ``"now"`` resolves to the moment the seed runs, in local
+    time. It exists for sessions that must be live on the focus page
+    when the instance is viewed, whatever time of day the seed happens
+    to run.
+    """
     if value is None:
         return None
+    if value == "now":
+        return datetime.now().replace(microsecond=0)
     day_part, _, time_part = value.partition(" ")
     day = resolve_day(day_part, today=today)
     if day is None:
@@ -197,9 +205,18 @@ def seed(home: Path, fixture: dict) -> None:
     for key, value in dev_env(home).items():
         os.environ[key] = value
 
+    from genesis.category.enums import TimeLogCategory
     from genesis.configs import resolve_config_path
     from genesis.core.facade import Facade
-    from genesis.entities import ContactCreate, ProjectCreate, TaskCreate, TaskUpdate
+    from genesis.entities import (
+        ContactCreate,
+        ProjectCreate,
+        TaskCreate,
+        TaskUpdate,
+        TimeLogEntryCreate,
+        TimeLogMode,
+        TimeLogStatus,
+    )
     from genesis.entities.recurrence import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
     from genesis.journal.facade import Entry, EntryType
     from genesis.profile.paths import ProfileTarget
@@ -284,8 +301,33 @@ def seed(home: Path, fixture: dict) -> None:
         status = task.get("status")
         if status and status != "needs-action":
             facade.caldav.update_task(uid, TaskUpdate(status=status))
+        # A completed task gets its completion moment when the status
+        # update lands (apply_task_update stamps now_utc on the
+        # transition), so the statistics page has a count.
         tasks[task["key"]] = uid
     print(f"  {len(tasks)} tasks")
+
+    sessions = 0
+    for entry in fixture.get("time_log", []):
+        facade.caldav.create_time_log_entry(
+            TimeLogEntryCreate(
+                label=entry["label"],
+                start=resolve_moment(entry["start"], today=today),
+                due=resolve_moment(entry["due"], today=today) if entry.get("due") else None,
+                mode=TimeLogMode(entry["mode"]),
+                task_id=tasks.get(entry.get("task") or ""),
+                category=TimeLogCategory(entry.get("category", "other")),
+                status=TimeLogStatus(entry.get("status", "completed")),
+                # A completed session ends when it was stopped; the
+                # seed sets it from the due, so the statistics rollup
+                # sees the recorded duration (due - start, ADR-014).
+                completed_at=resolve_moment(entry["due"], today=today)
+                if entry.get("status", "completed") == "completed" and entry.get("due")
+                else None,
+            )
+        )
+        sessions += 1
+    print(f"  {sessions} time log sessions")
 
     contacts = 0
     for contact in fixture.get("contacts", []):

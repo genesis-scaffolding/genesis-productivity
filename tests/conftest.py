@@ -320,6 +320,22 @@ def _build_mock_facade() -> object:
 
             return self.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
 
+        def delete_task(self, uid, *, cancel_series: bool = False):
+            """Delete a task. Mirrors ``Facade.delete_task``.
+
+            The dirty-mark is a no-op in the mock (there is no stats
+            store); the delete itself is what the API asserts on.
+            """
+            return self.caldav.delete_task(uid, cancel_series=cancel_series)
+
+        def _mark_stats_dirty_safely(self, *moments):
+            """No-op in the mock: there is no stats day-store to mark.
+
+            The real facade marks the scorecard's day rows dirty here
+            (ADR-041); the mock has no file store, so it does nothing.
+            """
+            return None
+
         def stop_session(self, uid, *, completed_at, category=None):
             from genesis.notify import messages
 

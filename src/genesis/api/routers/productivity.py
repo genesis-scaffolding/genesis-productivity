@@ -844,7 +844,7 @@ def batch_delete_tasks(
     errors: list[TaskBatchErrorOut] = []
     for uid in body.uids:
         try:
-            removed = facade.caldav.delete_task(uid)
+            removed = facade.delete_task(uid)
         except ValueError as exc:
             errors.append(TaskBatchErrorOut(uid=uid, detail=str(exc)))
             continue
@@ -1143,7 +1143,7 @@ def delete_task(
     the series is cancelled in the same call.
     """
     facade = _facade(subject)
-    if not facade.caldav.delete_task(uid, cancel_series=cancel_series):
+    if not facade.delete_task(uid, cancel_series=cancel_series):
         raise HTTPException(status_code=404, detail="Task not found")
 
 

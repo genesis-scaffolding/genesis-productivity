@@ -2,11 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
+import { patchTaskInCache, taskAfterPatch } from "./queries";
 import type {
   BackupRestoreOut,
   BackupValidateOut,
   CategoryInferBody,
   CategoryInferOut,
+  CollectionPage,
   ContactCreateBody,
   ContactOut,
   ContactUpdateBody,
@@ -205,8 +207,20 @@ export function useCreateTask() {
  * Patch one task.
  *
  * The body follows the patch convention: an absent key is not
- * patched, an explicit `null` clears the field. The detail of the task
- * and the list are both invalidated.
+ * patched, an explicit `null` clears the field.
+ *
+ * The patch is optimistic, the way the framework does it: on start
+ * the cache is written with the task after the patch (every list that
+ * carries the task and the detail, in one call), so the row reads as
+ * changed in the same frame. The task the cache held is snapshotted,
+ * and when the request is refused the snapshot is put back: the row
+ * reverts, for every field the patch touched, not only the status.
+ * When it answers, the task's detail and its lists are invalidated
+ * and refetch, and the server's own record replaces the optimistic
+ * one.
+ *
+ * The write and the revert are the mutation's, not the caller's: the
+ * caller sends the patch, and the cache follows it on its own.
  */
 export function useUpdateTask() {
   const queryClient = useQueryClient();
@@ -214,8 +228,46 @@ export function useUpdateTask() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: TaskUpdateBody }) =>
       apiSend<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (_task, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(variables.uid) });
+    onMutate: async ({ uid, body }) => {
+      // The refetches of the task's lists and detail are dropped for
+      // the frame of the patch: they would overwrite the optimistic
+      // write before the request answers.
+      await queryClient.cancelQueries({ queryKey: queryKeys.tasks.all });
+
+      // The task the cache holds, from any list or the detail. This
+      // is what the revert puts back, so a refused patch puts the
+      // row the way it was, for every field it touched.
+      let previous: TaskOut | undefined;
+      for (const [, data] of queryClient.getQueriesData<CollectionPage<TaskOut>>({
+        queryKey: queryKeys.tasks.all,
+      })) {
+        if (!Array.isArray(data?.items)) continue;
+        const found = data.items.find((task) => task.uid === uid);
+        if (found) {
+          previous = found;
+          break;
+        }
+      }
+      previous ??= queryClient.getQueryData<TaskOut>(queryKeys.tasks.detail(uid));
+
+      if (previous) {
+        patchTaskInCache(queryClient, uid, taskAfterPatch(previous, body));
+      }
+
+      return { previous };
+    },
+    onError: (_error, variables, context) => {
+      // The request was refused: put the task back the way the cache
+      // held it. The optimistic write is gone, for every field.
+      if (context?.previous) {
+        patchTaskInCache(queryClient, variables.uid, context.previous);
+      }
+    },
+    onSettled: () => {
+      // Whether it answered or was refused, the cache settles on
+      // what the server holds: the task's lists and detail refetch.
+      // (A refused patch is already reverted in `onError`; the
+      // refetch then confirms it.)
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
     },
   });

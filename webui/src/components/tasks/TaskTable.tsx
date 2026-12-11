@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { useProjects } from "@/api/queries";
+import { setTaskStatusInCache, useProjects, type TaskOpenStatus } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -32,6 +33,18 @@ import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
+
+/**
+ * The status a task had before it was completed, by uid.
+ *
+ * The memory of the untick: a completed task comes back the way it
+ * was. It is a module map, not a component state: it is keyed by the
+ * task's uid, it is shared by every table on the screen, and it
+ * survives a remount, so completing a task, leaving the list and
+ * coming back still reopens it the way it was. A full refresh clears
+ * it, and the server state rebuilds it.
+ */
+const PREVIOUS_STATUS = new Map<string, TaskOpenStatus>();
 
 /**
  * The columns the table showed before every column was on by default.
@@ -292,6 +305,7 @@ export function TaskTable({
   // to this list and not to somewhere else.
   const location = useLocation();
 
+  const queryClient = useQueryClient();
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
   const toast = useToast();
@@ -349,6 +363,61 @@ export function TaskTable({
     );
   }
 
+  /**
+   * The complete control of a row: one action, optimistic.
+   *
+   * The tick writes the cache first, so the row re-renders as done in
+   * the same frame and does not wait for the server. The PATCH is
+   * sent, and the query is invalidated when it answers. A refused or
+   * failed request reverts the row to the status it had before the
+   * tick and names the task in a danger toast. Completing remembers
+   * the previous status; unticking restores it.
+   */
+  const completeTask = useCallback(
+    function (task: TaskOut, complete: boolean) {
+      const current = task.status;
+      const now = new Date().toISOString();
+      if (complete) {
+        if (current === "completed" || current === "canceled") return;
+        const was: TaskOpenStatus =
+          current === "in-progress" ? "in-progress" : "needs-action";
+        PREVIOUS_STATUS.set(task.uid, was);
+        setTaskStatusInCache(queryClient, task.uid, "completed", now);
+        updateTask.mutate(
+          { uid: task.uid, body: { status: "completed" } },
+          {
+            onError: (error) => {
+              PREVIOUS_STATUS.delete(task.uid);
+              setTaskStatusInCache(queryClient, task.uid, was, null);
+              toast.push(
+                error instanceof ApiError ? error.message : `Could not complete ${task.title}.`,
+                "danger",
+              );
+            },
+          },
+        );
+      } else {
+        const was = PREVIOUS_STATUS.get(task.uid) ?? "needs-action";
+        PREVIOUS_STATUS.delete(task.uid);
+        setTaskStatusInCache(queryClient, task.uid, was, null);
+        updateTask.mutate(
+          { uid: task.uid, body: { status: was } },
+          {
+            onError: (error) => {
+              setTaskStatusInCache(queryClient, task.uid, "completed", now);
+              PREVIOUS_STATUS.set(task.uid, was);
+              toast.push(
+                error instanceof ApiError ? error.message : `Could not reopen ${task.title}.`,
+                "danger",
+              );
+            },
+          },
+        );
+      }
+    },
+    [queryClient, updateTask, toast],
+  );
+
   function toggleColumn(columnId: TaskColumnId, checked: boolean) {
     const next = checked
       ? [...activeColumns, columnId].filter(
@@ -366,6 +435,7 @@ export function TaskTable({
         showProject: activeColumns.includes("project") && !hiddenColumns.includes("project"),
         onPatch: patch,
         openHref,
+        onComplete: completeTask,
       }),
     // The columns are rebuilt when the projects or the visible columns
     // change; the patch function is stable enough for the table.
@@ -435,6 +505,21 @@ export function TaskTable({
       {
         label: "Open",
         href: openHref(task),
+      },
+      // The row's checkbox is the complete control, so the selection
+      // has a home of its own in the menu: one tap adds the row. This
+      // is how a selection is started; once it is on, the menu goes
+      // quiet and the row's tap is how the selection is extended and
+      // a row is taken back.
+      {
+        label: effectiveSelectedIds.has(task.uid) ? "Remove from selection" : "Select",
+        icon: <Check aria-hidden="true" className="size-4" />,
+        onSelect: () => {
+          const next = new Set(effectiveSelectedIds);
+          if (next.has(task.uid)) next.delete(task.uid);
+          else next.add(task.uid);
+          changeSelection(next);
+        },
       },
       {
         label: "Focus",

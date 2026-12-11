@@ -60,6 +60,41 @@ export interface RowContext {
   selected: boolean;
   /** A selection is in progress. */
   selecting: boolean;
+  /**
+   * The row is done.
+   *
+   * A list whose rows have a done state (the tasks that are
+   * completed) marks it: the row's renders derive their appearance
+   * from it. Absent means the list has no done rows.
+   */
+  done?: boolean;
+}
+
+/**
+ * The complete control of a row.
+ *
+ * The row's checkbox is a status control, not a selection control:
+ * checked is the done state, and the tick handler is the list's. The
+ * task table supplies one; a list that only selects has none, and its
+ * checkbox stays the selection.
+ */
+export interface RowComplete<T> {
+  /** The row is done: the checkbox is checked. */
+  checked: (row: T) => boolean;
+  /**
+   * The control is inert.
+   *
+   * A row that cannot be done or undone (a canceled task) keeps the
+   * checkbox, and the checkbox cannot be toggled.
+   */
+  disabled?: (row: T) => boolean;
+  /**
+   * The tick.
+   *
+   * `complete` is the state the checkbox moves to, so the caller
+   * completes and restores from one call.
+   */
+  onToggle: (row: T, complete: boolean) => void;
 }
 
 /**
@@ -213,6 +248,17 @@ export interface Column<T> {
    * its own render when it needs one.
    */
   cardRender?: (row: T, ctx: RowContext) => ReactNode;
+  /**
+   * The row's complete control.
+   *
+   * The checkbox of the row is a status control, not a selection
+   * control: checked is the done state. The column that carries it
+   * is the row's identity, and the table draws the control in a
+   * strip of its own, as wide as the selection's, to the left of
+   * every column. A list that only selects carries none, and its
+   * checkbox stays the selection.
+   */
+  complete?: RowComplete<T>;
 }
 
 export interface DataTableProps<T> {
@@ -432,10 +478,47 @@ const CARD_GRID: Record<number, string> = {
  * table has the room it needs: a list is drawn as a table when its
  * container is at least this wide, and as cards when it is not.
  */
+/**
+ * A tap that lands on any of these is the element's own, not a tap on
+ * the row or the card that carries it. One rule, shared by the card's
+ * touch surface and the row's, so the two cannot drift apart: a tap on
+ * a link, a button, a field, a checkbox, a menu item, or anything that
+ * announces itself as one of those belongs to that thing.
+ *
+ * A disabled control is never the target of a tap: the browser does
+ * not fire a click on it, and while a selection is in progress the
+ * controls of a row are in any case pointer-transparent, so a tap on
+ * their place falls through to the row. That is what makes the row
+ * (or the card) one uniform select surface in the bulk-select mode.
+ */
+const TAP_OWNED_BY =
+  "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']";
+
+/**
+ * Does this tap belong to the row or the card, and not to a control in
+ * it? The tap is the surface's when it lands on plain text or padding,
+ * or on a disabled control. A tap that ends a text drag is not one:
+ * copying a range across rows would otherwise flip a row, so a tap with
+ * a live selection is dropped.
+ */
+function isSurfaceTap(event: { target: EventTarget | null }): boolean {
+  const target = event.target;
+  if (target instanceof HTMLElement && target.closest(TAP_OWNED_BY)) return false;
+  const selection = window.getSelection();
+  if (selection && selection.toString().length > 0) return false;
+  return true;
+}
+
 export function tableMinWidth<T>(columns: Array<Column<T>>, selectable: boolean): number | undefined {
+  // One strip at the left of the table, never two. The complete
+  // checkbox owns it when the list has one: the selection moves to
+  // the row's menu, and a second strip of checkboxes is a column the
+  // row does not need. A list that only selects keeps its strip.
+  const complete = columns.some((column) => column.complete !== undefined);
+  const strips = complete || selectable ? 1 : 0;
   const fixed = columns.reduce<number>(
     (sum, column) => sum + (column.width ?? 0),
-    selectable ? SELECTION_COLUMN_WIDTH_PX : 0,
+    strips * SELECTION_COLUMN_WIDTH_PX,
   );
   const flexible = columns.find((column) => column.flexible)?.minWidth ?? 0;
   const total = fixed + flexible;
@@ -518,6 +601,15 @@ export function DataTable<T>({
   const selected = selectedIds ?? new Set<string>();
   const pageIds = displayRows.map((row) => getRowId(row));
 
+  // The complete control of a row. The table draws it in a strip of
+  // its own, at the left of the table: the completion is what the
+  // reader does most, and it sits where the eye looks first. A list
+  // that only selects draws the selection's strip instead: one
+  // strip, never two.
+  const complete = columns.find((column) => column.complete !== undefined)?.complete;
+  const completeStrip = complete !== undefined;
+  const rowDone = (row: T): boolean => complete?.checked(row) ?? false;
+
   /**
    * The name of a row, for the selection's label.
    *
@@ -554,7 +646,7 @@ export function DataTable<T>({
   const stickyEdges = useMemo(() => {
     const left = new Map<string, number>();
     const right = new Map<string, number>();
-    let leftEdge = selectable ? SELECTION_COLUMN_WIDTH_PX : 0;
+    let leftEdge = (completeStrip || selectable) ? SELECTION_COLUMN_WIDTH_PX : 0;
     let rightEdge = 0;
     let flexibleSeen = false;
     for (const column of columns) {
@@ -588,8 +680,7 @@ export function DataTable<T>({
     // The columns' identity changes on every render, so the layout
     // is the dependency, not the array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stickyLayout, selectable]);
-
+  }, [stickyLayout, selectable, completeStrip]);
   /**
    * The style of a sticky cell.
    *
@@ -703,6 +794,9 @@ export function DataTable<T>({
   function renderCard(row: T) {
     const rowId = getRowId(row);
     const isSelected = selected.has(rowId);
+    // The row's context, for the renders: the done state sits
+    // beside the selection state, in one object.
+    const ctx = { selected: isSelected, selecting, done: rowDone(row) };
     return (
         <div
           key={rowId}
@@ -714,9 +808,12 @@ export function DataTable<T>({
             // grid of fields answers to the card's width and not
             // to the screen's.
             "@container/card",
-            // The card is the touch surface: a tap on anything
-            // that does nothing selects the row, and a tap on a
-            // link or a button does what it says.
+            // The card is the touch surface of a list that
+            // selects: a tap on anything that does nothing
+            // selects the row. A card whose checkbox is the
+            // complete control is still one: the checkbox is the
+            // checkbox, the menu is the menu, and the rest of the
+            // card is the selection.
             selectable && "cursor-pointer",
             isSelected && "border-brand bg-brand/5",
           )}
@@ -725,35 +822,41 @@ export function DataTable<T>({
               ? (event) => {
                   // A tap on something that does something is
                   // not a tap on the card.
-                  const target = event.target as HTMLElement;
-                  if (
-                    target.closest(
-                      "a, button, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']",
-                    )
-                  ) {
-                    return;
-                  }
+                  if (!isSurfaceTap(event)) return;
                   toggleRow(rowId, !isSelected);
                 }
               : undefined
           }
         >
-          <div className="flex items-start gap-2">
-            {/* The keyboard's way in.
-                It is out of the way for a finger - the card is
-                the touch surface - and it appears when it is
-                focused, so the card is still reachable without a
-                mouse.
+          <div className="flex gap-2">
+            {completeStrip && complete ? (
+              <div
+                className="card-complete flex shrink-0 items-center"
+              >
+                {/* The checkbox of the card is the complete
+                    control: visible, in its own column that runs
+                    the height of the card, and centered in it.
+                    The column is what the stretch gives it, and
+                    the center is what a checkbox in a card is.
 
-                It is not `sr-only`: that hides the element with a
-                clip, and unhiding it on focus also changed its
-                position, so the card grew and the title
-                rewrapped when the checkbox took the focus. It
-                stays where it is and only changes its opacity,
-                so the card never moves. It takes no pointer
-                events either, so a tap in its corner reaches
-                the card and does the same thing. */}
-            {selectable ? (
+                    The card's tap does not reach it: a tap on the
+                    checkbox completes the row, and the rest of
+                    the card selects it. While the selection is on,
+                    the box is pointer-transparent, so a tap on its
+                    place reaches the card and selects it. */}
+                <Checkbox
+                  className={cn(selecting && "pointer-events-none")}
+                  checked={rowDone(row)}
+                  disabled={selecting || (complete.disabled?.(row) ?? false)}
+                  onCheckedChange={(checked) => complete.onToggle(row, checked === true)}
+                  aria-label={
+                    rowDone(row)
+                      ? `Reopen ${rowLabel(row)}`
+                      : `Complete ${rowLabel(row)}`
+                  }
+                />
+              </div>
+            ) : selectable ? (
               <Checkbox
                 className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
                 checked={isSelected}
@@ -801,19 +904,13 @@ export function DataTable<T>({
                             title with a long word in it ran past
                             the card's edge. */}
                         <span className="min-w-0 break-words">
-                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
-                            selected: isSelected,
-                            selecting,
-                          })}
+                          {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
                         </span>
                       </Link>
                     ) : (
                       <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
                         <span className="min-w-0 break-words">
-                          {(headingColumn.cardRender ?? headingColumn.render)(row, {
-                            selected: isSelected,
-                            selecting,
-                          })}
+                          {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
                         </span>
                       </span>
                     )}
@@ -825,10 +922,7 @@ export function DataTable<T>({
                     the facts below. */}
                 {cornerColumn ? (
                   <div className="-mt-1 shrink-0">
-                    {(cornerColumn.cardRender ?? cornerColumn.render)(row, {
-                      selected: isSelected,
-                      selecting,
-                    })}
+                    {(cornerColumn.cardRender ?? cornerColumn.render)(row, ctx)}
                   </div>
                 ) : null}
               </div>
@@ -844,10 +938,7 @@ export function DataTable<T>({
                     // A fact that has nothing to say is not a
                     // fact: a card that says "(none)" in a pill
                     // is a card with a hole in it.
-                    const content = (column.cardRender ?? column.render)(row, {
-                      selected: isSelected,
-                      selecting,
-                    });
+                    const content = (column.cardRender ?? column.render)(row, ctx);
                     if (content === null || content === undefined || content === "") return null;
                     return <Pill key={column.id}>{content}</Pill>;
                   })}
@@ -880,10 +971,7 @@ export function DataTable<T>({
                     // A field that has nothing to say is not a
                     // field: a card that says "PROJECT" and then
                     // nothing is a card with a hole in it.
-                    const content = (column.cardRender ?? column.render)(row, {
-                      selected: isSelected,
-                      selecting,
-                    });
+                    const content = (column.cardRender ?? column.render)(row, ctx);
                     if (content === null || content === undefined || content === "") return null;
                     return (
                       <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
@@ -911,7 +999,14 @@ export function DataTable<T>({
           {caption ? <TableCaption>{caption}</TableCaption> : null}
           <TableHeader>
             <TableRow>
-              {selectable ? (
+              {completeStrip ? (
+                <TableHead
+                  className={cn(CELL_CLIP, CELL_STICKY, "z-20")}
+                  style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px`, position: "sticky", left: 0, zIndex: 20 }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              {!completeStrip && selectable ? (
                 <TableHead
                   className={cn(CELL_CLIP, CELL_STICKY, "z-20")}
                   style={{ width: `${SELECTION_COLUMN_WIDTH_PX}px`, position: "sticky", left: 0, zIndex: 20 }}
@@ -973,7 +1068,10 @@ export function DataTable<T>({
             {loading
               ? Array.from({ length: 5 }, (_, index) => (
                   <TableRow key={`skeleton-${index}`}>
-                    <TableCell className={CELL_CLIP} colSpan={columns.length + (selectable ? 1 : 0)}>
+                    <TableCell
+                      className={CELL_CLIP}
+                      colSpan={columns.length + (completeStrip || selectable ? 1 : 0)}
+                    >
                       <Skeleton className="h-5 w-full" />
                     </TableCell>
                   </TableRow>
@@ -986,8 +1084,76 @@ export function DataTable<T>({
                       key={rowId}
                       className="group/row"
                       data-state={isSelected ? "selected" : undefined}
+                      data-done={rowDone(row) ? "true" : undefined}
+                      // The row is the touch surface of a list that
+                      // selects, but only while the selection is on.
+                      // That is the whole of the bulk-select mode for
+                      // the table: a tap anywhere on a row selects it,
+                      // and everything else in the row is already quiet
+                      // (the title is a span, the tick boxes are
+                      // disabled, the menu is closed). The first pick
+                      // that starts the selection goes through the
+                      // menu or the page's select-all, and after that
+                      // it is tap tap tap. The card is armed from the
+                      // first tap; the table waits for the mode.
+                      onClick={
+                        selectable && selecting
+                          ? (event) => {
+                              if (!isSurfaceTap(event)) return;
+                              toggleRow(rowId, !isSelected);
+                            }
+                          : undefined
+                      }
                     >
-                      {selectable ? (
+                      {completeStrip && complete ? (
+                        <TableCell
+                          className={cn(
+                            CELL_CLIP,
+                            CELL_STICKY,
+                            "shadow-[6px_0_6px_-6px_rgb(0_0_0/0.15)]",
+                            "cursor-pointer",
+                            rowDone(row) && "text-ink-muted",
+                          )}
+                          style={{ position: "sticky", left: 0, zIndex: 10 }}
+                          // The cell is the touch surface, the way
+                          // the selection's cell is: the box keeps
+                          // its own size and the cell is the tap.
+                          // The completion is this cell's own
+                          // gesture: it stops here and does not
+                          // bubble to the row, so a tap on the cell
+                          // can never complete the task and select
+                          // the row at once.
+                          //
+                          // While the selection is on this is a
+                          // dead gesture, and the cell is just part
+                          // of the row. A tap on the cell's place
+                          // (on or off the box) reaches the row and
+                          // selects it: the checkbox itself is
+                          // pointer-transparent, and the cell is a
+                          // child of the row, so the tap bubbles to
+                          // the row's handler.
+                          onClick={(event) => {
+                            const target = event.target as HTMLElement;
+                            if (target.closest('[role="checkbox"]')) return;
+                            if (selecting) return;
+                            if (complete.disabled?.(row)) return;
+                            event.stopPropagation();
+                            complete.onToggle(row, !complete.checked(row));
+                          }}
+                        >
+                          <Checkbox
+                            className={cn(TABLE_CHECKBOX, selecting && "pointer-events-none")}
+                            checked={rowDone(row)}
+                            disabled={selecting || (complete.disabled?.(row) ?? false)}
+                            onCheckedChange={(checked) => complete.onToggle(row, checked === true)}
+                            aria-label={
+                              rowDone(row)
+                                ? `Reopen ${rowLabel(row)}`
+                                : `Complete ${rowLabel(row)}`
+                            }
+                          />
+                        </TableCell>
+                      ) : selectable ? (
                         <TableCell
                           className={cn(
                             CELL_CLIP,
@@ -1000,10 +1166,14 @@ export function DataTable<T>({
                           // keeps its own size, so on a touch device
                           // it would be a 16px target; the cell is
                           // 40px wide and the row is 65px tall. A tap
-                          // on the box is the box's own.
+                          // on the box is the box's own. This is the
+                          // canonical selection gesture for the row:
+                          // it stops here, so a list that also arms
+                          // the row cannot toggle twice.
                           onClick={(event) => {
                             const target = event.target as HTMLElement;
                             if (target.closest('[role="checkbox"]')) return;
+                            event.stopPropagation();
                             toggleRow(rowId, !isSelected);
                           }}
                         >
@@ -1024,6 +1194,7 @@ export function DataTable<T>({
                             column.wrap ? CELL_WRAP : CELL_CLIP,
                             stickyStyle(column) && CELL_STICKY,
                             stickyStyle(column) && stickyShadow(column),
+                            rowDone(row) && "text-ink-muted",
                           )}
                           style={stickyStyle(column)}
                         >
@@ -1060,10 +1231,10 @@ export function DataTable<T>({
                               className="w-full rounded-[var(--radius-sm)] py-0.5 text-left hover:bg-panel-muted"
                               onClick={() => startEdit(row, column)}
                             >
-                              {column.render(row, { selected: isSelected, selecting })}
+                              {column.render(row, { selected: isSelected, selecting, done: rowDone(row) })}
                             </button>
                           ) : (
-                            column.render(row, { selected: isSelected, selecting })
+                            column.render(row, { selected: isSelected, selecting, done: rowDone(row) })
                           )}
                         </TableCell>
                       ))}

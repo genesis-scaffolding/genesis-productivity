@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
 
@@ -25,6 +25,7 @@ import type {
   StatisticsOut,
   StatisticsPeriod,
   TaskOut,
+  TaskStatus,
   UserConfigDocument,
   XpCurveOut,
 } from "./types";
@@ -164,6 +165,53 @@ export function useTasksByIds(uids: string[]) {
   });
 }
 
+/**
+ * The statuses a task can be restored to.
+ *
+ * Completing a task remembers the status it had, so an untick puts
+ * the task back the way it was: `needs-action` or `in-progress`.
+ * `canceled` is not a status a task is restored to: it is a final
+ * state, and a canceled task does not come back from an untick.
+ */
+export type TaskOpenStatus = Extract<TaskStatus, "needs-action" | "in-progress">;
+
+/**
+ * The status of one task, written into every cache that holds it.
+ *
+ * The completion is optimistic: the tick writes the cache before the
+ * request answers, so the row re-renders in the same frame and does
+ * not wait for the server. Every list query that holds the task and
+ * the task's own detail learn about the status in one call.
+ */
+export function setTaskStatusInCache(
+  client: QueryClient,
+  uid: string,
+  status: TaskStatus,
+  completedAt: string | null,
+): void {
+  for (const [key, data] of client.getQueriesData<CollectionPage<TaskOut>>({
+    queryKey: queryKeys.tasks.all,
+  })) {
+    if (!Array.isArray(data?.items)) continue;
+    const item = data.items.find((task) => task.uid === uid);
+    if (item === undefined) continue;
+    client.setQueryData(key, {
+      ...data,
+      items: data.items.map((task) =>
+        task.uid === uid ? { ...task, status, completed_at: completedAt } : task,
+      ),
+    });
+  }
+  const detail = client.getQueryData<TaskOut>(queryKeys.tasks.detail(uid));
+  if (detail) {
+    client.setQueryData(queryKeys.tasks.detail(uid), {
+      ...detail,
+      status,
+      completed_at: completedAt,
+    });
+  }
+}
+
 /** The query of the task list: the filters, the sort and the page. */
 export interface TaskListQuery {
   /** The page size. */
@@ -190,6 +238,10 @@ export interface TaskListQuery {
   scheduled_start_start?: string;
   /** The end of the scheduled window (an ISO timestamp). */
   scheduled_start_end?: string;
+  /** The start of the completed window (an ISO timestamp). */
+  completed_at_start?: string;
+  /** The end of the completed window (an ISO timestamp). */
+  completed_at_end?: string;
 }
 
 /**
@@ -220,6 +272,10 @@ export function useTaskList(query: TaskListQuery) {
       scheduled_start: {
         start: query.scheduled_start_start,
         end: query.scheduled_start_end,
+      },
+      completed_at: {
+        start: query.completed_at_start,
+        end: query.completed_at_end,
       },
     },
   });

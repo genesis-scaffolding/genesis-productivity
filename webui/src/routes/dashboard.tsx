@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useJournalPeriod, useProjectList, useProjects, useTaskList, type TaskListQuery } from "@/api/queries";
+import type { CollectionPage, TaskOut } from "@/api/types";
 import { JournalEditor } from "@/components/JournalEditor";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
@@ -37,8 +38,24 @@ import { cn } from "@/lib/utils";
 /** The page size of every table on the page. */
 const PAGE_SIZE = DEFAULT_LIMIT;
 
-/** The open statuses: a closed task is not on the dashboard. */
+/** The open statuses: a task that is still work. */
 const OPEN_STATUSES = ["needs-action", "in-progress"];
+
+/** The completed-today window, as the API's datetime filter wants it:
+    from the start of today to the start of tomorrow. A task finished
+    earlier than today is not on the board: the board is the day's
+    work, and a wall of struck-through rows is noise, not progress. */
+function completedTodayWindow() {
+  return {
+    completed_at_start: startOfDay(today()),
+    completed_at_end: startOfDay(dayFromToday(1)),
+  };
+}
+
+/** The largest page the API answers. The completed-today list is
+    fetched in one page: a day's completions are few, and paging a
+    merged list is where rows get dropped. */
+const COMPLETED_PAGE_LIMIT = 500;
 
 /** The calendar day of a date, in the browser's timezone. */
 function toDay(date: Date): string {
@@ -71,37 +88,116 @@ function startOfDay(day: string): string {
 /** The query builder of one section of the dashboard. */
 type BuildQuery = (sort: SortSpec[], offset: number) => TaskListQuery;
 
-/** One section of the dashboard: its query, its sort and its page. */
+/**
+ * The order the API gives the section, for the merged page one.
+ *
+ * The open list and the completed list each arrive in the section's
+ * sort, but two sorted lists merged side by side are not sorted, so
+ * the merge is re-sorted here. The rules are the API's
+ * (`src/genesis/api/query.py`, `sort_items`): the levels in order, and
+ * a missing value sorts last in every direction, except a field with a
+ * real default, which sorts its missing value as that default (the
+ * priority's 5).
+ */
+function taskOrder(tasks: TaskOut[], sort: SortSpec[]): TaskOut[] {
+  // The fields whose null sorts as a real value (the API's
+  // `SORT_NONE_DEFAULTS`): the priority's null is a 5. Every other
+  // field sends its nulls to the end, in every direction.
+  const noneDefaults: Partial<Record<keyof TaskOut, string | number>> = {
+    priority: 5,
+  };
+  const ordered = [...tasks];
+  for (const level of [...sort].reverse()) {
+    const { field, direction } = level;
+    const desc = direction === "desc";
+    const key = field as keyof TaskOut;
+    const value = (task: TaskOut): string | number | null =>
+      task[key] as unknown as string | number | null;
+    const noneDefault = noneDefaults[key];
+    if (noneDefault !== undefined) {
+      ordered.sort((a, b) => {
+        const av = value(a) ?? noneDefault;
+        const bv = value(b) ?? noneDefault;
+        return av < bv ? (desc ? 1 : -1) : av > bv ? (desc ? -1 : 1) : 0;
+      });
+    } else {
+      const withValue = ordered.filter((t) => value(t) !== null);
+      const without = ordered.filter((t) => value(t) === null);
+      withValue.sort((a, b) => {
+        const av = value(a) as string | number;
+        const bv = value(b) as string | number;
+        return av < bv ? (desc ? 1 : -1) : av > bv ? (desc ? -1 : 1) : 0;
+      });
+      // The rows without a value come after every row that has one,
+      // in the order the less significant levels gave them.
+      ordered.length = 0;
+      ordered.push(...withValue, ...without);
+    }
+  }
+  return ordered;
+}
+
+/** One section of the dashboard: its queries, its sort and its page. */
 interface DashboardSection {
   sort: SortSpec[];
   setSort: (sort: SortSpec[]) => void;
   page: number;
   setPage: (page: number) => void;
-  rows: ReturnType<typeof useTaskList>["data"];
+  rows: CollectionPage<TaskOut> | undefined;
   total: number;
   loading: boolean;
 }
 
 /**
- * The state and the query of one section of the dashboard.
+ * The state and the queries of one section of the dashboard.
  *
- * The sort and the page are local state: the dashboard's URL carries
- * nothing, so there is nothing to make them linkable.
+ * The section is two queries of the API's own, the same window twice:
+ * the open work, paged the API's way, and the work completed today,
+ * in one page. The API cannot say "open, or completed today" in one
+ * query (the completed window pins the status to completed), so the
+ * page one of the section is the merge of the two, in the section's
+ * own order. The pages after the first are the open list's pages,
+ * untouched: a day's completions never span a page. The count is the
+ * sum of the two totals.
  */
 function useDashboardSection(defaultSort: SortSpec[], buildQuery: BuildQuery): DashboardSection {
   const [sort, setSort] = useState<SortSpec[]>(defaultSort);
   const [page, setPage] = useState(1);
 
-  const query = useTaskList(buildQuery(sort, (page - 1) * PAGE_SIZE));
+  const open = useTaskList(buildQuery(sort, (page - 1) * PAGE_SIZE));
+
+  // The same window, the completed-today only. The window is the
+  // section's: a task completed today that is not in the section
+  // (not assigned today or earlier, not due within the window,
+  // not scheduled in it) is not in the section.
+  const completed = useTaskList({
+    ...buildQuery(sort, 0),
+    limit: COMPLETED_PAGE_LIMIT,
+    status: ["completed"],
+    ...completedTodayWindow(),
+  });
+
+  const rows = useMemo<CollectionPage<TaskOut> | undefined>(() => {
+    const openPage = open.data;
+    if (!openPage) return undefined;
+    if (page !== 1) return openPage;
+    const done = completed.data?.items ?? [];
+    if (done.length === 0) return openPage;
+    return {
+      ...openPage,
+      items: taskOrder([...openPage.items, ...done], sort),
+      total: openPage.total + (completed.data?.total ?? 0),
+    };
+  }, [open.data, completed.data, page, sort]);
 
   return {
     sort,
     setSort,
     page,
     setPage,
-    rows: query.data,
-    total: query.data?.total ?? 0,
-    loading: query.isPending,
+    rows,
+    total: rows?.total ?? 0,
+    loading: open.isPending || (page === 1 && completed.isPending),
   };
 }
 
@@ -300,7 +396,7 @@ export function Dashboard() {
   });
   const activeProjects = projectsQuery.data?.total ?? 0;
 
-  // The assignments: assigned today or earlier, and still open.
+  // The assignments: assigned today or earlier, open or completed.
   const assignments = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
     limit: PAGE_SIZE,
     offset,

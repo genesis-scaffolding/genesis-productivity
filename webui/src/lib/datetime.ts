@@ -58,6 +58,23 @@ export function toLocalInput(value: string | Date | null | undefined): string {
 }
 
 /**
+ * The stored form of a deadline day.
+ *
+ * The API takes a day and stores it as the end of that day, in the
+ * browser's timezone, as a UTC timestamp. The client uses the same
+ * snap to write a patched deadline into the cache optimistically, so
+ * the value it shows is the value the server will answer with.
+ */
+export function deadlineDayToUtc(day: string | null | undefined): string | null {
+  if (!day) return null;
+  const match = DAY_PATTERN.exec(day.trim());
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59);
+  date.setFullYear(Number(match[1]));
+  return date.toISOString();
+}
+
+/**
  * Read a day input.
  *
  * The empty string is "no value": it gives `null`, which clears the

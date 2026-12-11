@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { TaskOut } from "@/api/types";
+import type { CollectionPage, TaskOut } from "@/api/types";
+import { queryKeys } from "@/api/keys";
+import { useTaskList } from "@/api/queries";
 import type { ViewChoice } from "@/lib/view-mode";
 import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
@@ -29,19 +31,24 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function task(uid: string, title: string, hardDeadline: string | null = null): TaskOut {
+function task(
+  uid: string,
+  title: string,
+  hardDeadline: string | null = null,
+  status: TaskOut["status"] = "needs-action",
+): TaskOut {
   return {
     uid,
     title,
     description: null,
-    status: "needs-action",
+    status,
     assigned_date: null,
     hard_deadline: hardDeadline,
     scheduled_start: null,
     duration_minutes: null,
     priority: 5,
     project_id: null,
-    completed_at: null,
+    completed_at: status === "completed" ? "2026-01-10T09:00:00Z" : null,
     created: null,
     modified: null,
     recurrence: null,
@@ -52,6 +59,9 @@ const TASKS: Record<string, TaskOut> = {
   "t-1": task("t-1", "One"),
   "t-2": task("t-2", "Two"),
   "t-3": task("t-3", "Three", "2026-01-15T12:00:00Z"),
+  "t-done": task("t-done", "A finished task", null, "completed"),
+  "t-canceled": task("t-canceled", "A canceled task", null, "canceled"),
+  "t-progress": task("t-progress", "A task in progress", null, "in-progress"),
 };
 
 /** The day of a deadline, as the table's dates write it. */
@@ -64,14 +74,32 @@ function renderTable(
   columns?: TaskColumnId[],
   selectable = true,
   view: ViewChoice = "auto",
+  options: { refusePatch?: boolean } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // A copy of the tasks, per render: the patch writes into it, and a
+  // test's completed task must not leak into the next test.
+  const tasks: Record<string, TaskOut> = Object.fromEntries(
+    Object.entries(TASKS).map(([uid, t]) => [uid, { ...t }]),
+  );
   const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
     const url = String(args[0]);
+    const init = args[1];
     if (url.startsWith("/api/v1/productivity/tasks/")) {
       const uid = decodeURIComponent(url.split("/").pop() ?? "");
-      const found = TASKS[uid];
+      const found = tasks[uid];
       if (!found) return jsonResponse({ detail: "not found" }, 404);
+      // The patch: the optimistic write is already in the cache, so
+      // the mock applies the body and answers with the row it holds.
+      if (init?.method === "PATCH") {
+        if (options.refusePatch) {
+          return jsonResponse({ detail: "The task cannot be completed." }, 409);
+        }
+        const body = JSON.parse(String(init.body)) as { status?: TaskOut["status"] };
+        const next = { ...found, status: body.status ?? found.status };
+        tasks[uid] = next;
+        return jsonResponse(next);
+      }
       return jsonResponse(found);
     }
     if (url.startsWith("/api/v1/productivity/projects")) {
@@ -114,6 +142,7 @@ function renderTable(
   );
 
   return {
+    client,
     fetchMock,
     /** The page changes: the rows change, the selection does not. */
     nextPage: (rows: TaskOut[]) =>
@@ -134,13 +163,188 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+describe("the complete control", () => {
+  /**
+   * The status of a task, as every list in the cache holds it.
+   *
+   * The list is what the table renders from, so it is the cache the
+   * optimistic write has to reach. The detail is not in the cache
+   * here (the page has not opened the task), so the list is the
+   * source of truth in the test.
+   */
+  function cachedStatus(client: QueryClient, uid: string): TaskOut["status"] | undefined {
+    for (const [, data] of client.getQueriesData<CollectionPage<TaskOut>>({
+      queryKey: queryKeys.tasks.all,
+    })) {
+      const item = (data?.items ?? []).find((candidate) => candidate.uid === uid);
+      if (item) return item.status;
+    }
+    return undefined;
+  }
+
+  /**
+   * A table that reads its rows from the query cache, the way the
+   * tasks page does: the optimistic write lands in the cache, and the
+   * table re-renders from it in the same frame.
+   */
+  function renderLiveTable(
+    rows: TaskOut[],
+    view: ViewChoice = "table",
+    options: { refusePatch?: boolean } = {},
+  ) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tasks: Record<string, TaskOut> = Object.fromEntries(
+      Object.entries(TASKS).map(([uid, t]) => [uid, { ...t }]),
+    );
+    const fetchMock = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => {
+      const url = String(args[0]);
+      const init = args[1];
+      if (url.startsWith("/api/v1/productivity/tasks?")) {
+        return jsonResponse({
+          items: rows.map((row) => ({ ...tasks[row.uid] })),
+          total: rows.length,
+          offset: 0,
+          limit: 50,
+        });
+      }
+      if (url.startsWith("/api/v1/productivity/tasks/")) {
+        const uid = decodeURIComponent(url.split("/").pop() ?? "");
+        const found = tasks[uid];
+        if (!found) return jsonResponse({ detail: "not found" }, 404);
+        if (init?.method === "PATCH") {
+          if (options.refusePatch) {
+            return jsonResponse({ detail: "The task cannot be completed." }, 409);
+          }
+          const body = JSON.parse(String(init.body)) as { status?: TaskOut["status"] };
+          const next: TaskOut = {
+            ...found,
+            status: body.status ?? found.status,
+            completed_at: body.status === "completed" ? "2026-12-11T10:00:00Z" : null,
+          };
+          tasks[uid] = next;
+          return jsonResponse(next);
+        }
+        return jsonResponse(found);
+      }
+      if (url.startsWith("/api/v1/productivity/projects")) {
+        return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    function Page() {
+      const query = useTaskList({ limit: 50, offset: 0, sort: [] });
+      return (
+        <TaskTable
+          rows={query.data?.items ?? []}
+          loading={query.isPending}
+          total={query.data?.total ?? 0}
+          page={1}
+          pageSize={50}
+          onPageChange={vi.fn()}
+          filters={EMPTY_FILTERS}
+          onFiltersChange={vi.fn()}
+          status={{ statuses: [], all: true }}
+          onStatusChange={vi.fn()}
+          sort={[]}
+          onSortChange={vi.fn()}
+          openHref={(row) => `/tasks/${encodeURIComponent(row.uid)}`}
+          selectable
+          view={view}
+        />
+      );
+    }
+
+    render(
+      <QueryClientProvider client={client}>
+        <LayoutProvider>
+          <ToastProvider>
+            <MemoryRouter>
+              <Page />
+            </MemoryRouter>
+          </ToastProvider>
+        </LayoutProvider>
+      </QueryClientProvider>,
+    );
+    return { client, fetchMock };
+  }
+
+  it("completes the row in the same frame, and the row reads as done", async () => {
+    const user = userEvent.setup();
+    const { client, fetchMock } = renderLiveTable([TASKS["t-1"] as TaskOut]);
+    await screen.findByRole("checkbox", { name: "Complete One" });
+
+    await user.click(screen.getByRole("checkbox", { name: "Complete One" }));
+
+    // The optimistic write is in the cache before the request answers:
+    // the list says completed, and the row re-renders from the cache
+    // in the same frame.
+    await waitFor(() => {
+      expect(cachedStatus(client, "t-1")).toBe("completed");
+      expect(screen.getByText("One").className).toContain("line-through");
+      expect(screen.getByRole("checkbox", { name: "Reopen One" })).toBeInTheDocument();
+    });
+
+    // And the request is the one that completes.
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (call) => String(call[0]).includes("/tasks/t-1") && call[1]?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("reopens the row to the status it had, when the tick is undone", async () => {
+    const user = userEvent.setup();
+    const { client } = renderLiveTable([TASKS["t-progress"] as TaskOut]);
+    await screen.findByRole("checkbox", { name: "Complete A task in progress" });
+
+    // The task is in progress. Complete it, and it comes back the way
+    // it was when the tick is undone.
+    await user.click(screen.getByRole("checkbox", { name: "Complete A task in progress" }));
+    expect(cachedStatus(client, "t-progress")).toBe("completed");
+
+    await user.click(await screen.findByRole("checkbox", { name: "Reopen A task in progress" }));
+    expect(cachedStatus(client, "t-progress")).toBe("in-progress");
+  });
+
+  it("leaves the canceled row inert: its checkbox cannot be toggled", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = renderLiveTable([TASKS["t-canceled"] as TaskOut]);
+
+    const checkbox = (await screen.findByRole("checkbox", { name: "Complete A canceled task" })) as HTMLElement;
+    expect(checkbox).toBeDisabled();
+
+    await user.click(checkbox).catch(() => undefined);
+    expect(fetchMock.mock.calls.some((call) => call[1]?.method === "PATCH")).toBe(false);
+  });
+
+  it("reverts the row and says so, when the patch is refused", async () => {
+    const user = userEvent.setup();
+    const { client } = renderLiveTable([TASKS["t-1"] as TaskOut], "table", { refusePatch: true });
+    await screen.findByRole("checkbox", { name: "Complete One" });
+
+    await user.click(screen.getByRole("checkbox", { name: "Complete One" }));
+
+    // The optimistic write is there for a frame, and the refusal puts
+    // the row back and names the problem.
+    await waitFor(() => {
+      expect(cachedStatus(client, "t-1")).toBe("needs-action");
+    });
+    await screen.findByText("The task cannot be completed.");
+  });
+});
+
 describe("the task table's selection", () => {
   it("names the row by its title, so the label says which task", () => {
     renderTable([TASKS["t-1"] as TaskOut]);
 
-    // "Select t-1" tells nobody which task; the label is the title.
-    expect(screen.getAllByLabelText("Select One").length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Select t-1")).toBeNull();
+    // The selection lives in the row's menu, and the menu names the
+    // row by its title: "t-1" tells nobody which task.
+    expect(screen.getAllByRole("button", { name: "The actions of One" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "The actions of t-1" })).toBeNull();
   });
 
   it("offers the row as a real link", async () => {
@@ -161,12 +365,11 @@ describe("the task table's selection", () => {
     const user = userEvent.setup();
     const { fetchMock, nextPage } = renderTable([TASKS["t-1"] as TaskOut]);
 
-    // Select the task of the first page. The table and the card
-    // layout both render the row, so there are two checkboxes. The
-    // label is the task's name, not its uid: "Select t-1" tells
-    // nobody which task.
-    const checkboxes = screen.getAllByLabelText("Select One");
-    await user.click(checkboxes[0] as HTMLElement);
+    // Select the task of the first page, from the row's menu: the
+    // row's checkbox is the complete control, and the selection has
+    // its home in the menu.
+    await user.click(screen.getAllByRole("button", { name: "The actions of One" })[0] as HTMLElement);
+    await user.click(await screen.findByRole("menuitem", { name: "Select" }));
 
     // The page changes: the task is not on it any more, but the
     // selection keeps it.
@@ -181,6 +384,25 @@ describe("the task table's selection", () => {
 
     expect(await screen.findByText("One")).toBeInTheDocument();
     expect(screen.getByText("(not on this page)")).toBeInTheDocument();
+  });
+
+  it("turns the complete tick boxes off while the selection is on", async () => {
+    const user = userEvent.setup();
+    renderTable([TASKS["t-1"] as TaskOut, TASKS["t-2"] as TaskOut]);
+
+    // Before the selection, the tick boxes are live.
+    expect(
+      screen.getByRole("checkbox", { name: "Complete One" }),
+    ).not.toBeDisabled();
+
+    // A selection is on, and the tapable things that are not the
+    // selection go quiet: the complete tick box is one of them, on
+    // every row, so a tap meant for a task cannot land on the tick.
+    await user.click(screen.getByRole("button", { name: "The actions of One" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Select" }));
+
+    expect(screen.getByRole("checkbox", { name: "Complete One" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Complete Two" })).toBeDisabled();
   });
 });
 
@@ -239,29 +461,34 @@ describe("the task table's cards", () => {
     expect(link.tagName).toBe("A");
   });
 
-  it("keeps the checkbox out of the way on the card: the card is the touch surface", () => {
+  it("carries the complete checkbox in a column of its own, centered on the card", () => {
     renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
-    const checkbox = card.querySelector("[role='checkbox']");
 
-    // The keyboard's way in: it is out of the way for a finger, and
-    // it does not take the pointer either, so a tap in its corner
-    // reaches the card.
-    expect(checkbox).not.toBeNull();
-    expect(checkbox?.className).toContain("opacity-0");
-    expect(checkbox?.className).toContain("pointer-events-none");
-    expect(checkbox?.className).toContain("focus-visible:opacity-100");
+    // The checkbox of the card is the complete control: visible, in
+    // its own column that runs the height of the card, and centered
+    // in it. It is not tucked away: a tap on it completes the row.
+    const checkbox = within(card).getByRole("checkbox", { name: "Complete One" });
+    expect(checkbox).toBeInTheDocument();
+    expect(checkbox.className).not.toContain("opacity-0");
+    expect(checkbox.className).not.toContain("pointer-events-none");
+
+    // The column carries the center, and it stretches with the card.
+    const column = checkbox.parentElement as HTMLElement;
+    expect(column.className).toContain("items-center");
   });
 
-  it("selects the card when a part of it that does nothing is tapped", async () => {
+  it("selects the card when a part of it that does nothing is tapped: the tap is the selection", async () => {
     const user = userEvent.setup();
     renderTable([TASKS["t-1"] as TaskOut], undefined, true, "cards");
 
     const card = screen.getByRole("heading", { name: "One" }).closest("[role='listitem']") as HTMLElement;
     expect(card.getAttribute("data-selected")).toBeNull();
 
-    // The status pill: it does nothing, so the tap is on the card.
+    // The status pill: it does nothing, and the card is the touch
+    // surface of the selection, so the tap selects the row. The
+    // complete is the checkbox, and the selection is the card.
     await user.click(within(card).getByText("Needs action"));
 
     expect(card.getAttribute("data-selected")).toBe("true");

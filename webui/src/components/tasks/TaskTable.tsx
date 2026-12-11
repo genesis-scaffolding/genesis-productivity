@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pencil, Play, SquarePen, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, Pencil, Play, SquarePen, Trash2 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/mutations";
-import { useProjects } from "@/api/queries";
+import { useProjects, type TaskOpenStatus } from "@/api/queries";
 import type { TaskOut, TaskUpdateBody } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
@@ -32,6 +32,18 @@ import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
+
+/**
+ * The status a task had before it was completed, by uid.
+ *
+ * The memory of the untick: a completed task comes back the way it
+ * was. It is a module map, not a component state: it is keyed by the
+ * task's uid, it is shared by every table on the screen, and it
+ * survives a remount, so completing a task, leaving the list and
+ * coming back still reopens it the way it was. A full refresh clears
+ * it, and the server state rebuilds it.
+ */
+const PREVIOUS_STATUS = new Map<string, TaskOpenStatus>();
 
 /**
  * The columns the table showed before every column was on by default.
@@ -349,6 +361,43 @@ export function TaskTable({
     );
   }
 
+  /**
+   * The complete control of a row: one action, the decision of which
+   * status the row moves to.
+   *
+   * The tick sends the patch `status: completed`; the untick sends
+   * the status the row had before the tick, remembered in the map
+   * when the tick went out (the server does not store it). The cache
+   * is not written here: the mutation writes it optimistically before
+   * the request and reverts it when the request is refused, for every
+   * field the patch touches. A refused request also names the task in
+   * a danger toast.
+   */
+  const completeTask = useCallback(
+    function (task: TaskOut, complete: boolean) {
+      // A refused patch reverts on its own (the mutation's `onError`);
+      // what is left for the caller is to say so.
+      const refusal = {
+        onError: (error: unknown) => {
+          toast.push(error instanceof ApiError ? error.message : "The change was refused.", "danger");
+        },
+      };
+      const current = task.status;
+      if (complete) {
+        if (current === "completed" || current === "canceled") return;
+        const was: TaskOpenStatus =
+          current === "in-progress" ? "in-progress" : "needs-action";
+        PREVIOUS_STATUS.set(task.uid, was);
+        updateTask.mutate({ uid: task.uid, body: { status: "completed" } }, refusal);
+      } else {
+        const was = PREVIOUS_STATUS.get(task.uid) ?? "needs-action";
+        PREVIOUS_STATUS.delete(task.uid);
+        updateTask.mutate({ uid: task.uid, body: { status: was } }, refusal);
+      }
+    },
+    [updateTask, toast],
+  );
+
   function toggleColumn(columnId: TaskColumnId, checked: boolean) {
     const next = checked
       ? [...activeColumns, columnId].filter(
@@ -366,6 +415,7 @@ export function TaskTable({
         showProject: activeColumns.includes("project") && !hiddenColumns.includes("project"),
         onPatch: patch,
         openHref,
+        onComplete: completeTask,
       }),
     // The columns are rebuilt when the projects or the visible columns
     // change; the patch function is stable enough for the table.
@@ -435,6 +485,21 @@ export function TaskTable({
       {
         label: "Open",
         href: openHref(task),
+      },
+      // The row's checkbox is the complete control, so the selection
+      // has a home of its own in the menu: one tap adds the row. This
+      // is how a selection is started; once it is on, the menu goes
+      // quiet and the row's tap is how the selection is extended and
+      // a row is taken back.
+      {
+        label: effectiveSelectedIds.has(task.uid) ? "Remove from selection" : "Select",
+        icon: <Check aria-hidden="true" className="size-4" />,
+        onSelect: () => {
+          const next = new Set(effectiveSelectedIds);
+          if (next.has(task.uid)) next.delete(task.uid);
+          else next.add(task.uid);
+          changeSelection(next);
+        },
       },
       {
         label: "Focus",

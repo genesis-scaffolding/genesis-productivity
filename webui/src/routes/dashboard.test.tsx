@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import type { TaskOut } from "@/api/types";
@@ -60,12 +60,23 @@ const APPOINTMENT: TaskOut = { ...TASK, uid: "t-appointment", title: "See the de
 /** The task of the second page of the assignments section. */
 const SECOND_PAGE: TaskOut = { ...TASK, uid: "t-second", title: "Book the flight" };
 
+/** A task completed today, so it is on the board, crossed out. */
+const COMPLETED_TODAY: TaskOut = {
+  ...TASK,
+  uid: "t-completed",
+  title: "Renew the passport",
+  status: "completed",
+  assigned_date: "2026-09-15",
+  completed_at: "2026-12-11T08:00:00.000Z",
+};
+
 /** The tasks by their uid: the bar reads the ones it cannot see. */
 const TASKS_BY_UID: Record<string, TaskOut> = {
   [ASSIGNMENT.uid]: ASSIGNMENT,
   [DEADLINE.uid]: DEADLINE,
   [APPOINTMENT.uid]: APPOINTMENT,
   [SECOND_PAGE.uid]: SECOND_PAGE,
+  [COMPLETED_TODAY.uid]: COMPLETED_TODAY,
 };
 
 /** The rows a window of the dashboard answers with. */
@@ -80,6 +91,11 @@ interface Windows {
   appointments?: TaskOut[];
   /** The number of rows that match the assignments window. */
   assignmentsTotal?: number;
+  /** The rows completed today, for the merged page one. Shared by
+      every section's completed-today query. */
+  completed?: TaskOut[];
+  /** The number of rows completed today. */
+  completedTotal?: number;
 }
 
 function stubFetch(windows: Windows = {}) {
@@ -95,6 +111,16 @@ function stubFetch(windows: Windows = {}) {
       return jsonResponse({ detail: "not found" }, 404);
     }
     if (url.startsWith("/api/v1/productivity/tasks")) {
+      // The completed-today list of a section: the same window, the
+      // completed status only, in one page. It is answered on its own,
+      // before the open-window branches, because it carries the same
+      // window params and would otherwise be answered as the open
+      // list.
+      if (url.includes("completed_at_start")) {
+        const items = windows.completed ?? [];
+        const total = windows.completedTotal ?? 0;
+        return jsonResponse({ items, total, offset: 0, limit: 500 });
+      }
       // Every window is a query of its own, and each one answers
       // with its own total.
       const total = url.includes("assigned_date_end")
@@ -172,16 +198,28 @@ function row(of: HTMLElement, title: string): HTMLElement {
   return found;
 }
 
-/** The checkbox of the task with this title, in the section. */
-function checkbox(of: HTMLElement, title: string): HTMLElement {
-  const found = within(row(of, title)).getAllByRole("checkbox")[0];
-  if (!found) throw new Error(`the row of ${title} has no checkbox`);
-  return found;
-}
-
 /** The task with this title is selected in the section. */
 function isSelected(of: HTMLElement, title: string): boolean {
   return row(of, title).getAttribute("data-state") === "selected";
+}
+
+/**
+ * Add the task with this title to the selection.
+ *
+ * The first pick goes through the row's menu: the set is empty, the
+ * selection is not on, and the menu is the only door into it. After
+ * that the selection is on and the menu goes quiet, so a row that is
+ * already selected is added by a tap on the row itself: that is the
+ * bulk-select mode, and it is what this helper is reaching for.
+ */
+async function selectRow(user: UserEvent, of: HTMLElement, title: string) {
+  const rowEl = row(of, title);
+  if ((await screen.findAllByRole("row", { hidden: true })).some((r) => r.getAttribute("data-state") === "selected")) {
+    await user.click(rowEl);
+    return;
+  }
+  await user.click(within(rowEl).getByRole("button", { name: `The actions of ${title}` }));
+  await user.click(await screen.findByRole("menuitem", { name: "Select" }));
 }
 
 /** The bulk bars on the page. */
@@ -238,11 +276,21 @@ describe("the dashboard", () => {
     expect(taskCalls.some((url) => url.includes("scheduled_start_start"))).toBe(true);
     expect(taskCalls.some((url) => url.includes("scheduled_start_end"))).toBe(true);
 
-    // Every one of them carries the API's own filters: the open
-    // statuses and the page.
-    for (const call of taskCalls) {
+    // The completed-today list is its own query, per section: the same
+    // window, the completed status only, in one page.
+    const completedCalls = taskCalls.filter((url) => url.includes("completed_at_start"));
+    expect(completedCalls.length).toBe(3);
+    for (const call of completedCalls) {
+      expect(call).toContain("status=completed");
+      expect(call).toContain("limit=500");
+    }
+
+    // The open lists carry the API's own filters: the open statuses and
+    // the page.
+    for (const call of taskCalls.filter((url) => !url.includes("completed_at_start"))) {
       expect(call).toContain("status=needs-action");
       expect(call).toContain("status=in-progress");
+      expect(call).not.toContain("status=completed");
       expect(call).toContain("limit=50");
     }
   });
@@ -260,6 +308,67 @@ describe("the dashboard", () => {
     expect(cardValue("Deadlines")).toBe("5");
     expect(cardValue("Appointments")).toBe("7");
     expect(cardValue("Projects")).toBe("2");
+  });
+
+  it("shows the work completed today, crossed out, in the section", async () => {
+    // One open task in the assignments window, and one task completed
+    // today. The section is the open list plus the completed-today,
+    // so it shows two, and the count is the sum of the two totals.
+    stubFetch({
+      assignments: [ASSIGNMENT],
+      assignmentsTotal: 1,
+      completed: [COMPLETED_TODAY],
+      completedTotal: 1,
+    });
+    renderDashboard();
+
+    const sectionEl = await screen.findByRole("heading", { name: /Active assignments/ }).then((h) =>
+      h.closest("section") as HTMLElement,
+    );
+
+    // The completed task is on the page, in the section.
+    await waitFor(() => {
+      expect(within(sectionEl).getByText("Renew the passport")).toBeInTheDocument();
+    });
+    // It reads as done: the status badge says completed.
+    expect(within(sectionEl).getByText("Completed")).toBeInTheDocument();
+
+    // The count is the sum of the open total and the completed-today
+    // total: one plus one is two, not the one open row that arrived.
+    expect(within(sectionEl).getByText(/Active assignments \(2\)/)).toBeInTheDocument();
+  });
+
+  it("sorts the completed-today into the section's own order", async () => {
+    // Two open tasks and one completed-today. The section's sort is
+    // assigned_date ascending, so the completed task (assigned
+    // 2026-09-15) lands between them, not appended at the end.
+    const earlier: TaskOut = { ...ASSIGNMENT, uid: "t-early", title: "Early one", assigned_date: "2026-09-01" };
+    const later: TaskOut = { ...ASSIGNMENT, uid: "t-late", title: "Late one", assigned_date: "2026-09-20" };
+    const done: TaskOut = { ...COMPLETED_TODAY, uid: "t-done2", title: "Done in between", assigned_date: "2026-09-15" };
+    stubFetch({
+      assignments: [later, earlier],
+      assignmentsTotal: 2,
+      completed: [done],
+      completedTotal: 1,
+    });
+    renderDashboard();
+
+    const sectionEl = await screen.findByRole("heading", { name: /Active assignments/ }).then((h) =>
+      h.closest("section") as HTMLElement,
+    );
+    await waitFor(() => {
+      expect(within(sectionEl).getByText("Done in between")).toBeInTheDocument();
+    });
+
+    // The rows, in the order the page shows them: assigned date
+    // ascending, the completed task in the middle.
+    const texts = within(sectionEl)
+      .getAllByRole("row")
+      .map((r) => r.textContent ?? "");
+    const position = (name: string) => texts.findIndex((text) => text.includes(name));
+    expect(position("Early one")).toBeGreaterThanOrEqual(0);
+    expect(position("Early one")).toBeLessThan(position("Done in between"));
+    expect(position("Done in between")).toBeLessThan(position("Late one"));
   });
 
   it("asks the API for the active projects with the status filter", async () => {
@@ -302,8 +411,8 @@ describe("the dashboard's selection", () => {
       expect(row(section("Deadlines"), DEADLINE.title)).toBeInTheDocument();
     });
 
-    // Select the task in the first section.
-    await user.click(checkbox(section("Active assignments"), ASSIGNMENT.title));
+    // Select the task in the first section, from the row's menu.
+    await selectRow(user, section("Active assignments"), ASSIGNMENT.title);
 
     // The selection is the page's: the same task is selected in the
     // other section too, because it is the same task.
@@ -333,8 +442,8 @@ describe("the dashboard's selection", () => {
     });
 
     // A task in the first section, and a task in the second.
-    await user.click(checkbox(section("Active assignments"), ASSIGNMENT.title));
-    await user.click(checkbox(section("Deadlines"), DEADLINE.title));
+    await selectRow(user, section("Active assignments"), ASSIGNMENT.title);
+    await selectRow(user, section("Deadlines"), DEADLINE.title);
 
     // One bar: the bar is fixed to the bottom of the screen, so two
     // of them would cover each other.
@@ -361,8 +470,8 @@ describe("the dashboard's selection", () => {
       expect(row(section("Deadlines"), DEADLINE.title)).toBeInTheDocument();
     });
 
-    await user.click(checkbox(section("Active assignments"), ASSIGNMENT.title));
-    await user.click(checkbox(section("Deadlines"), DEADLINE.title));
+    await selectRow(user, section("Active assignments"), ASSIGNMENT.title);
+    await selectRow(user, section("Deadlines"), DEADLINE.title);
 
     // The one bar lists the tasks of the page.
     await user.click(screen.getByRole("button", { name: "Show" }));
@@ -398,8 +507,8 @@ describe("the dashboard's selection", () => {
     });
 
     // Select a task of the first section, and one of the second.
-    await user.click(checkbox(section("Active assignments"), ASSIGNMENT.title));
-    await user.click(checkbox(section("Deadlines"), DEADLINE.title));
+    await selectRow(user, section("Active assignments"), ASSIGNMENT.title);
+    await selectRow(user, section("Deadlines"), DEADLINE.title);
 
     // The first section goes to its next page: the selected task is
     // not on the screen any more, but the selection keeps it.

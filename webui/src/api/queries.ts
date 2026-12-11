@@ -1,5 +1,6 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { deadlineDayToUtc } from "@/lib/datetime";
 import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
 
 import { apiFetch, apiFetchUnversioned } from "./client";
@@ -25,6 +26,8 @@ import type {
   StatisticsOut,
   StatisticsPeriod,
   TaskOut,
+  TaskStatus,
+  TaskUpdateBody,
   UserConfigDocument,
   XpCurveOut,
 } from "./types";
@@ -164,6 +167,83 @@ export function useTasksByIds(uids: string[]) {
   });
 }
 
+/**
+ * The statuses a task can be restored to.
+ *
+ * Completing a task remembers the status it had, so an untick puts
+ * the task back the way it was: `needs-action` or `in-progress`.
+ * `canceled` is not a status a task is restored to: it is a final
+ * state, and a canceled task does not come back from an untick.
+ */
+export type TaskOpenStatus = Extract<TaskStatus, "needs-action" | "in-progress">;
+
+/**
+ * The task after a patch: the patch's fields applied to the task the
+ * cache holds, the way the server applies them.
+ *
+ * This is the client's mirror of the server's update
+ * (`apply_task_update`), so the optimistic write can show what the
+ * server will answer with. The rules it follows:
+ *
+ * - The patch's fields overwrite the task's; a field the patch does
+ *   not send keeps the task's value; an explicit `null` clears it.
+ * - `hard_deadline_date` is a day, stored as the end of the day, the
+ *   way the API snaps it (`src/genesis/core/deadlines.py`).
+ * - The status is the one that owns `completed_at`: a move into
+ *   completed stamps it, when it is not set yet, and a move out
+ *   clears it. A patch that does not touch the status leaves the
+ *   time alone.
+ * - `modified` is the patch's: the task was just changed, and the
+ *   server will answer with its own stamp, which the refetch brings.
+ */
+export function taskAfterPatch(task: TaskOut, body: TaskUpdateBody): TaskOut {
+  const now = new Date().toISOString();
+  const next: TaskOut = { ...task };
+
+  if (body.title !== undefined && body.title !== null) next.title = body.title;
+  if (body.description !== undefined) next.description = body.description;
+  if (body.assigned_date !== undefined) next.assigned_date = body.assigned_date;
+  if (body.scheduled_start !== undefined) next.scheduled_start = body.scheduled_start;
+  if (body.duration_minutes !== undefined) next.duration_minutes = body.duration_minutes;
+  if (body.priority !== undefined) next.priority = body.priority;
+  if (body.project_id !== undefined) next.project_id = body.project_id;
+  if (body.hard_deadline_date !== undefined) next.hard_deadline = deadlineDayToUtc(body.hard_deadline_date);
+  if (body.status !== undefined && body.status !== null) {
+    if (body.status === "completed" && task.completed_at === null) next.completed_at = now;
+    if (body.status !== "completed" && task.completed_at !== null) next.completed_at = null;
+    next.status = body.status;
+  }
+
+  next.modified = now;
+  return next;
+}
+
+/**
+ * One task, written into every cache that holds it.
+ *
+ * The optimistic write of a task's patch: every list query that
+ * carries the task, and the task's own detail, learn about it in one
+ * call, and the rows re-render in the same frame, without a refetch.
+ * A list that does not carry the task is left alone, and every other
+ * task in the lists is left as it is.
+ */
+export function patchTaskInCache(client: QueryClient, uid: string, patched: TaskOut): void {
+  for (const [key, data] of client.getQueriesData<CollectionPage<TaskOut>>({
+    queryKey: queryKeys.tasks.all,
+  })) {
+    if (!Array.isArray(data?.items)) continue;
+    if (!data.items.some((task) => task.uid === uid)) continue;
+    client.setQueryData(key, {
+      ...data,
+      items: data.items.map((task) => (task.uid === uid ? patched : task)),
+    });
+  }
+  const detail = client.getQueryData<TaskOut>(queryKeys.tasks.detail(uid));
+  if (detail) {
+    client.setQueryData(queryKeys.tasks.detail(uid), patched);
+  }
+}
+
 /** The query of the task list: the filters, the sort and the page. */
 export interface TaskListQuery {
   /** The page size. */
@@ -190,6 +270,10 @@ export interface TaskListQuery {
   scheduled_start_start?: string;
   /** The end of the scheduled window (an ISO timestamp). */
   scheduled_start_end?: string;
+  /** The start of the completed window (an ISO timestamp). */
+  completed_at_start?: string;
+  /** The end of the completed window (an ISO timestamp). */
+  completed_at_end?: string;
 }
 
 /**
@@ -220,6 +304,10 @@ export function useTaskList(query: TaskListQuery) {
       scheduled_start: {
         start: query.scheduled_start_start,
         end: query.scheduled_start_end,
+      },
+      completed_at: {
+        start: query.completed_at_start,
+        end: query.completed_at_end,
       },
     },
   });

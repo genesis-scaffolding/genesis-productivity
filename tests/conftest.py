@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import urllib.error
 import urllib.request
 from collections.abc import Generator
@@ -108,10 +109,26 @@ def _build_mock_facade() -> object:
         tests can flip ``game.enabled`` in place."""
 
         def __init__(self) -> None:
+            import tempfile
+            from pathlib import Path
+
             from genesis.configs import GameConfig, RecurrenceConfig
 
             self.game = GameConfig(enabled=True)
             self.recurrence = RecurrenceConfig()
+            # A per-mock temp dir for the scorecard's day-row store. Each
+            # test gets a fresh mock, so the dir is unique and isolated.
+            self._data_dir = Path(tempfile.mkdtemp(prefix="genesis-stats-"))
+
+        @property
+        def paths(self):
+            # Minimal stand-in exposing ``paths.data`` (the per-user data
+            # dir) that the statistics endpoint reads the day rows from.
+            return types.SimpleNamespace(data=self._data_dir)
+
+        @property
+        def user(self) -> str:
+            return "default"
 
     class _MockNotify:
         """Records the notifications the facade sends.

@@ -24,7 +24,7 @@ The roll reproduces the attribution and duration rules of
   **end day** (the day of ``due``), and its count is attributed to the
   end day too. Its minutes go to ``minutes_by_category["sleep"]`` on
   the end day only.
-- ``on_window_minutes`` / ``off_window_minutes`` are computed over
+- ``on_window_seconds`` / ``off_window_seconds`` are computed over
   **work sessions only**, per day fragment, against the 08:00-16:00
   local race window. They sum to the day's ``minutes_by_category["work"]``.
 - All day attribution is on the **local** day (``genesis.tz.to_local``);
@@ -58,7 +58,7 @@ from ..category.enums import TimeLogCategory
 from ..entities import Task, TaskStatus, TimeLogEntry, TimeLogMode
 from ..tz import to_local
 
-#: The race window for ``on_window_minutes`` / ``off_window_minutes``:
+#: The race window for ``on_window_seconds`` / ``off_window_seconds``:
 #: 08:00-16:00 local.
 WINDOW_START = time(8, 0)
 WINDOW_END = time(16, 0)
@@ -102,8 +102,8 @@ class DayRow:
     minutes_by_category: dict[TimeLogCategory, float] = field(
         default_factory=lambda: dict.fromkeys(TimeLogCategory, 0.0)
     )
-    on_window_minutes: float = 0.0
-    off_window_minutes: float = 0.0
+    on_window_seconds: float = 0.0
+    off_window_seconds: float = 0.0
     first_work_session_start: str | None = None
     last_work_session_end: str | None = None
     unlinked_work_minutes: float = 0.0
@@ -150,8 +150,8 @@ def _row_to_dict(row: DayRow) -> dict:
         "minutes_by_category": {
             cat.value: row.minutes_by_category.get(cat, 0.0) for cat in TimeLogCategory
         },
-        "on_window_minutes": row.on_window_minutes,
-        "off_window_minutes": row.off_window_minutes,
+        "on_window_seconds": row.on_window_seconds,
+        "off_window_seconds": row.off_window_seconds,
         "first_work_session_start": row.first_work_session_start,
         "last_work_session_end": row.last_work_session_end,
         "unlinked_work_minutes": row.unlinked_work_minutes,
@@ -175,8 +175,8 @@ def _dict_to_row(d: dict) -> DayRow:
         countdown_session_count=d.get("countdown_session_count", 0),
         countup_session_count=d.get("countup_session_count", 0),
         minutes_by_category={TimeLogCategory(k): v for k, v in categories.items()},
-        on_window_minutes=d.get("on_window_minutes", 0.0),
-        off_window_minutes=d.get("off_window_minutes", 0.0),
+        on_window_seconds=d.get("on_window_seconds", 0.0),
+        off_window_seconds=d.get("off_window_seconds", 0.0),
         first_work_session_start=d.get("first_work_session_start"),
         last_work_session_end=d.get("last_work_session_end"),
         unlinked_work_minutes=d.get("unlinked_work_minutes", 0.0),
@@ -460,8 +460,8 @@ def _roll_row(day: date, entries: list[TimeLogEntry], tasks: list[Task], etag: s
         countdown_session_count=countdown_count,
         countup_session_count=countup_count,
         minutes_by_category=by_category,
-        on_window_minutes=on_window,
-        off_window_minutes=off_window,
+        on_window_seconds=on_window,
+        off_window_seconds=off_window,
         first_work_session_start=first_start,
         last_work_session_end=last_end,
         unlinked_work_minutes=unlinked,
@@ -536,14 +536,26 @@ def days_for_window(
     end: date,
     *,
     now: datetime | None = None,
+    entries: list[TimeLogEntry] | None = None,
+    tasks: list[Task] | None = None,
 ) -> dict[date, DayRow]:
     """Return one row per day of the half-open window ``[start, end)``.
 
     A day is served from its file when it is clean (``dirty`` is
     ``False``) and its ``collection_etag`` still matches a fresh
-    snapshot. A dirty day, a drifted day, and a day with no file are
-    rolled from CalDAV. The current day (the local day containing
-    ``now``) is always rolled fresh and never served from cache.
+    snapshot. A dirty day, a drifted day, and the current day (the local
+    day containing ``now``) are rolled from CalDAV.
+
+    The fetch is lazy and batched: if every day in the window is clean,
+    nothing touches CalDAV (a pure cache read). If any day is stale, the
+    completed time log and the full task list are fetched **once** and
+    every stale day is rolled from that single fetch, so a first-load
+    backfill or an etag-wide invalidation does not fan out into one
+    REPORT per dirty day.
+
+    ``entries`` and ``tasks``, when supplied, are used in place of the
+    fetches, so a caller that already holds the session list (to feed
+    ``by_task`` and ``recent``) pays for zero extra REPORTs.
 
     Every day in the window gets a row; a day with no data and no file
     gets a rolled zero row, so the caller can tell "not tracked" apart
@@ -554,18 +566,73 @@ def days_for_window(
     now_day = to_local(now).date()
     current_etag = snapshot_etag(caldav)
 
+    # First pass: load the clean days, collect the stale ones.
     result: dict[date, DayRow] = {}
+    stale: list[date] = []
     cursor = start
     while cursor < end:
-        if cursor == now_day:
-            row = roll_day(data_dir, caldav, cursor, now=now)
+        row = load_row(data_dir, cursor)
+        if (
+            cursor == now_day
+            or row is None
+            or row.dirty
+            or row.collection_etag != current_etag
+        ):
+            stale.append(cursor)
         else:
-            row = load_row(data_dir, cursor)
-            if row is None or row.dirty or row.collection_etag != current_etag:
-                row = roll_day(data_dir, caldav, cursor, now=now)
-        result[cursor] = row
+            result[cursor] = row
         cursor += timedelta(days=1)
+
+    # Second pass: fetch once, roll every stale day from the same objects.
+    if stale:
+        if entries is None:
+            entries = caldav.list_time_log()
+        if tasks is None:
+            tasks = caldav.list_tasks()
+        for day in stale:
+            row = _roll_row(day, entries, tasks, current_etag)
+            save_row(data_dir, row)
+            result[day] = row
+
     return result
+
+
+def all_time_start_day(data_dir: Path) -> date | None:
+    """The earliest local day with a rolled row, or ``None`` if none.
+
+    The ``all-time`` period's window runs from this day to the current
+    day. It is the day-based analogue of the old rollup's
+    "bound by the data span" rule, and it keeps the all-time read from
+    rolling a row per day back to the epoch.
+    """
+    days_dir = data_dir / "stats" / "days"
+    if not days_dir.is_dir():
+        return None
+    names = sorted(p.name for p in days_dir.iterdir() if p.suffix == ".json")
+    if not names:
+        return None
+    return date.fromisoformat(names[0])
+
+
+def earliest_activity_day(entries: list[TimeLogEntry]) -> date | None:
+    """The earliest local day a completed session touches, or ``None``.
+
+    A session touches the day of its ``start`` and, for sleep, the day
+    of its ``due`` (the sleep end day). This bounds the scorecard's
+    lookback: streaks and the rolling aggregates run from the first
+    logged activity, not from the selected period's start.
+    """
+    earliest: date | None = None
+    for e in entries:
+        days = []
+        if e.start is not None:
+            days.append(to_local(e.start).date())
+        if e.category == TimeLogCategory.SLEEP and e.due is not None:
+            days.append(to_local(e.due).date())
+        for d in days:
+            if earliest is None or d < earliest:
+                earliest = d
+    return earliest
 
 
 # ---------------------------------------------------------------------------

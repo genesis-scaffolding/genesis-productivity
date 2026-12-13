@@ -167,7 +167,7 @@ function FocusPill({ session, now, seconds, tone, extra, compact, wide }: FocusP
           "flex min-h-11 min-w-11 items-center gap-2 rounded-full border border-line bg-panel px-3",
           "hover:bg-panel-muted focus-visible:outline-2 focus-visible:outline-brand",
           "lg:min-h-9 lg:min-w-9",
-          wide && "w-72 justify-center sm:w-80",
+          wide && "w-80 justify-center sm:w-96",
         )}
         aria-label={`Focus session ${session.label}, ${formatClock(seconds)}. Open the focus page.`}
       >

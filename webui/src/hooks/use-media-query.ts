@@ -38,3 +38,12 @@ export function useMediaQuery(query: string): boolean {
 
 /** The breakpoint of the calendar grid: `md` and up is the week grid. */
 export const MD_UP = "(min-width: 48rem)";
+
+/**
+ * The breakpoint of the desktop: `lg` and up.
+ *
+ * `lg` is where the app stops being a phone: the navigation rail
+ * replaces the drawer and the phone's capture button is gone. The
+ * add task panel opens from here (ADR-042).
+ */
+export const LG_UP = "(min-width: 64rem)";

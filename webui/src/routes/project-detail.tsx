@@ -1,14 +1,13 @@
 import { useEffect, useMemo } from "react";
-import { Plus } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { useProjectSummary, useTaskList } from "@/api/queries";
 import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
 import { Pill } from "@/components/Pill";
 import { StatusBadge } from "@/components/StatusBadge";
+import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { TaskTable } from "@/components/tasks/TaskTable";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   pageFromSearchParams,
@@ -167,7 +166,8 @@ export function ProjectDetail() {
       <BackLink to={backTo} />
 
       {/* On the phone the capture button in the bottom bar does the
-          adding, so the page does not carry a second one. */}
+          adding, so the page does not carry a second one. On the
+          desktop the button opens the panel over this page. */}
       <PageHeader
         title={
           <span className="flex flex-wrap items-baseline gap-2">
@@ -179,18 +179,7 @@ export function ProjectDetail() {
             {name}
           </span>
         }
-        actions={
-          <Button type="button" className="hidden sm:inline-flex" asChild>
-            <Link
-              to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}&returnTo=${encodeURIComponent(
-                `/projects/${uid ?? ""}`,
-              )}`}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Add task
-            </Link>
-          </Button>
-        }
+        actions={<AddTaskButton defaultProjectId={uid} />}
       />
 
       {/* The identity line: the facts about the project, in one row.

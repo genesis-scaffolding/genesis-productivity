@@ -21,6 +21,11 @@ import { Button } from "./ui/button";
  *
  * The capture button opens the task form, which is a page
  * (`/tasks/new`). The button is hidden on the form itself.
+ *
+ * It is the phone's surface and it stays one: below `lg` every add
+ * task affordance navigates to the page. The desktop opens the side
+ * panel over the page it was pressed on (ADR-042), and the phone
+ * keeps the page, where the form has the room it needs.
  */
 export function MobileBar() {
   const { setMobileNavOpen, bulkSelectionActive } = useLayout();

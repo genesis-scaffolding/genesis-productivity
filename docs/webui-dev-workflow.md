@@ -192,4 +192,5 @@ too, because that is the file an agent reads first.
 | `tools/table-probe.mjs` | The headers fit, the pinned columns stay, the checkbox fits. |
 | `tools/scroll-probe.mjs` | The phone's address bar does not take the header with it. |
 | `tools/screenshot-bulk.mjs` | The bulk bar, with a selection and its action surface. |
+| `tools/task-panel-probe.mjs` | The add task panel: it opens over the page, saves, closes, gives the focus back, and links to the page. |
 | `docs/webui-mobile-first.md` | The layout rules and the manual checklist. |

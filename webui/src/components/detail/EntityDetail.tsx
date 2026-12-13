@@ -65,7 +65,7 @@ export function EntityDetail({
 
       {properties ? <DetailProperties properties={properties} /> : null}
 
-      {description ? <div className="max-w-2xl">{description}</div> : null}
+      {description ? <div className="w-full">{description}</div> : null}
 
       {sections?.map((section) => (
         <DetailSection key={section.id} section={section} />

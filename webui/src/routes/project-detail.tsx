@@ -1,15 +1,10 @@
 import { useEffect, useMemo } from "react";
-import { Plus } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { useProjectSummary, useTaskList } from "@/api/queries";
-import { BackLink } from "@/components/BackLink";
-import { PageHeader } from "@/components/PageHeader";
-import { Pill } from "@/components/Pill";
-import { StatusBadge } from "@/components/StatusBadge";
+import { EntityDetailNotFound, EntityDetailSkeleton } from "@/components/detail/EntityDetailStates";
+import { ProjectDetailPanel } from "@/components/projects/ProjectDetailPanel";
 import { TaskTable } from "@/components/tasks/TaskTable";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   pageFromSearchParams,
   pageToOffset,
@@ -20,11 +15,8 @@ import {
   type TaskStatusFilter,
 } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
-import { formatDate } from "@/lib/format";
-import { splitProjectName } from "@/lib/project";
-import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
-import { statusLabel, statusTone } from "@/lib/status";
 import { safeInternalPath } from "@/lib/navigation";
+import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
 
 /**
  * The project detail.
@@ -32,6 +24,11 @@ import { safeInternalPath } from "@/lib/navigation";
  * The detail is a path route, so its URL is the shareable artifact:
  * pasting `/projects/<uid>` into a fresh tab opens the project. The
  * back link is a link too, and it points at the project list.
+ *
+ * The route owns the URL: the task table's filters, its sort and its
+ * page are the reader's, and they live in the query string. The panel
+ * owns the project's own meaning, and the shared frame owns the
+ * layout.
  */
 
 /** The page size of the task table. */
@@ -95,8 +92,7 @@ export function ProjectDetail() {
   const rows = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data]);
   const total = tasksQuery.data?.total ?? 0;
 
-  const returnTo = searchParams.get("returnTo");
-  const backTo = safeInternalPath(returnTo, "/projects");
+  const backTo = safeInternalPath(searchParams.get("returnTo"), "/projects");
 
   function writeParams(update: (next: URLSearchParams) => void, keepPage = false) {
     const next = new URLSearchParams(searchParams);
@@ -141,78 +137,18 @@ export function ProjectDetail() {
   }
 
   if (summaryQuery.isPending) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-24 w-full" />
-      </div>
-    );
+    return <EntityDetailSkeleton />;
   }
 
   if (summaryQuery.isError || !summaryQuery.data) {
-    return (
-      <div className="space-y-4">
-        <PageHeader title="Project not found" />
-        <BackLink to="/projects" />
-      </div>
-    );
+    return <EntityDetailNotFound title="Project not found" backTo={backTo} />;
   }
 
-  const project = summaryQuery.data;
-  const progressPercent = Math.round(project.progress * 100);
-  const { prefix, label: name } = splitProjectName(project.name);
-
   return (
-    <div className="space-y-6">
-      <BackLink to={backTo} />
-
-      {/* On the phone the capture button in the bottom bar does the
-          adding, so the page does not carry a second one. */}
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-baseline gap-2">
-            {prefix ? (
-              <span className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label align-middle text-ink-muted">
-                {prefix}
-              </span>
-            ) : null}
-            {name}
-          </span>
-        }
-        actions={
-          <Button type="button" className="hidden sm:inline-flex" asChild>
-            <Link
-              to={`/tasks/new?project=${encodeURIComponent(uid ?? "")}&returnTo=${encodeURIComponent(
-                `/projects/${uid ?? ""}`,
-              )}`}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Add task
-            </Link>
-          </Button>
-        }
-      />
-
-      {/* The identity line: the facts about the project, in one row.
-          They used to be four cards, each with a label and a number,
-          and the page read as a dashboard. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={statusTone(project.status)}>{statusLabel(project.status)}</StatusBadge>
-        <Pill size="body">
-          {project.open_tasks} of {project.total_tasks} open
-        </Pill>
-        <Pill size="body">{progressPercent}% done</Pill>
-        <Pill size="body">
-          {project.deadline ? `Due ${formatDate(project.deadline)}` : "No deadline"}
-        </Pill>
-      </div>
-
-      {project.description ? (
-        <p className="max-w-2xl text-body text-ink-muted">{project.description}</p>
-      ) : null}
-
-      <section className="space-y-3">
-        <h3 className="text-lead font-semibold text-ink">The tasks</h3>
+    <ProjectDetailPanel
+      project={summaryQuery.data}
+      backTo={backTo}
+      tasks={
         <TaskTable
           rows={rows}
           loading={tasksQuery.isPending}
@@ -237,8 +173,7 @@ export function ProjectDetail() {
           }}
           emptyState="No tasks in this project."
         />
-      </section>
-
-    </div>
+      }
+    />
   );
 }

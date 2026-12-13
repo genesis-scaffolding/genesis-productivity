@@ -11,8 +11,9 @@ import { TaskDetail } from "./task-detail";
 /**
  * The task detail.
  *
- * The detail is a path route, so its URL is the shareable artifact:
- * the page reads the task from the API by the uid of the path.
+ * The detail is a path route, so the page reads the task from the API
+ * by the uid of the path. The route owns the URL and the fetching;
+ * the panel owns the task's own facts, its sections and its controls.
  */
 
 const TASK = {
@@ -21,7 +22,7 @@ const TASK = {
   description: "The rent is due",
   status: "needs-action",
   assigned_date: null,
-  hard_deadline: "2026-12-24T13:29:59.000Z",
+  hard_deadline: "2026-12-24T12:00:00.000Z",
   scheduled_start: null,
   duration_minutes: null,
   priority: 5,
@@ -121,6 +122,36 @@ describe("the task detail", () => {
     expect(calls).toContain("/api/v1/productivity/tasks/t-1");
   });
 
+  it("shows the task's facts in one panel", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The facts are rows of one panel, not a grid of boxes.
+    expect(screen.getByText("Priority")).toBeInTheDocument();
+    expect(screen.getByText("Deadline")).toBeInTheDocument();
+    // The deadline is in the app's own voice, not a short US date.
+    expect(screen.getByText("Dec 24")).toBeInTheDocument();
+  });
+
+  it("leaves out the fact the task does not have", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The task has no project, no assigned day and no scheduled
+    // start: there is no row for them.
+    expect(screen.queryByText("Project")).toBeNull();
+    expect(screen.queryByText("Assigned")).toBeNull();
+    expect(screen.queryByText("Scheduled")).toBeNull();
+  });
+
   it("links a journal entry to its own page", async () => {
     stubDetail([ENTRY]);
     renderDetail("/tasks/t-1");
@@ -146,6 +177,47 @@ describe("the task detail", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText("New journal entry")).toBeInTheDocument();
+  });
+
+  it("links the edit to the task's own edit page", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    const edit = screen.getByRole("link", { name: "Edit" });
+    expect(edit).toHaveAttribute("href", "/tasks/t-1/edit?returnTo=%2Ftasks%2Ft-1");
+  });
+
+  it("asks before it deletes the task", async () => {
+    const calls = stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    const before = calls.length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(screen.getByText(/Delete "Pay the rent"\?/)).toBeInTheDocument();
+    // The task is not deleted before it is confirmed.
+    expect(calls.length).toBe(before);
+  });
+
+  it("says where the way back goes", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1?returnTo=%2Ftasks%3Fstatus%3Dneeds-action");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    const back = screen.getByRole("link", { name: /Back to the tasks/ });
+    expect(back).toHaveAttribute("href", "/tasks?status=needs-action");
   });
 
   it("says so when the task does not exist", async () => {

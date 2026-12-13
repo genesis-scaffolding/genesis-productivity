@@ -154,7 +154,7 @@ say the same thing.
 
 ## Status
 
-Proposed
+Accepted (Gen approved the PR carrying this ADR, 2026-12-13)
 
 ## Consequences
 

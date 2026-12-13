@@ -1,8 +1,9 @@
+import { LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { usePatchUserConfig } from "@/api/mutations";
-import { useUserConfig } from "@/api/queries";
+import { useLogout, usePatchUserConfig } from "@/api/mutations";
+import { useSession, useUserConfig } from "@/api/queries";
 import { BackupPanel } from "@/components/BackupPanel";
 import { ConfigField } from "@/components/ConfigField";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,7 +11,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/providers/toast-provider";
+import { useTheme, type Theme } from "@/providers/theme-provider";
+
+/** The app's themes, in the order the settings page draws them. */
+const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
+];
 
 /**
  * The settings page.
@@ -30,6 +40,9 @@ export function Settings() {
   const patch = usePatchUserConfig();
 
   const tab = searchParams.get("tab") === "backup" ? "backup" : "config";
+  const { theme, setTheme } = useTheme();
+  const session = useSession();
+  const logout = useLogout();
 
   function setTab(next: string) {
     const params = new URLSearchParams(searchParams);
@@ -70,6 +83,56 @@ export function Settings() {
         </TabsList>
 
         <TabsContent value="config" className="space-y-6 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-body font-semibold text-ink">Appearance</CardTitle>
+              <CardDescription>
+                The theme of the app. The choice is stored on this device.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={theme}
+                onValueChange={(value) => {
+                  if (value) setTheme(value as Theme);
+                }}
+              >
+                {THEMES.map(({ value, label, Icon }) => (
+                  <ToggleGroupItem key={value} value={value} aria-label={`${label} theme`}>
+                    <Icon aria-hidden="true" className="size-4" />
+                    {label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-body font-semibold text-ink">Account</CardTitle>
+              <CardDescription>
+                Signed in as {session.data?.username ?? "..."}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={logout.isPending}
+                onClick={() => {
+                  logout.mutate(undefined, { onSuccess: () => navigate("/login", { replace: true }) });
+                }}
+              >
+                <LogOut aria-hidden="true" className="size-4" />
+                Sign out
+              </Button>
+            </CardContent>
+          </Card>
+
           {config.isPending ? (
             <div className="space-y-3">
               <Skeleton className="h-32 w-full" />

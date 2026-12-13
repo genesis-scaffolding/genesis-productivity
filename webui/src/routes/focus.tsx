@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Coffee, Play } from "lucide-react";
+import { Brain, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
 
 import { useStartFocusSession } from "@/api/mutations";
 import { useRunningSession, useStatistics } from "@/api/queries";
@@ -8,9 +8,10 @@ import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FocusSessionCard } from "@/components/FocusSessionCard";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
+import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
-import { Button } from "@/components/ui/button";
+import type { TimeLogCategory } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
 
 /** The short break: five minutes. */
@@ -18,6 +19,21 @@ const SHORT_BREAK_MINUTES = 5;
 
 /** The long break: fifteen minutes. */
 const LONG_BREAK_MINUTES = 15;
+
+/** The sessions a start menu can begin without a dialog. */
+const QUICK_STARTS: Array<{ id: string; label: string; category: TimeLogCategory; icon: React.ReactNode }> = [
+  { id: "short-break", label: "Short break", category: "break", icon: <Coffee aria-hidden="true" className="size-4" /> },
+  { id: "long-break", label: "Long break", category: "break", icon: <Timer aria-hidden="true" className="size-4" /> },
+  { id: "workout", label: "Workout", category: "workout", icon: <Dumbbell aria-hidden="true" className="size-4" /> },
+  { id: "play", label: "Play", category: "play", icon: <Zap aria-hidden="true" className="size-4" /> },
+  { id: "sleep", label: "Sleep", category: "sleep", icon: <Moon aria-hidden="true" className="size-4" /> },
+];
+
+/** The focus time and its sessions: the deep work of the day. */
+const FOCUS_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["work", "learning", "personal"];
+
+/** The break time and its sessions: the rest of the day. */
+const BREAK_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["break", "play", "family"];
 
 /**
  * The focus page.
@@ -43,19 +59,66 @@ export function Focus() {
 
   const sessions = running.data?.sessions ?? [];
 
-  async function startBreak(label: string, minutes: number) {
+  async function startCountdown(label: string, minutes: number) {
     try {
       await start.mutateAsync({
         label,
         mode: "countdown",
         duration_minutes: minutes,
-        category: "personal",
+        category: "break",
       });
       toast.push(`${label} started.`, "success");
     } catch (error) {
-      toast.push(error instanceof Error ? error.message : "The break was not started.", "danger");
+      toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
     }
   }
+
+  async function startCountUp(item: (typeof QUICK_STARTS)[number]) {
+    try {
+      await start.mutateAsync({
+        label: item.label,
+        mode: "countup",
+        category: item.category,
+      });
+      toast.push(`${item.label} started.`, "success");
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
+    }
+  }
+
+  // The start menu: work goes to the full dialog, the rest start
+  // right away, each with its own label and category.
+  const menuItems: MenuButtonItem[] = [
+    { id: "work", label: "Work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: () => setStarting(true) },
+    ...QUICK_STARTS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      icon: item.icon,
+      onSelect: () => {
+        if (item.id === "short-break") void startCountdown("Short break", SHORT_BREAK_MINUTES);
+        else if (item.id === "long-break") void startCountdown("Long break", LONG_BREAK_MINUTES);
+        else void startCountUp(item);
+      },
+    })),
+  ];
+
+  // The day's figures. The focus time and its sessions count the
+  // work of the day; the break time and its sessions count its rest.
+  // The two together are the whole, and a reader sees which is which.
+  const byCategory = today.data?.by_category ?? [];
+  const minutes = (categories: ReadonlyArray<TimeLogCategory>) =>
+    categories.reduce(
+      (sum, category) => sum + (byCategory.find((entry) => entry.category === category)?.total_seconds ?? 0),
+      0,
+    );
+  const count = (categories: ReadonlyArray<TimeLogCategory>) =>
+    categories.reduce(
+      (sum, category) => sum + (byCategory.find((entry) => entry.category === category)?.count ?? 0),
+      0,
+    );
+  const focusMinutes = minutes(FOCUS_CATEGORIES);
+  const breakMinutes = minutes(BREAK_CATEGORIES);
+  const formatMinutes = (totalSeconds: number) => `${Math.round(totalSeconds / 60)} min`;
 
   return (
     <div className="space-y-6">
@@ -63,42 +126,35 @@ export function Focus() {
         title="Focus"
         caption="Start a focus session and watch it tick across all your devices."
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => void startBreak("Break", SHORT_BREAK_MINUTES)}
-              disabled={start.isPending}
-            >
-              <Coffee aria-hidden="true" className="size-4" />
-              Short break
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => void startBreak("Long break", LONG_BREAK_MINUTES)}
-              disabled={start.isPending}
-            >
-              <Coffee aria-hidden="true" className="size-4" />
-              Long break
-            </Button>
-            <Button onClick={() => setStarting(true)}>
-              <Play aria-hidden="true" className="size-4" />
-              Start focus session
-            </Button>
-          </>
+          <MenuButton
+            label="Start session"
+            icon={<Play aria-hidden="true" className="size-4" />}
+            items={menuItems}
+            disabled={start.isPending}
+          />
         }
       />
 
       <StatStrip
         figures={[
           {
-            label: "Completed today",
-            value: today.data?.kpis.session_count ?? 0,
-            caption: "Sessions logged today",
+            label: "Sessions today",
+            value: count(FOCUS_CATEGORIES),
+            caption: "Work, learning and personal",
+          },
+          {
+            label: "Tasks completed today",
+            value: today.data?.tasks_completed ?? 0,
           },
           {
             label: "Focus time today",
-            value: `${Math.round(today.data?.kpis.total_minutes ?? 0)} min`,
-            caption: "Across every category",
+            value: formatMinutes(focusMinutes),
+            caption: "Work, learning and personal",
+          },
+          {
+            label: "Break time today",
+            value: formatMinutes(breakMinutes),
+            caption: "Break, play and family",
           },
         ]}
       />

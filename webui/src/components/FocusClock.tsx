@@ -48,9 +48,36 @@ export interface FocusClockProps {
    * is one tap away in the bottom bar.
    */
   onlyWhenRunning?: boolean;
+  /**
+   * The wide pill of the top bar's middle.
+   *
+   * The compact pill is the corner's thing: a dot, the time, a stop.
+   * The wide one is the bar's centrepiece when a session is running:
+   * it has the room for the label, and it is the thing the eye finds
+   * before the name of the page.
+   */
+  wide?: boolean;
 }
 
-export function FocusClock({ onlyWhenRunning = false }: FocusClockProps = {}) {
+/**
+ * The small start button.
+ *
+ * The way into the focus page from anywhere: the icon is the app's
+ * own play, and the link is the focus page. It is the state of the
+ * clock when nothing is running, and it is also the button the top
+ * bar keeps beside its other actions.
+ */
+export function StartFocusButton() {
+  return (
+    <Button variant="ghost" size="icon" asChild className="min-h-11 min-w-11 lg:min-h-9 lg:min-w-9">
+      <Link to="/focus" aria-label="Start focus">
+        <Play aria-hidden="true" className="size-4" />
+      </Link>
+    </Button>
+  );
+}
+
+export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClockProps = {}) {
   const running = useRunningSession();
   const now = useTicker(1_000);
   const location = useLocation();
@@ -62,13 +89,7 @@ export function FocusClock({ onlyWhenRunning = false }: FocusClockProps = {}) {
 
   if (sessions.length === 0) {
     if (onlyWhenRunning) return null;
-    return (
-      <Button variant="ghost" size="icon" asChild className="min-h-11 min-w-11 lg:min-h-9 lg:min-w-9">
-        <Link to="/focus" aria-label="Start focus">
-          <Play aria-hidden="true" className="size-4" />
-        </Link>
-      </Button>
-    );
+    return <StartFocusButton />;
   }
 
   // The most recent session leads: it is the one the user is on.
@@ -83,6 +104,7 @@ export function FocusClock({ onlyWhenRunning = false }: FocusClockProps = {}) {
       tone={clockUrgency(session, now)}
       extra={sessions.length - 1}
       compact={onFocusPage}
+      wide={wide}
     />
   );
 }
@@ -100,6 +122,8 @@ interface FocusPillProps {
   extra: number;
   /** The compact form: no label, no stop control. */
   compact: boolean;
+  /** The wide form: the bar's centrepiece, with the room for the label. */
+  wide: boolean;
 }
 
 /**
@@ -109,7 +133,7 @@ interface FocusPillProps {
  * in it. The stop control stops the propagation, so the two do not
  * fight: the button stops the session and the link opens the page.
  */
-function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillProps) {
+function FocusPill({ session, now, seconds, tone, extra, compact, wide }: FocusPillProps) {
   const stop = useStopFocusSession();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -143,6 +167,7 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
           "flex min-h-11 min-w-11 items-center gap-2 rounded-full border border-line bg-panel px-3",
           "hover:bg-panel-muted focus-visible:outline-2 focus-visible:outline-brand",
           "lg:min-h-9 lg:min-w-9",
+          wide && "w-72 justify-center sm:w-80",
         )}
         aria-label={`Focus session ${session.label}, ${formatClock(seconds)}. Open the focus page.`}
       >
@@ -157,9 +182,12 @@ function FocusPill({ session, now, seconds, tone, extra, compact }: FocusPillPro
                 : "bg-brand",
           )}
         />
-        {/* The label is dropped below lg: the top bar stays one row. */}
+        {/* The label is dropped in the compact corner; the wide pill
+            has the room for it, so the reader sees what is running. */}
         {compact ? null : (
-          <span className="hidden max-w-40 truncate text-label text-ink lg:inline">{sessionLabel(session)}</span>
+          <span className={cn("max-w-40 truncate text-label text-ink", wide ? "inline" : "hidden lg:inline")}>
+            {sessionLabel(session)}
+          </span>
         )}
         <span
           className={cn(

@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -82,13 +84,23 @@ function renderJournal(entry = "/journal") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const location: { pathname: string } = { pathname: entry };
+  const result = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
+        <LocationProbe onNavigate={(pathname) => { location.pathname = pathname; }} />
         <Journal />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...result, location };
+}
+
+/** A probe of the router's location, for the navigation asserts. */
+function LocationProbe({ onNavigate }: { onNavigate: (pathname: string) => void }) {
+  const location = useLocation();
+  useEffect(() => onNavigate(location.pathname), [location.pathname, onNavigate]);
+  return null;
 }
 
 describe("the journal page", () => {
@@ -131,37 +143,40 @@ describe("the journal page", () => {
     });
   });
 
-  it("asks the API for the five periods of the Today row", async () => {
+  it("asks the API for the four periods the new entry menu offers", async () => {
     const calls = stubFetch();
     renderJournal();
 
     await waitFor(() => {
-      expect(calls.filter((url) => url.includes("/journals/period")).length).toBe(5);
+      expect(calls.filter((url) => url.includes("/journals/period")).length).toBe(4);
     });
     const types = calls
       .filter((url) => url.includes("/journals/period"))
       .map((url) => new URL(url, "http://localhost").searchParams.get("type"));
-    expect(types).toEqual(["daily", "briefing", "weekly", "monthly", "yearly"]);
+    expect(types).toEqual(["daily", "weekly", "monthly", "yearly"]);
   });
 
-  it("opens the entry that owns the period", async () => {
+  it("opens the entry that owns the period from the new entry menu", async () => {
+    const user = userEvent.setup();
     stubFetch(ENTRIES[0]);
-    renderJournal();
+    const { location } = renderJournal();
+
+    await user.click(screen.getByRole("button", { name: /New entry/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Daily Journal" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("link", { name: "Open Daily" })).toBeInTheDocument();
+      expect(location.pathname).toBe("/journal/j-1");
     });
-    const link = screen.getByRole("link", { name: "Open Daily" });
-    expect(link.getAttribute("href")).toBe("/journal/j-1");
   });
 
-  it("offers to write the period that has no entry", async () => {
+  it("offers to write the period that has no entry from the new entry menu", async () => {
+    const user = userEvent.setup();
     stubFetch(null);
     renderJournal();
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Write Daily" })).toBeInTheDocument();
-    });
-    expect(screen.getByRole("button", { name: "Write Yearly" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /New entry/ }));
+    expect(await screen.findByRole("menuitem", { name: "Daily Journal" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Yearly Journal" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Note" })).toBeInTheDocument();
   });
 });

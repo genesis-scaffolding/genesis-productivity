@@ -1,19 +1,14 @@
-import { Pause, Play } from "lucide-react";
-import { useState } from "react";
+import { Play, Square } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import { useStopFocusSession } from "@/api/mutations";
 import { useRunningSession } from "@/api/queries";
-import type { ActiveSession } from "@/api/types";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useTicker } from "@/hooks/use-ticker";
-import { clockUrgency, elapsedSeconds, formatClock, sessionLabel, sessionSeconds, type ClockUrgency } from "@/lib/focus";
+import { clockUrgency, formatClock, sessionLabel, sessionSeconds, type ClockUrgency } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/providers/toast-provider";
-
-/** A session longer than this asks before it is stopped. */
-const CONFIRM_AFTER_SECONDS = 60;
 
 /**
  * The live focus clock.
@@ -99,7 +94,6 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
   return (
     <FocusPill
       session={session}
-      now={now}
       seconds={sessionSeconds(session, now)}
       tone={clockUrgency(session, now)}
       extra={sessions.length - 1}
@@ -112,8 +106,6 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
 interface FocusPillProps {
   /** The session the pill shows. */
   session: ActiveSession;
-  /** The local timestamp the clock counts from. */
-  now: number;
   /** The number the clock shows. */
   seconds: number;
   /** The urgency of the clock. */
@@ -133,30 +125,20 @@ interface FocusPillProps {
  * in it. The stop control stops the propagation, so the two do not
  * fight: the button stops the session and the link opens the page.
  */
-function FocusPill({ session, now, seconds, tone, extra, compact, wide }: FocusPillProps) {
+function FocusPill({ session, seconds, tone, extra, compact, wide }: FocusPillProps) {
   const stop = useStopFocusSession();
   const toast = useToast();
-  const [confirming, setConfirming] = useState(false);
 
+  // The same logic as the focus page's stop: the session keeps its
+  // own category, the stop is immediate, and the toast says it is
+  // done.
   async function handleStop() {
     try {
-      await stop.mutateAsync({ uid: session.uid });
+      await stop.mutateAsync({ uid: session.uid, body: { category: session.category as TimeLogCategory } });
       toast.push(`Stopped: ${session.label}`, "success");
     } catch (error) {
       toast.push(error instanceof Error ? error.message : "The session was not stopped.", "danger");
-    } finally {
-      setConfirming(false);
     }
-  }
-
-  function requestStop() {
-    // A session that has run for more than a minute is worth a
-    // confirmation: the stop button is one click away at any moment.
-    if (elapsedSeconds(session, now) > CONFIRM_AFTER_SECONDS) {
-      setConfirming(true);
-      return;
-    }
-    void handleStop();
   }
 
   return (
@@ -185,13 +167,13 @@ function FocusPill({ session, now, seconds, tone, extra, compact, wide }: FocusP
         {/* The label is dropped in the compact corner; the wide pill
             has the room for it, so the reader sees what is running. */}
         {compact ? null : (
-          <span className={cn("max-w-40 truncate text-label text-ink", wide ? "inline" : "hidden lg:inline")}>
+          <span className={cn("max-w-40 truncate text-label leading-none text-ink", wide ? "inline" : "hidden lg:inline")}>
             {sessionLabel(session)}
           </span>
         )}
         <span
           className={cn(
-            "font-mono text-label tabular-nums",
+            "font-mono text-label tabular-nums leading-none",
             tone === "over" || tone === "overrun"
               ? "text-danger"
               : tone === "ending" || tone === "long"
@@ -212,24 +194,13 @@ function FocusPill({ session, now, seconds, tone, extra, compact, wide }: FocusP
             onClick={(event) => {
               event.stopPropagation();
               event.preventDefault();
-              requestStop();
+              void handleStop();
             }}
           >
-            <Pause aria-hidden="true" className="size-3.5" />
+            <Square aria-hidden="true" className="size-3.5 fill-current" />
           </button>
         )}
       </Link>
-
-      <ConfirmDialog
-        open={confirming}
-        title="Stop the focus session?"
-        description="The session is recorded as a completed one, and its time counts towards the statistics."
-        confirmLabel="Stop"
-        destructive={false}
-        busy={stop.isPending}
-        onConfirm={() => void handleStop()}
-        onOpenChange={setConfirming}
-      />
     </>
   );
 }

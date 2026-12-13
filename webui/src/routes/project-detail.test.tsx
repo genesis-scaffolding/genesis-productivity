@@ -113,6 +113,22 @@ describe("the project detail", () => {
     expect(screen.getByText("3 of 4 open")).toBeInTheDocument();
   });
 
+  it("shows the project's facts in one panel", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getByText("Total tasks")).toBeInTheDocument();
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    // The deadline is in the app's own voice: "Due Dec 24".
+    expect(screen.getByText("Due Dec 24")).toBeInTheDocument();
+    // The project has no start date, so there is no row for it.
+    expect(screen.queryByText("Start")).toBeNull();
+  });
+
   it("asks the API for the project's tasks with the project as a fixed filter", async () => {
     const calls = stubFetch();
     renderDetail();
@@ -138,6 +154,30 @@ describe("the project detail", () => {
     // the chip says the name of the page, and the page says it
     // better.
     expect(screen.queryByText("In project")).toBeNull();
+  });
+
+  it("opens a task of the project and comes back to the project", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Chapter one").length).toBeGreaterThan(0);
+    });
+
+    const task = screen.getAllByRole("link", { name: "Chapter one" })[0];
+    expect(task).toHaveAttribute("href", "/tasks/t-1?returnTo=%2Fprojects%2Fp-1");
+  });
+
+  it("links the adding of a task to the project", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    const add = screen.getByRole("link", { name: /Add task/ });
+    expect(add).toHaveAttribute("href", "/tasks/new?project=p-1&returnTo=%2Fprojects%2Fp-1");
   });
 
   it("links back to the project list", async () => {

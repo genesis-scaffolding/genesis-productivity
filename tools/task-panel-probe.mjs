@@ -1,0 +1,341 @@
+// The add task panel, driven in a real browser.
+//
+// The panel is an interaction, and a picture cannot tell you what an
+// interaction did. This probe drives the real app in a real browser
+// and asserts the outcomes:
+//
+//   1. the desktop button opens the panel and does not navigate,
+//   2. the title field has the focus,
+//   3. the panel's own submit creates exactly one task and closes,
+//   4. escape closes the panel and creates nothing,
+//   5. a click on the overlay closes the panel,
+//   6. "Open the full page" goes to the page, with the parameters,
+//   7. the frame did not move while the panel was open (ADR-039),
+//   8. the phone's capture button still navigates to the page,
+//   9. the project's panel carries the project.
+//
+//   node tools/task-panel-probe.mjs
+//
+// It exits non-zero and names the check that failed.
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { openApp } from "./browser.mjs";
+
+const failures = [];
+
+/** Where the pictures go. The screenshot harness uses the same place. */
+const outDir = process.env.GENESIS_DEV_SHOTS ?? ".dev/screens";
+mkdirSync(outDir, { recursive: true });
+
+/** Take a picture of the app as it is now. */
+async function shot(page, name) {
+  const file = join(outDir, `${name}.png`);
+  await page.screenshot({ path: file, fullPage: false });
+  console.log(`     pic  ${file}`);
+}
+
+/** One check. A failure is recorded and named. */
+function check(ok, name, detail) {
+  if (ok) {
+    console.log(`     ok   ${name}`);
+    return;
+  }
+  failures.push(`${name} (${detail})`);
+  console.log(`     FAIL ${name}: ${detail}`);
+}
+
+/** The panel, if it is on the screen. */
+function panel(page) {
+  return page.locator("[data-task-panel]");
+}
+
+/** Open the panel from the page's add task button. */
+async function openPanel(page) {
+  await page.getByRole("link", { name: "Add task" }).first().click();
+  await page.waitForTimeout(400);
+}
+
+/** The titles of the tasks the API has. */
+async function taskTitles(page) {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/v1/productivity/tasks?limit=200");
+    const body = await response.json();
+    return body.items.map((task) => task.title);
+  });
+}
+
+/** The first project the API has. */
+async function firstProject(page) {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/v1/productivity/projects?limit=1");
+    const body = await response.json();
+    return body.items[0] ?? null;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The desktop.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /tasks  the desktop panel");
+  const app = await openApp({ route: "/tasks", width: 1440 });
+  const page = app.page;
+
+  const before = await taskTitles(page);
+  const urlBefore = page.url();
+
+  // 1. The button opens the panel and does not navigate.
+  await openPanel(page);
+  check(
+    page.url() === urlBefore,
+    "the URL did not change when the panel opened",
+    `${urlBefore} -> ${page.url()}`,
+  );
+  check(
+    (await panel(page).count()) === 1 && (await panel(page).isVisible()),
+    "the panel is on the screen",
+    "no [data-task-panel] element",
+  );
+  check(
+    (await page.getByRole("dialog").count()) === 1,
+    "the panel is a dialog",
+    "no role=dialog element",
+  );
+
+  // The picture of the panel over the list.
+  await shot(page, "1440-tasks-panel");
+
+  // The panel at the phone's width: the window is resized while the
+  // panel is open, so the panel must go full width and stay usable.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  const narrow = await page.evaluate(() => {
+    const element = document.querySelector("[data-task-panel]");
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    return { width: Math.round(box.width), left: Math.round(box.left) };
+  });
+  check(
+    narrow !== null && narrow.width === 390 && narrow.left === 0,
+    "the panel goes full width when the window is resized",
+    `the panel is ${narrow?.width} wide at ${narrow?.left}`,
+  );
+  await shot(page, "0390-tasks-panel");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(400);
+
+  // 2. The title field has the focus.
+  const focused = await page.evaluate(() => document.activeElement?.id ?? "");
+  check(focused === "task-form-title", "the title field has the focus", `focus is on "${focused}"`);
+
+  // 7. The frame did not move while the panel was open.
+  const frame = await page.evaluate(() => {
+    const doc = document.scrollingElement ?? document.documentElement;
+    const main = document.querySelector("main");
+    return {
+      docScrollTop: doc.scrollTop,
+      docScrollLeft: doc.scrollLeft,
+      mainScrollLeft: main?.scrollLeft ?? 0,
+      mainScrollWidth: main?.scrollWidth ?? 0,
+      mainClientWidth: main?.clientWidth ?? 0,
+    };
+  });
+  check(
+    frame.docScrollTop === 0 && frame.docScrollLeft === 0,
+    "the document did not scroll while the panel was open",
+    `top=${frame.docScrollTop} left=${frame.docScrollLeft}`,
+  );
+  check(
+    frame.mainScrollLeft === 0 && frame.mainScrollWidth <= frame.mainClientWidth + 1,
+    "the content column did not scroll sideways",
+    `left=${frame.mainScrollLeft} ${frame.mainScrollWidth}/${frame.mainClientWidth}`,
+  );
+
+  // 3. The panel's own submit creates one task and closes the panel.
+  const title = `The panel made this ${Date.now()}`;
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Add task" }).last().click();
+  await page.waitForTimeout(900);
+  check(
+    (await panel(page).count()) === 0,
+    "the panel closed after the submit",
+    "the panel is still on the screen",
+  );
+  const toast = await page.getByRole("status").first().textContent().catch(() => "");
+  check(
+    (toast ?? "").includes("Created:"),
+    "the toast says the task was created",
+    `the toast says "${toast}"`,
+  );
+  const after = await taskTitles(page);
+  const created = after.filter((entry) => entry === title);
+  check(
+    created.length === 1,
+    "exactly one task was created",
+    `${created.length} tasks carry the title`,
+  );
+  check(
+    after.length === before.length + 1,
+    "the list grew by one task",
+    `${before.length} tasks before, ${after.length} after`,
+  );
+
+  // 4. Escape closes the panel and creates nothing.
+  const beforeEscape = await taskTitles(page);
+  await openPanel(page);
+  await page.getByLabel("Title").fill(`The escape made this ${Date.now()}`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  check(
+    (await panel(page).count()) === 0,
+    "escape closed the panel",
+    "the panel is still on the screen",
+  );
+  const afterEscape = await taskTitles(page);
+  check(
+    afterEscape.length === beforeEscape.length,
+    "escape created nothing",
+    `${beforeEscape.length} tasks before, ${afterEscape.length} after`,
+  );
+
+  // 5. A click on the overlay closes the panel.
+  await openPanel(page);
+  await page.mouse.click(200, 400);
+  await page.waitForTimeout(400);
+  check(
+    (await panel(page).count()) === 0,
+    "a click outside the panel closed it",
+    "the panel is still on the screen",
+  );
+
+  // 6. "Open the full page" goes to the page, with the parameters.
+  await openPanel(page);
+  const pageHref = await page.getByRole("link", { name: "Open the full page" }).getAttribute("href");
+  check(
+    (pageHref ?? "").startsWith("/tasks/new?"),
+    "the panel's link points at the page",
+    `the link is "${pageHref}"`,
+  );
+  check(
+    (pageHref ?? "").includes("returnTo="),
+    "the panel's link carries the returnTo",
+    `the link is "${pageHref}"`,
+  );
+  await page.getByRole("link", { name: "Open the full page" }).click();
+  await page.waitForTimeout(700);
+  await shot(page, "1440-tasks-full-page");
+  check(
+    new URL(page.url()).pathname === "/tasks/new",
+    "the link went to the page",
+    `the URL is ${page.url()}`,
+  );
+  check(
+    new URL(page.url()).searchParams.get("returnTo")?.startsWith("/tasks") ?? false,
+    "the page carries the returnTo",
+    `the URL is ${page.url()}`,
+  );
+
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The phone.
+// ---------------------------------------------------------------------------
+
+{
+  console.log(" 390 /tasks  the phone's path");
+  const app = await openApp({ route: "/tasks", width: 390, touch: true });
+  const page = app.page;
+
+  const urlBefore = page.url();
+  await page.getByRole("button", { name: "Add a task" }).click();
+  await page.waitForTimeout(700);
+  const url = new URL(page.url());
+  check(
+    url.pathname === "/tasks/new",
+    "the capture button goes to the page",
+    `the URL is ${page.url()}`,
+  );
+  check(
+    (url.searchParams.get("returnTo") ?? "").startsWith("/tasks"),
+    "the page carries the returnTo",
+    `the URL is ${page.url()}`,
+  );
+  check(
+    urlBefore !== page.url(),
+    "the phone navigated",
+    "the URL did not change",
+  );
+
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The project.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /projects  the project's panel");
+  const app = await openApp({ route: "/projects", width: 1440 });
+  const page = app.page;
+
+  const project = await firstProject(page);
+  if (!project) {
+    check(false, "the dev instance has a project", "the API returned no project");
+  } else {
+    await page.goto(`${new URL(page.url()).origin}/projects/${project.uid}`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForTimeout(600);
+    await shot(page, "1440-project-detail");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    await shot(page, "0390-project-detail");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+
+    await openPanel(page);
+    check(
+      (await panel(page).count()) === 1,
+      "the panel opened over the project",
+      "no [data-task-panel] element",
+    );
+    await shot(page, "1440-project-detail-panel");
+
+    const selected = await page
+      .getByLabel("Project")
+      .evaluate((element) => element.value);
+    check(
+      selected === project.uid,
+      "the project's panel has the project picked",
+      `the select holds "${selected}", the project is "${project.uid}"`,
+    );
+
+    const pageHref = await page.getByRole("link", { name: "Open the full page" }).getAttribute("href");
+    check(
+      (pageHref ?? "").includes(`project=${project.uid}`),
+      "the link carries the project",
+      `the link is "${pageHref}"`,
+    );
+    const returnTo = new URL(pageHref ?? "", "http://x").searchParams.get("returnTo") ?? "";
+    check(
+      returnTo.startsWith(`/projects/${project.uid}`),
+      "the link carries the returnTo",
+      `the returnTo is "${returnTo}"`,
+    );
+  }
+
+  await app.close();
+}
+
+if (failures.length > 0) {
+  console.error("");
+  console.error(`FAIL: ${failures.length} check(s) failed:`);
+  for (const failure of failures) console.error(`  - ${failure}`);
+  process.exit(1);
+}
+console.log("");
+console.log("PASS: the panel opens, saves, closes and links to the page; the phone still navigates.");

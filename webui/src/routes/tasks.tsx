@@ -1,10 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { Plus } from "lucide-react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 import { useTaskList } from "@/api/queries";
 import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
+import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import {
   pageFromSearchParams,
@@ -174,18 +173,12 @@ export function Tasks() {
   return (
     <div className="space-y-6">
       {/* On the phone the capture button in the bottom bar does the
-          adding, so the page does not carry a second one. */}
+          adding, so the page does not carry a second one. On the
+          desktop the button opens the panel over this page. */}
       <PageHeader
         title="Tasks"
         caption="Your global backlog and scheduled work."
-        actions={
-          <Button type="button" className="hidden sm:inline-flex" asChild>
-            <Link to={`/tasks/new?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`}>
-              <Plus aria-hidden="true" className="size-4" />
-              Add task
-            </Link>
-          </Button>
-        }
+        actions={<AddTaskButton />}
       />
 
       <TaskTable

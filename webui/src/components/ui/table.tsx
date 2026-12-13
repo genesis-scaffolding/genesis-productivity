@@ -5,7 +5,12 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      // The container is the table's own surface. The sticky cells paint
+      // an opaque background (so a column never shows through them when the
+      // table scrolls), and the non-sticky cells are transparent: both read
+      // the same colour only if the surface behind them is fixed here, not
+      // left to be whatever page or card the table happens to sit in.
+      className="relative w-full overflow-x-auto bg-canvas"
     >
       <table
         data-slot="table"

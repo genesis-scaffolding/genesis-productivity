@@ -4,8 +4,23 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "@/providers/toast-provider";
+import { ThemeProvider } from "@/providers/theme-provider";
 
 import { Settings } from "./settings";
+
+/** The theme reads the system preference: the media query is stubbed. */
+function stubMedia() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
 
 /**
  * The settings page.
@@ -54,6 +69,7 @@ const DOCUMENT = {
 
 function renderSettings(entry = "/settings") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  stubMedia();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -65,11 +81,13 @@ function renderSettings(entry = "/settings") {
 
   render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <MemoryRouter initialEntries={[entry]}>
-          <Settings />
-        </MemoryRouter>
-      </ToastProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[entry]}>
+            <Settings />
+          </MemoryRouter>
+        </ToastProvider>
+      </ThemeProvider>
     </QueryClientProvider>,
   );
 }
@@ -84,6 +102,9 @@ describe("the settings page", () => {
 
     expect(await screen.findAllByText("ntfy server URL")).toHaveLength(2);
     expect(screen.getAllByText("Game layer").length).toBeGreaterThan(0);
+    // The theme and the sign out live on the page now, not on the bar.
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByText("Sign out")).toBeInTheDocument();
     // The layer of each field is shown.
     expect(screen.getByText("configs.yaml")).toBeInTheDocument();
     expect(screen.getByText("built-in default")).toBeInTheDocument();

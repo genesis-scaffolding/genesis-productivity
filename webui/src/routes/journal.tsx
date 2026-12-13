@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Plus, StickyNote } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useJournalList, useJournalPeriod, useProjects } from "@/api/queries";
 import { JournalEditor } from "@/components/JournalEditor";
 import { JournalTable } from "@/components/journal/JournalTable";
 import { EmptyState } from "@/components/EmptyState";
+import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { todayIsoDate } from "@/lib/format";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
-import { journalTypeLabel, PERIODIC_JOURNAL_TYPES, type PeriodicJournalType } from "@/lib/journal";
+import { journalTypeLabel, type PeriodicJournalType } from "@/lib/journal";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
  * filtered list is shareable. The entries are links: every entry has
  * its own URL (`/journal/<uid>`).
  *
- * The "Today" row is the one place the page asks the API about the
+ * The new entry menu is the one place the page asks the API about the
  * current period: `GET /api/v1/productivity/journals/period` answers
  * which entry owns the period, and the period rule (the Monday of the
  * week, the first of the month, January 1) is the API's, not the
@@ -60,47 +60,6 @@ const DEFAULT_GROUP = "type";
  * The date, newest first: the journal is read backwards, from today.
  */
 const DEFAULT_SORT: SortSpec[] = [{ field: "date", direction: "desc" }];
-
-interface TodayEntryProps {
-  /** The periodic type of the button. */
-  type: PeriodicJournalType;
-  /** Called when the period has no entry yet. */
-  onWrite: (type: PeriodicJournalType, date: string) => void;
-}
-
-/**
- * One button of the "Today" row.
- *
- * The period query is the API's: it answers the entry that owns the
- * current period, and `null` when there is none.
- */
-function TodayEntry({ type, onWrite }: TodayEntryProps) {
-  const period = useJournalPeriod(type);
-  const entry = period.data?.entry;
-  const label = journalTypeLabel(type);
-
-  if (period.isPending) {
-    return <Skeleton className="h-8 w-full" />;
-  }
-
-  if (entry) {
-    return (
-      <Button variant="outline" className="w-full" asChild>
-        <Link to={`/journal/${encodeURIComponent(entry.uid)}`}>Open {label}</Link>
-      </Button>
-    );
-  }
-
-  return (
-    <Button
-      variant="outline"
-      className="w-full"
-      onClick={() => onWrite(type, period.data?.date ?? todayIsoDate())}
-    >
-      Write {label}
-    </Button>
-  );
-}
 
 /**
  * The journal page.
@@ -135,7 +94,43 @@ export function Journal() {
 
   const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
-  const [creating, setCreating] = useState<{ type: PeriodicJournalType; date: string } | null>(null);
+  const [creating, setCreating] = useState<{ type: PeriodicJournalType | "misc"; date: string } | null>(null);
+
+  // The period query, one per menu item that owns a period. Each
+  // answers the entry that owns the current period, so the menu can
+  // open it when it exists and write it when it does not (the rule
+  // the Today row had before it became a menu).
+  const dailyPeriod = useJournalPeriod("daily");
+  const weeklyPeriod = useJournalPeriod("weekly");
+  const monthlyPeriod = useJournalPeriod("monthly");
+  const yearlyPeriod = useJournalPeriod("yearly");
+
+  // One menu item for a period entry: open it when it owns the
+  // period, write it when it does not.
+  function periodItem(type: PeriodicJournalType, period: ReturnType<typeof useJournalPeriod>): MenuButtonItem {
+    const entry = period.data?.entry;
+    return {
+      id: type,
+      label: `${journalTypeLabel(type)} Journal`,
+      onSelect: () => {
+        if (entry) {
+          navigate(`/journal/${encodeURIComponent(entry.uid)}`);
+        } else {
+          setCreating({ type, date: period.data?.date ?? todayIsoDate() });
+        }
+      },
+    };
+  }
+
+  // The new entry menu: a note is a free entry (the misc type),
+  // each period entry opens or writes the current period.
+  const newEntryItems: MenuButtonItem[] = [
+    { id: "note", label: "Note", icon: <StickyNote aria-hidden="true" className="size-4" />, onSelect: () => setCreating({ type: "misc", date: todayIsoDate() }) },
+    periodItem("daily", dailyPeriod),
+    periodItem("weekly", weeklyPeriod),
+    periodItem("monthly", monthlyPeriod),
+    periodItem("yearly", yearlyPeriod),
+  ];
 
   const query = useJournalList({
     limit: PAGE_SIZE,
@@ -237,30 +232,13 @@ export function Journal() {
         title="Journal"
         caption="Reflect on your progress and plan your future."
         actions={
-          <Button type="button" onClick={() => setCreating({ type: "daily", date: todayIsoDate() })}>
-            <Plus aria-hidden="true" className="size-4" />
-            New entry
-          </Button>
+          <MenuButton
+            label="New entry"
+            icon={<Plus aria-hidden="true" className="size-4" />}
+            items={newEntryItems}
+          />
         }
       />
-
-      <section className="space-y-3">
-        <div>
-          <h3 className="text-lead font-semibold text-ink">Today</h3>
-          <p className="text-body text-ink-muted">
-            Jump straight to the entry that owns the current period.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {PERIODIC_JOURNAL_TYPES.map((type) => (
-            <TodayEntry
-              key={type}
-              type={type}
-              onWrite={(next, date) => setCreating({ type: next, date })}
-            />
-          ))}
-        </div>
-      </section>
 
       <JournalTable
         rows={entries}

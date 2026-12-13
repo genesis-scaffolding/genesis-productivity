@@ -144,12 +144,37 @@ describe("the focus page", () => {
     await waitFor(() => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
     });
-    await user.click(screen.getByRole("button", { name: /Short break/ }));
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Short break" }));
 
     await waitFor(() => {
       const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
       expect(started).toBeDefined();
-      expect(started?.body).toMatchObject({ label: "Break", mode: "countdown", duration_minutes: 5 });
+      expect(started?.body).toMatchObject({
+        label: "Short break",
+        mode: "countdown",
+        duration_minutes: 5,
+        category: "break",
+      });
+    });
+  });
+
+  it("starts a count-up session straight from the menu", async () => {
+    const calls = stubFetch([]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sleep" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started).toBeDefined();
+      expect(started?.body).toMatchObject({ label: "Sleep", mode: "countup", category: "sleep" });
     });
   });
 

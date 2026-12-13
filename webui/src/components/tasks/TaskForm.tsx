@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, apiFetch } from "@/api/client";
@@ -59,6 +59,12 @@ export interface TaskFormProps {
   submitLabel?: string;
   /** The cancel button is not shown (a page with a back link). */
   showCancel?: boolean;
+  /** The id of the form element, so a button outside it can submit it. */
+  formId?: string;
+  /** The form draws no action row (a panel with a footer of its own). */
+  showActions?: boolean;
+  /** The form's busy state changed, so a footer outside it can follow. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /**
@@ -91,8 +97,16 @@ function FieldGroup({
 /**
  * The task form.
  *
- * One form, two surfaces: the add page, the edit page, and the
- * onboarding wizard's dialog. The fields are the same in all three.
+ * One form, four surfaces: the add page, the edit page, the
+ * onboarding wizard's dialog, and the desktop's side panel. The
+ * fields are the same in all four.
+ *
+ * The panel's footer sits outside the form, so the form takes three
+ * optional properties for it: the id of the form element (the
+ * footer's submit button submits it through the HTML `form`
+ * attribute), a switch that hides the form's own action row, and the
+ * busy state the footer's button follows. Every other surface passes
+ * nothing and gets the form as it is.
  */
 export function TaskForm({
   task = null,
@@ -102,6 +116,9 @@ export function TaskForm({
   onCancel,
   submitLabel,
   showCancel = true,
+  formId,
+  showActions = true,
+  onBusyChange,
 }: TaskFormProps) {
   const projectsQuery = useProjects();
   const allProjects = projects ?? projectsQuery.data?.items ?? [];
@@ -151,6 +168,12 @@ export function TaskForm({
 
   const busy = createTask.isPending || updateTask.isPending;
 
+  // The panel's submit button is outside the form, so it needs to
+  // know whether the form is working.
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     const body: Record<string, unknown> = {
@@ -193,7 +216,7 @@ export function TaskForm({
   const band = priorityBand(priority);
 
   return (
-    <form className="max-w-2xl space-y-4" onSubmit={handleSubmit}>
+    <form id={formId} className="max-w-2xl space-y-4" onSubmit={handleSubmit}>
       <FieldGroup title="The task">
         <div className="space-y-1.5">
           <Label htmlFor="task-form-title">Title</Label>
@@ -401,16 +424,18 @@ export function TaskForm({
         </FieldGroup>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2">
-        {showCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-            Cancel
+      {showActions ? (
+        <div className="flex items-center justify-end gap-2">
+          {showCancel ? (
+            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          ) : null}
+          <Button type="submit" disabled={busy}>
+            {busy ? "Saving..." : (submitLabel ?? (task ? "Save" : "Add task"))}
           </Button>
-        ) : null}
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving..." : (submitLabel ?? (task ? "Save" : "Add task"))}
-        </Button>
-      </div>
+        </div>
+      ) : null}
     </form>
   );
 }

@@ -14,6 +14,12 @@ import { safeInternalPath } from "@/lib/navigation";
  *
  * The URL is the artifact: `/tasks/new` is shareable, and the back
  * link points at the list the person came from, with its filters.
+ *
+ * The page stays the deep link: it is what a bookmark points at, it
+ * is what the phone opens, and it is what the desktop's side panel
+ * links to with the same parameters. On the desktop the button opens
+ * a panel over the page the reader was on (ADR-042); the page
+ * itself is unchanged.
  */
 export function TaskNew() {
   const [searchParams] = useSearchParams();

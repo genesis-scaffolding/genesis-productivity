@@ -57,6 +57,11 @@ table becomes a list of cards is named in one place.
   and the selection strip are pinned to the left edge of the table and
   the row's menu to the right edge, so a reader who scrolls sideways
   keeps the task and the actions in view. ADR-039 decides this.
+- The add task form opens in a side panel from `lg` up, over the page
+  the button was pressed on: the page keeps its filters, its sort and
+  its scroll position behind the panel. Below `lg` the button
+  navigates to `/tasks/new`, which stays the deep link, the shareable
+  page, and the phone's surface. ADR-042 decides this.
 
 `PageContainer` owns the gutters and the capped width. A page never
 re-implements them.

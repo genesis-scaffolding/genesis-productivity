@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -33,6 +33,8 @@ export function AddTaskButton({ defaultProjectId = null, className }: AddTaskBut
   const [open, setOpen] = useState(false);
   const isDesktop = useMediaQuery(LG_UP);
   const location = useLocation();
+  // The panel gives the focus back to this link when it closes.
+  const triggerRef = useRef<HTMLAnchorElement>(null);
 
   const returnTo = `${location.pathname}${location.search}`;
   const href = newTaskHref(returnTo, defaultProjectId);
@@ -40,7 +42,8 @@ export function AddTaskButton({ defaultProjectId = null, className }: AddTaskBut
   function handleClick(event: React.MouseEvent<HTMLAnchorElement>) {
     if (!isDesktop) return;
     // A modified click is the reader asking for a new tab, and a new
-    // tab is a page, not a panel.
+    // tab is a page, not a panel. The click is left alone, so the
+    // browser follows the link.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     setOpen(true);
@@ -49,7 +52,7 @@ export function AddTaskButton({ defaultProjectId = null, className }: AddTaskBut
   return (
     <>
       <Button type="button" className={cn("hidden sm:inline-flex", className)} asChild>
-        <Link to={href} onClick={handleClick}>
+        <Link to={href} onClick={handleClick} ref={triggerRef}>
           <Plus aria-hidden="true" className="size-4" />
           Add task
         </Link>
@@ -58,6 +61,7 @@ export function AddTaskButton({ defaultProjectId = null, className }: AddTaskBut
         open={open}
         onOpenChange={setOpen}
         defaultProjectId={defaultProjectId}
+        restoreFocusRef={triggerRef}
       />
     </>
   );

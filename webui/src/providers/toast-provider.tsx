@@ -56,7 +56,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {createPortal(
-        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+        // The toast stack lives above every overlay.
+        //
+        // The overlays in the app (the sheet, the dialog, the menu)
+        // are all at `z-50`, and the toast was at `z-50` too. The
+        // sheet's portal is appended to the body after the toast's,
+        // so the sheet painted over the toast: an error raised
+        // inside a panel was a toast under the panel, where the
+        // reader could not see it. One step above the vendored
+        // ceiling is the toast's place.
+        <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
           {toasts.map((toast) => {
             const Icon = TONE_ICONS[toast.tone];
             return (

@@ -65,6 +65,8 @@ export interface TaskFormProps {
   showActions?: boolean;
   /** The form's busy state changed, so a footer outside it can follow. */
   onBusyChange?: (busy: boolean) => void;
+  /** The save failed. The message the API gave. */
+  onError?: (message: string) => void;
 }
 
 /**
@@ -119,6 +121,7 @@ export function TaskForm({
   formId,
   showActions = true,
   onBusyChange,
+  onError,
 }: TaskFormProps) {
   const projectsQuery = useProjects();
   const allProjects = projects ?? projectsQuery.data?.items ?? [];
@@ -209,7 +212,9 @@ export function TaskForm({
         onSaved?.(created);
       }
     } catch (error) {
-      toast.push(error instanceof ApiError ? error.message : "The task was not saved.", "danger");
+      const message = error instanceof ApiError ? error.message : "The task was not saved.";
+      toast.push(message, "danger");
+      onError?.(message);
     }
   }
 

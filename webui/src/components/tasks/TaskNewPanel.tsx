@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type RefObject } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import type { TaskOut } from "@/api/types";
@@ -11,6 +11,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { newTaskHref } from "@/lib/task-new-link";
+import { cn } from "@/lib/utils";
 import { TaskForm } from "./TaskForm";
 
 export interface TaskNewPanelProps {
@@ -22,6 +23,13 @@ export interface TaskNewPanelProps {
   defaultProjectId?: string | null;
   /** The task was saved. The panel closes on its own. */
   onSaved?: (task: TaskOut) => void;
+  /**
+   * The element the focus goes back to when the panel closes.
+   *
+   * The panel has no trigger of its own: the button that opened it
+   * is the trigger, and the button lives in the page.
+   */
+  restoreFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /** The id of the form the footer's button submits. */
@@ -49,9 +57,11 @@ export function TaskNewPanel({
   onOpenChange,
   defaultProjectId = null,
   onSaved,
+  restoreFocusRef,
 }: TaskNewPanelProps) {
   const location = useLocation();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // The way back goes back to the page the reader was on, with its
   // filters, and the new task goes into the project the button was
@@ -64,11 +74,22 @@ export function TaskNewPanel({
 
   function handleSaved(task: TaskOut) {
     onSaved?.(task);
-    onOpenChange(false);
+    handleOpenChange(false);
+  }
+
+  /**
+   * The panel was opened or closed.
+   *
+   * A close throws the error away with the draft: the next task is
+   * a new task, and it starts with a clean panel.
+   */
+  function handleOpenChange(next: boolean) {
+    if (!next) setError(null);
+    onOpenChange(next);
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       {/* The widths are marked important on purpose. The vendored
           sheet sizes its right panel with `data-[side=right]:`
           variants, and those carry an attribute selector, so they
@@ -78,6 +99,18 @@ export function TaskNewPanel({
         side="right"
         data-task-panel=""
         className="w-full! gap-0 p-0 sm:max-w-md! lg:max-w-lg!"
+        onCloseAutoFocus={(event) => {
+          // The focus goes back to the button that opened the panel.
+          //
+          // Radix restores the focus to its own trigger, and the
+          // panel has none: the button is the trigger and it lives
+          // in the page. Radix also cancels its own restore, so
+          // without this the focus landed on the body and the
+          // reader was at the top of the page with no idea where
+          // the keyboard was.
+          event.preventDefault();
+          restoreFocusRef?.current?.focus();
+        }}
       >
         <SheetHeader className="gap-1 border-b border-line p-4">
           <SheetTitle>Add a task</SheetTitle>
@@ -86,26 +119,65 @@ export function TaskNewPanel({
           </SheetDescription>
         </SheetHeader>
 
+        {/*
+          The error is in the panel, not only in the toast.
+
+          A toast raised while a modal is open is marked
+          `aria-hidden` by the dialog, so a screen reader never
+          announces it, and it sits at the edge of the panel where
+          the reader is not looking. The panel says it itself.
+        */}
+        {error ? (
+          <p role="alert" className="border-b border-line bg-danger/10 px-4 py-2 text-body text-danger">
+            {error}
+          </p>
+        ) : null}
+
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <TaskForm
             formId={FORM_ID}
             showActions={false}
             defaultProjectId={defaultProjectId}
             onBusyChange={handleBusy}
-            onCancel={() => onOpenChange(false)}
+            onCancel={() => handleOpenChange(false)}
             onSaved={handleSaved}
+            onError={setError}
           />
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          {/* The footer's controls follow the form's busy state, the
+              way the form's own Cancel button does. A reader cannot
+              dismiss the panel or walk away while the save is in
+              flight: the task is still created, and the toast lands
+              on a panel that is no longer there. */}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => handleOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           {/* The page is the deep link. The panel is the way to keep
               your place; this is the way to the shareable page, with
               the same parameters the button carried. */}
-          <Button type="button" variant="ghost" className="text-label text-ink-muted" asChild>
-            <Link to={pageHref}>Open the full page</Link>
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn("text-label text-ink-muted", busy && "pointer-events-none opacity-50")}
+            asChild
+          >
+            <Link
+              to={pageHref}
+              aria-disabled={busy || undefined}
+              tabIndex={busy ? -1 : undefined}
+              onClick={(event) => {
+                if (busy) event.preventDefault();
+              }}
+            >
+              Open the full page
+            </Link>
           </Button>
           <Button type="submit" form={FORM_ID} disabled={busy}>
             {busy ? "Saving..." : "Add task"}

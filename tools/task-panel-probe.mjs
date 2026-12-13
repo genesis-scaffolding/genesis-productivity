@@ -12,7 +12,11 @@
 //   6. "Open the full page" goes to the page, with the parameters,
 //   7. the frame did not move while the panel was open (ADR-039),
 //   8. the phone's capture button still navigates to the page,
-//   9. the project's panel carries the project.
+//   9. the project's panel carries the project,
+//  10. the focus goes back to the button when the panel closes,
+//  11. a failed save says so, and the toast is on top of the panel,
+//  12. a modified click opens the page in a new tab, not the panel,
+//  13. the run is clean: no console errors and no failed requests.
 //
 //   node tools/task-panel-probe.mjs
 //
@@ -21,7 +25,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { openApp } from "./browser.mjs";
+import { openApp, reportProblems } from "./browser.mjs";
 
 const failures = [];
 
@@ -46,6 +50,21 @@ function check(ok, name, detail) {
   console.log(`     FAIL ${name}: ${detail}`);
 }
 
+/**
+ * The run was clean.
+ *
+ * The harness collects the console errors and the failed requests.
+ * A page that had an error in it is not a clean page, even if it
+ * looked right.
+ */
+function checkClean(app, where, expected = []) {
+  const problems = app.problems.filter(
+    (problem) => !expected.some((text) => problem.includes(text)),
+  );
+  const reported = reportProblems(problems, where);
+  check(!reported, `the run was clean: ${where}`, problems.slice(0, 3).join(" | "));
+}
+
 /** The panel, if it is on the screen. */
 function panel(page) {
   return page.locator("[data-task-panel]");
@@ -55,6 +74,37 @@ function panel(page) {
 async function openPanel(page) {
   await page.getByRole("link", { name: "Add task" }).first().click();
   await page.waitForTimeout(400);
+}
+
+/**
+ * The element that has the focus.
+ *
+ * The text is what identifies it: the button says "Add task".
+ */
+function activeElement(page) {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element) return null;
+    return {
+      tag: element.tagName,
+      text: (element.textContent ?? "").trim(),
+      href: element.getAttribute("href"),
+    };
+  });
+}
+
+/** Wait for the focus to land on the add task button. */
+async function waitForButtonFocus(page) {
+  try {
+    await page.waitForFunction(
+      () => (document.activeElement?.textContent ?? "").trim() === "Add task",
+      undefined,
+      { timeout: 3000 },
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The titles of the tasks the API has. */
@@ -201,6 +251,14 @@ async function firstProject(page) {
     `${beforeEscape.length} tasks before, ${afterEscape.length} after`,
   );
 
+  // 10. The focus went back to the button that opened the panel.
+  const focusedAfterEscape = await waitForButtonFocus(page);
+  check(
+    focusedAfterEscape,
+    "the focus went back to the button after escape",
+    `the focus is on ${JSON.stringify(await activeElement(page))}`,
+  );
+
   // 5. A click on the overlay closes the panel.
   await openPanel(page);
   await page.mouse.click(200, 400);
@@ -209,6 +267,12 @@ async function firstProject(page) {
     (await panel(page).count()) === 0,
     "a click outside the panel closed it",
     "the panel is still on the screen",
+  );
+  const focusedAfterClick = await waitForButtonFocus(page);
+  check(
+    focusedAfterClick,
+    "the focus went back to the button after the click outside",
+    `the focus is on ${JSON.stringify(await activeElement(page))}`,
   );
 
   // 6. "Open the full page" goes to the page, with the parameters.
@@ -238,6 +302,29 @@ async function firstProject(page) {
     `the URL is ${page.url()}`,
   );
 
+  // 12. A modified click opens the page in a new tab, not the panel.
+  await page.goto(`${new URL(page.url()).origin}/tasks`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const opened = app.context.waitForEvent("page");
+  await page
+    .getByRole("link", { name: "Add task" })
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await tab.waitForLoadState("domcontentloaded");
+  check(
+    new URL(tab.url()).pathname === "/tasks/new",
+    "a modified click opened the page in a new tab",
+    `the new tab is at ${tab.url()}`,
+  );
+  check(
+    (await panel(page).count()) === 0,
+    "a modified click did not open the panel",
+    "the panel is on the screen",
+  );
+  await tab.close();
+
+  checkClean(app, "the desktop panel");
   await app.close();
 }
 
@@ -270,6 +357,91 @@ async function firstProject(page) {
     "the URL did not change",
   );
 
+  checkClean(app, "the phone's path");
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The failed save.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /tasks  the failed save");
+  const app = await openApp({ route: "/tasks", width: 1440 });
+  const page = app.page;
+
+  // The API refuses the create. The panel stays open, and the reader
+  // must be told: the toast is the only word they get.
+  await page.route("**/api/v1/productivity/tasks", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "The task was not saved." }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await openPanel(page);
+  await page.getByLabel("Title").fill(`The failed save ${Date.now()}`);
+  await page.getByRole("button", { name: "Add task" }).last().click();
+  await page.waitForTimeout(900);
+
+  check(
+    (await panel(page).count()) === 1,
+    "the panel stayed open after the failed save",
+    "the panel closed",
+  );
+
+  // The toast is marked `aria-hidden` while a modal is open, so the
+  // role selector cannot see it. The CSS selector can.
+  const error = page.locator('[role="status"]').filter({ hasText: "The task was not saved." });
+  check(
+    (await error.count()) === 1 && (await error.isVisible()),
+    "the toast says the task was not saved",
+    `the toasts are ${JSON.stringify(await page.locator('[role="status"]').allTextContents())}`,
+  );
+
+  // The panel says it too, where the reader is looking, and in a
+  // place a screen reader announces.
+  const alert = page.getByRole("alert");
+  check(
+    (await alert.count()) === 1 &&
+      (await alert.textContent())?.includes("The task was not saved.") === true,
+    "the panel says the task was not saved",
+    `the alerts are ${JSON.stringify(await page.getByRole("alert").allTextContents())}`,
+  );
+
+  // The toast must be on top of the panel: the panel's own footer is
+  // under the toast, and the toast is what the reader has to read.
+  const onTop = await page.evaluate(() => {
+    const toast = document.querySelector('[role="status"]');
+    if (!toast) return { found: false };
+    const box = toast.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const element = document.elementFromPoint(x, y);
+    return {
+      found: true,
+      x: Math.round(x),
+      y: Math.round(y),
+      tag: element?.tagName ?? null,
+      inToast: element ? toast.contains(element) : false,
+      text: (element?.textContent ?? "").trim().slice(0, 40),
+    };
+  });
+  check(
+    onTop.found && onTop.inToast,
+    "the toast is on top of the panel",
+    JSON.stringify(onTop),
+  );
+  await shot(page, "1440-tasks-panel-error");
+
+  // The refused create is the only 500 in this run, and the run
+  // asked for it. The browser logs it as a console error as well.
+  checkClean(app, "the failed save", ["http 500", "Failed to load resource"]);
   await app.close();
 }
 
@@ -328,6 +500,7 @@ async function firstProject(page) {
     );
   }
 
+  checkClean(app, "the project's panel");
   await app.close();
 }
 

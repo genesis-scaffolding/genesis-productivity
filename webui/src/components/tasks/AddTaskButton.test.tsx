@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
@@ -108,6 +108,69 @@ describe("the add task button", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTestId("location")).toHaveTextContent("/tasks/new?returnTo=%2Ftasks");
+  });
+
+  it("leaves a modified click to the browser, so it opens the page in a new tab", () => {
+    stubViewport(true);
+    stubFetch();
+    renderButton();
+
+    const link = screen.getByRole("link", { name: "Add task" });
+
+    // The listener runs after the app's own handler (the app's
+    // listener is on the root, this one is on the document), so it
+    // sees whether the app cancelled the click. It then stops the
+    // browser from following the link: jsdom cannot navigate, and
+    // it says so loudly when it tries.
+    let cancelled = false;
+    const spy = (event: Event) => {
+      cancelled = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener("click", spy);
+    fireEvent.click(link, { metaKey: true });
+    document.removeEventListener("click", spy);
+
+    // The click was not caught, so the browser is free to follow the
+    // link. The panel did not open and the page did not move.
+    expect(cancelled).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("location")).toHaveTextContent("/tasks");
+    expect(link.getAttribute("href")).toContain("/tasks/new?returnTo=");
+  });
+
+  it("gives the focus back to the button when the panel closes", async () => {
+    const user = userEvent.setup();
+    stubViewport(true);
+    stubFetch();
+    renderButton();
+
+    const button = screen.getByRole("link", { name: "Add task" });
+
+    await user.click(button);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button);
+    });
+  });
+
+  it("gives the focus back to the button when the panel is cancelled", async () => {
+    const user = userEvent.setup();
+    stubViewport(true);
+    stubFetch();
+    renderButton();
+
+    const button = screen.getByRole("link", { name: "Add task" });
+
+    await user.click(button);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button);
+    });
   });
 
   it("links to the page, with the returnTo and the project", () => {

@@ -14,9 +14,10 @@
 //   8. the phone's capture button still navigates to the page,
 //   9. the project's panel carries the project,
 //  10. the focus goes back to the button when the panel closes,
-//  11. a failed save says so, and the toast is on top of the panel,
-//  12. a modified click opens the page in a new tab, not the panel,
-//  13. the run is clean: no console errors and no failed requests.
+//  11. the content column keeps its place when the panel closes,
+//  12. a failed save says so, and the toast is on top of the panel,
+//  13. a modified click opens the page in a new tab, not the panel,
+//  14. the run is clean: no console errors and no failed requests.
 //
 //   node tools/task-panel-probe.mjs
 //
@@ -77,6 +78,25 @@ async function openPanel(page) {
 }
 
 /**
+ * Open the panel without moving the page.
+ *
+ * A real click scrolls the button into view first, and the button is
+ * in the page header at the top of the content column: a real click
+ * takes the reader's place away before the panel even opens. A
+ * scripted click does not scroll.
+ */
+async function openPanelWithoutScrolling(page) {
+  await page.evaluate(() => {
+    const link = Array.from(document.querySelectorAll("a")).find(
+      (element) => (element.textContent ?? "").trim() === "Add task",
+    );
+    if (!link) throw new Error("the add task button is missing");
+    link.click();
+  });
+  await page.waitForTimeout(400);
+}
+
+/**
  * The element that has the focus.
  *
  * The text is what identifies it: the button says "Add task".
@@ -105,6 +125,25 @@ async function waitForButtonFocus(page) {
   } catch {
     return false;
   }
+}
+
+/**
+ * The content column's scroll.
+ *
+ * The column is the scroller in this app (the frame never scrolls),
+ * so its scrollTop is the reader's place on the page.
+ */
+function contentScroll(page) {
+  return page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
+}
+
+/** Put the content column at a place, so the place can be checked. */
+async function scrollContent(page, top) {
+  await page.evaluate((value) => {
+    const main = document.querySelector("main");
+    if (main) main.scrollTop = value;
+  }, top);
+  await page.waitForTimeout(150);
 }
 
 /** The titles of the tasks the API has. */
@@ -137,8 +176,19 @@ async function firstProject(page) {
   const before = await taskTitles(page);
   const urlBefore = page.url();
 
+  // The reader's place on the page. The content column is the
+  // scroller, and the panel must leave it where it was.
+  await scrollContent(page, 300);
+  const scrollBefore = await contentScroll(page);
+  check(scrollBefore === 300, "the content column is scrolled", `the column is at ${scrollBefore}`);
+
   // 1. The button opens the panel and does not navigate.
-  await openPanel(page);
+  //
+  // The click is scripted, so the page does not move: the button is
+  // in the page header at the top of the content column, and a real
+  // click would scroll it into view and take the reader's place
+  // away before the panel even opened.
+  await openPanelWithoutScrolling(page);
   check(
     page.url() === urlBefore,
     "the URL did not change when the panel opened",
@@ -180,6 +230,14 @@ async function firstProject(page) {
   // 2. The title field has the focus.
   const focused = await page.evaluate(() => document.activeElement?.id ?? "");
   check(focused === "task-form-title", "the title field has the focus", `focus is on "${focused}"`);
+
+  // The scroll did not move while the panel was open.
+  const scrollWhileOpen = await contentScroll(page);
+  check(
+    scrollWhileOpen === scrollBefore,
+    "the content column did not scroll while the panel was open",
+    `${scrollBefore} before, ${scrollWhileOpen} while open`,
+  );
 
   // 7. The frame did not move while the panel was open.
   const frame = await page.evaluate(() => {
@@ -233,9 +291,26 @@ async function firstProject(page) {
     `${before.length} tasks before, ${after.length} after`,
   );
 
+  // The focus went back to the button, and the reader's place did
+  // not move with it.
+  const focusedAfterSave = await waitForButtonFocus(page);
+  check(
+    focusedAfterSave,
+    "the focus went back to the button after the save",
+    `the focus is on ${JSON.stringify(await activeElement(page))}`,
+  );
+  const scrollAfterSave = await contentScroll(page);
+  check(
+    scrollAfterSave === scrollBefore,
+    "the content column kept its place after the save",
+    `${scrollBefore} before, ${scrollAfterSave} after the save`,
+  );
+
   // 4. Escape closes the panel and creates nothing.
+  await scrollContent(page, 300);
+  const scrollBeforeEscape = await contentScroll(page);
   const beforeEscape = await taskTitles(page);
-  await openPanel(page);
+  await openPanelWithoutScrolling(page);
   await page.getByLabel("Title").fill(`The escape made this ${Date.now()}`);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
@@ -258,9 +333,17 @@ async function firstProject(page) {
     "the focus went back to the button after escape",
     `the focus is on ${JSON.stringify(await activeElement(page))}`,
   );
+  const scrollAfterEscape = await contentScroll(page);
+  check(
+    scrollAfterEscape === scrollBeforeEscape,
+    "the content column kept its place after escape",
+    `${scrollBeforeEscape} before, ${scrollAfterEscape} after escape`,
+  );
 
   // 5. A click on the overlay closes the panel.
-  await openPanel(page);
+  await scrollContent(page, 300);
+  const scrollBeforeClick = await contentScroll(page);
+  await openPanelWithoutScrolling(page);
   await page.mouse.click(200, 400);
   await page.waitForTimeout(400);
   check(
@@ -273,6 +356,12 @@ async function firstProject(page) {
     focusedAfterClick,
     "the focus went back to the button after the click outside",
     `the focus is on ${JSON.stringify(await activeElement(page))}`,
+  );
+  const scrollAfterClick = await contentScroll(page);
+  check(
+    scrollAfterClick === scrollBeforeClick,
+    "the content column kept its place after the click outside",
+    `${scrollBeforeClick} before, ${scrollAfterClick} after the click`,
   );
 
   // 6. "Open the full page" goes to the page, with the parameters.

@@ -12,7 +12,7 @@ import { EntityDetail } from "@/components/detail/EntityDetail";
 import type { DetailProperty } from "@/components/detail/DetailProperties";
 import type { DetailSection } from "@/components/detail/DetailSection";
 import { JournalEditor } from "@/components/JournalEditor";
-import { Pill } from "@/components/Pill";
+import { Markdown } from "@/components/Markdown";
 import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,6 @@ import {
   formatDayTime,
   formatMinutes,
 } from "@/lib/format";
-import { priorityLabel } from "@/lib/priority";
 import { statusLabel, statusTone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { recurrenceLabel } from "./task-columns";
@@ -57,7 +56,8 @@ export interface TaskDetailPanelProps {
  *
  * The facts speak the app's own voice: the dates are the ones the
  * tables use, so the detail and the list say the same thing about the
- * same day.
+ * same day. The status and the priority are facts too, so they are
+ * rows of the properties and not a row of chips above them.
  */
 export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProps) {
   const projectsQuery = useProjects();
@@ -86,12 +86,25 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const due = dueLabel(task.hard_deadline);
 
   // The facts of the task. A fact the task does not have is not a
-  // fact, so it is left out of the panel.
+  // fact, so it is left out of the list.
   const properties: DetailProperty[] = [
+    {
+      id: "status",
+      label: "Status",
+      value: <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>,
+    },
     { id: "project", label: "Project", value: project?.name ?? null },
-    { id: "priority", label: "Priority", value: priorityLabel(task.priority) },
+    { id: "priority", label: "Priority", value: <PriorityMark priority={task.priority} /> },
     { id: "assigned", label: "Assigned", value: assigned },
-    { id: "deadline", label: "Deadline", value: task.hard_deadline ? formatDayLabel(task.hard_deadline) : null },
+    {
+      id: "deadline",
+      label: "Deadline",
+      value: task.hard_deadline ? (
+        <span className={due?.overdue ? "text-danger" : undefined}>
+          {formatDayLabel(task.hard_deadline)}
+        </span>
+      ) : null,
+    },
     {
       id: "scheduled",
       label: "Scheduled",
@@ -145,11 +158,11 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
     ) : entries.length === 0 ? (
       <p className="text-body text-ink-muted">No journal entry is linked to this task.</p>
     ) : (
-      <ul className="space-y-2">
+      <ul className="divide-y divide-line">
         {entries.map((entry) => (
           <li
             key={entry.uid}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-line bg-panel px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
           >
             <div className="min-w-0">
               <Link
@@ -210,19 +223,8 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
             </Button>
           </>
         }
-        identity={
-          <>
-            <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>
-            <PriorityMark priority={task.priority} />
-            {due ? (
-              <Pill size="body" tone={due.overdue ? "danger" : "muted"}>
-                {due.text}
-              </Pill>
-            ) : null}
-          </>
-        }
-        summary={task.description}
         properties={properties}
+        description={task.description ? <Markdown content={task.description} /> : null}
         sections={sections}
       />
 

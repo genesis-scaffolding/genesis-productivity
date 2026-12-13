@@ -62,15 +62,14 @@ frame of a detail and nothing else:
 
 - the way back (the `BackLink`),
 - the title row and the actions beside it,
-- the identity line (the status and the chips),
-- the summary (the entity's own words),
-- the properties panel (the facts),
+- the properties (the facts),
+- the entity's own words (its description),
 - the list of sections,
 - the loading state and the not-found state.
 
-It knows nothing about tasks, contacts or projects. It fetches
-nothing and it navigates nowhere: the way back is a path the caller
-gives it.
+It knows nothing about tasks, contacts, projects or journal entries.
+It fetches nothing and it navigates nowhere: the way back is a path
+the caller gives it.
 
 ### 2. The contract is a descriptor
 
@@ -80,7 +79,7 @@ supplies the descriptors; the shared component owns the layout, the
 type scale, the spacing and the responsive rules.
 
 A property with nothing to say is not rendered. An em dash is not a
-fact, and a panel of em dashes is the noise the restructure is here to
+fact, and a list of em dashes is the noise the restructure is here to
 remove.
 
 ### 3. The specialisations
@@ -89,22 +88,46 @@ Each entity gets a panel in its own bucket:
 
 - `components/tasks/TaskDetailPanel.tsx`,
 - `components/contacts/ContactDetailPanel.tsx`,
-- `components/projects/ProjectDetailPanel.tsx`.
+- `components/projects/ProjectDetailPanel.tsx`,
+- `components/journal/JournalDetailPanel.tsx`.
 
 A panel builds its entity's properties and its sections, renders them
 through `EntityDetail`, and owns the entity's own behaviour: the edit
-link, the delete confirmation, the journal entry dialog, the contact
-form.
+link, the delete confirmation, the journal editor, the contact form.
 
 ### 4. The routes stay routes
 
-The three routes keep their paths, their `returnTo` handling and their
-linkable state (`?mode=edit` on the contact). A route fetches the
-entity, renders the pending and the not-found state, and hands the
-entity to its panel. The routes get thinner; they do not change
-shape.
+The four routes keep their paths, their `returnTo` handling and their
+linkable state (`?mode=edit` on the contact and on the journal
+entry). A route fetches the entity, renders the pending and the
+not-found state, and hands the entity to its panel. The routes get
+thinner; they do not change shape.
 
-### 5. The detail is drawn as a page, and the shared component is presentation-agnostic
+### 5. The presentation: a quiet list of facts, and cards for the rest
+
+The page is one column, and the reading order is: the title, the
+facts, the entity's own words, then the sections.
+
+- **The facts are a quiet list.** A label on the left, the value on
+  the right, the labels in a column so the values line up. There is
+  no box around them, no rule between the rows and no background: the
+  facts are read, not scanned, and a border around them is the noise
+  the page is being restructured to remove.
+- **There is no identity line.** The status badge, the priority mark
+  and the due pill were a row of chips above the facts, saying again
+  what the facts already say. The facts are the one rendering of
+  them: the status is a row of the task's facts, and the project's
+  counts are rows of the project's facts.
+- **The entity's own words are markdown.** The description of a task
+  and the content of a journal entry are written in markdown, and the
+  shared `Markdown` component renders them the way the journal list
+  reads them.
+- **A section is a card.** A table or a list with its heading is one
+  unit, and a card says where the unit begins and ends: the project's
+  task table, the task's journal entries, the contact's details, the
+  contact's ways to reach it and its note.
+
+### 6. The detail is drawn as a page, and the shared component is presentation-agnostic
 
 The reference is a drawer. A drawer over the list is not a page
 change: it needs the list mounted behind it, the URL to stay the deep
@@ -113,7 +136,7 @@ link, a scroll area of its own inside a frame that may not scroll
 the route. That is a navigation decision, and it is not this task's.
 
 What this task takes from the reference is its information
-architecture: one column, the facts in one panel, everything else in
+architecture: one column, the facts in one list, everything else in
 named sections, nothing floating over the list.
 
 The shared component is written so that this decision can be reversed
@@ -122,11 +145,11 @@ the page padding nor a scroll container, so the same content can be
 dropped into a sheet later. A drawer presentation, if it is wanted, is
 a separate decision with its own ADR.
 
-### 6. The pending and the not-found states are shared
+### 7. The pending and the not-found states are shared
 
 The loading skeleton and the not-found block are copied three times
 today. They move into the shared component
-(`EntityDetailSkeleton`, `EntityDetailNotFound`), so the three pages
+(`EntityDetailSkeleton`, `EntityDetailNotFound`), so the four pages
 say the same thing.
 
 ## Status
@@ -137,12 +160,12 @@ Proposed
 
 Positive:
 
-- The three detail pages read the same way, and a fourth entity gets
-  a detail page by writing descriptors, not a page.
+- The four detail pages read the same way, and a fifth entity gets a
+  detail page by writing descriptors, not a page.
 - The duplication goes: the way back, the title row, the pending
   state and the not-found state are written once.
-- The facts stop shouting. One panel, one row per fact, the empty
-  ones gone.
+- The facts stop shouting. One quiet list, one row per fact, the
+  empty ones gone, and no row of chips saying them twice.
 - The entity behaviour stays where it belongs: the panel owns the
   edit, the delete and the dialogs; the route owns the URL.
 
@@ -150,15 +173,17 @@ Negative:
 
 - The shared component is a new pattern, and it is a place where
   entity-specific behaviour can leak in. The contract is deliberately
-  small: descriptors, a title, an identity line, actions and a way
-  back. A property of one entity that no other entity has belongs in
-  that entity's panel, not in the shared component.
+  small: descriptors, a title, the facts, the entity's own words and
+  a way back. A property of one entity that no other entity has
+  belongs in that entity's panel, not in the shared component.
 - Hiding the empty properties removes information that the old pages
   showed as an em dash. The name parts of a contact and its history
   stay visible through their own sections.
 - The dates on the detail pages change shape: the task detail shows
   an ISO date for the assigned day and a short date for the deadline
   today. One vocabulary is used instead, the one the tables use.
+- The journal entry page moved with the rest: it is the frame now,
+  and its content is rendered as markdown in the frame's own place.
 
 Neutral:
 

@@ -81,6 +81,32 @@ describe("the journal entry page", () => {
     expect(screen.getByText("two")).toBeInTheDocument();
   });
 
+  it("shows the entry's facts in one list", async () => {
+    stubFetch();
+    renderEntry();
+
+    await waitFor(() => {
+      expect(screen.getByText("A daily entry")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Type")).toBeInTheDocument();
+    expect(screen.getByText("Date").nextElementSibling).toHaveTextContent("Sep 5");
+    expect(screen.getByText("Reference date")).toBeInTheDocument();
+  });
+
+  it("swaps the entry's words for the editor in the edit mode", async () => {
+    stubFetch();
+    renderEntry("/journal/j-1?mode=edit");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Title")).toHaveValue("A daily entry");
+    });
+    // The editor holds the entry's markdown.
+    expect(screen.getByLabelText("The markdown of the entry")).toHaveValue(
+      "# The heading\n\n- one\n- two",
+    );
+  });
+
   it("asks the API for the entry under the version prefix", async () => {
     const calls = stubFetch();
     renderEntry();

@@ -35,6 +35,10 @@ export interface TaskFormDialogProps {
  * place where a page would break the flow: the onboarding wizard,
  * which is a modal step and must not lose its place.
  *
+ * The desktop's add task panel holds the same form, so the form has
+ * four surfaces now: the add page, the edit page, this dialog and
+ * the panel (ADR-042).
+ *
  * An occurrence of a recurrence series owns its schedule: the series
  * fields are disabled for an occurrence, and the series edit is the
  * only way to change them (ADR-033).

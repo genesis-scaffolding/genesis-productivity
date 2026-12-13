@@ -171,8 +171,14 @@ describe("the project detail", () => {
       expect(screen.getAllByText("Chapter one").length).toBeGreaterThan(0);
     });
 
-    const task = screen.getAllByRole("link", { name: "Chapter one" })[0];
-    expect(task).toHaveAttribute("href", "/tasks/t-1?returnTo=%2Fprojects%2Fp-1");
+    const task = screen.getAllByRole("link", { name: "Chapter one" })[0] as HTMLElement;
+    const href = task.getAttribute("href") ?? "";
+    expect(href.startsWith("/tasks/t-1?returnTo=")).toBe(true);
+    // The way back carries the query string, so the table's filters
+    // survive the trip to the task and back.
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back.startsWith("/projects/p-1")).toBe(true);
+    expect(back).toContain("status=");
   });
 
   it("links the adding of a task to the project", async () => {
@@ -184,7 +190,13 @@ describe("the project detail", () => {
     });
 
     const add = screen.getByRole("link", { name: /Add task/ });
-    expect(add).toHaveAttribute("href", "/tasks/new?project=p-1&returnTo=%2Fprojects%2Fp-1");
+    const href = add.getAttribute("href") ?? "";
+    // The project is pre-picked, and the way back carries the query
+    // string of this page.
+    expect(href.startsWith("/tasks/new?project=p-1&returnTo=")).toBe(true);
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back.startsWith("/projects/p-1")).toBe(true);
+    expect(back).toContain("status=");
   });
 
   it("links back to the project list", async () => {

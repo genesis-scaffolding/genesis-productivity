@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { useProjectSummary, useTaskList } from "@/api/queries";
 import { EntityDetailNotFound, EntityDetailSkeleton } from "@/components/detail/EntityDetailStates";
@@ -43,6 +43,7 @@ const DEFAULT_STATUSES = ["needs-action", "in-progress"];
 export function ProjectDetail() {
   const { uid } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
 
   const summaryQuery = useProjectSummary(uid);
 
@@ -168,7 +169,10 @@ export function ProjectDetail() {
           hiddenColumns={["project"]}
           selectable
           openHref={(task) => {
-            const back = `/projects/${encodeURIComponent(uid ?? "")}`;
+            // The way back to this page carries its query string, so
+            // the task's own page comes back to the project with the
+            // table's filters intact. The way the tasks list does it.
+            const back = `${location.pathname}${location.search}`;
             return `/tasks/${encodeURIComponent(task.uid)}?returnTo=${encodeURIComponent(back)}`;
           }}
           emptyState="No tasks in this project."

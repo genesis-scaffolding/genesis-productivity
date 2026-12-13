@@ -1,6 +1,4 @@
 import type { ReactNode } from "react";
-import { Plus } from "lucide-react";
-import { Link } from "react-router-dom";
 
 import type { ProjectSummaryOut } from "@/api/types";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
@@ -9,7 +7,7 @@ import type { DetailProperty } from "@/components/detail/DetailProperties";
 import type { DetailSection } from "@/components/detail/DetailSection";
 import { Markdown } from "@/components/Markdown";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Button } from "@/components/ui/button";
+import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { dueLabel, formatDayLabel } from "@/lib/format";
 import { splitProjectName } from "@/lib/project";
 import { statusLabel, statusTone } from "@/lib/status";
@@ -99,17 +97,10 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
       }
       actions={
         // On the phone the capture button in the bottom bar does the
-        // adding, so the page does not carry a second one.
-        <Button type="button" className="hidden sm:inline-flex" asChild>
-          <Link
-            to={`/tasks/new?project=${encodeURIComponent(project.uid)}&returnTo=${encodeURIComponent(
-              `/projects/${project.uid}`,
-            )}`}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Add task
-          </Link>
-        </Button>
+        // adding, so the page does not carry a second one. From `lg`
+        // up the button opens the panel over this page, and the
+        // panel's full page link carries the project and the way back.
+        <AddTaskButton defaultProjectId={project.uid} />
       }
       properties={properties}
       description={project.description ? <Markdown content={project.description} /> : null}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { LayoutProvider } from "@/providers/layout-provider";
@@ -100,17 +100,40 @@ function renderDetail(entry = "/projects/p-1") {
 }
 
 describe("the project detail", () => {
-  it("shows the progress and the counts of the summary", async () => {
+  it("shows the progress and the counts of the summary as facts", async () => {
     stubFetch();
     renderDetail();
 
     await waitFor(() => {
       expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
     });
-    // The facts are one row of chips, not four cards with a label and
-    // a number.
-    expect(screen.getByText("25% done")).toBeInTheDocument();
-    expect(screen.getByText("3 of 4 open")).toBeInTheDocument();
+    // The facts are rows of the list, the value beside the label.
+    // There is no row of chips above them any more: the facts are
+    // the one rendering of them.
+    expect(screen.getByText("Progress").nextElementSibling).toHaveTextContent("25%");
+    expect(screen.getByText("Open tasks").nextElementSibling).toHaveTextContent("3");
+    expect(screen.getByText("Total tasks").nextElementSibling).toHaveTextContent("4");
+  });
+
+  it("shows the project's facts in one list", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    // The facts are the list under the title. The task table has a
+    // status column of its own, so the facts are read inside the
+    // list they belong to.
+    const facts = within(screen.getByText("Total tasks").closest("dl") as HTMLElement);
+    expect(facts.getByText("Status")).toBeInTheDocument();
+    expect(facts.getByText("Completed")).toBeInTheDocument();
+    expect(facts.getByText("Canceled")).toBeInTheDocument();
+    // The deadline is in the app's own voice: "Dec 24".
+    expect(facts.getByText("Deadline").nextElementSibling).toHaveTextContent("Dec 24");
+    // The project has no start date, so there is no row for it.
+    expect(facts.queryByText("Start")).toBeNull();
   });
 
   it("asks the API for the project's tasks with the project as a fixed filter", async () => {
@@ -138,6 +161,42 @@ describe("the project detail", () => {
     // the chip says the name of the page, and the page says it
     // better.
     expect(screen.queryByText("In project")).toBeNull();
+  });
+
+  it("opens a task of the project and comes back to the project", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Chapter one").length).toBeGreaterThan(0);
+    });
+
+    const task = screen.getAllByRole("link", { name: "Chapter one" })[0] as HTMLElement;
+    const href = task.getAttribute("href") ?? "";
+    expect(href.startsWith("/tasks/t-1?returnTo=")).toBe(true);
+    // The way back carries the query string, so the table's filters
+    // survive the trip to the task and back.
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back.startsWith("/projects/p-1")).toBe(true);
+    expect(back).toContain("status=");
+  });
+
+  it("links the adding of a task to the project", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    const add = screen.getByRole("link", { name: /Add task/ });
+    const href = add.getAttribute("href") ?? "";
+    // The project is pre-picked, and the way back carries the query
+    // string of this page.
+    expect(href.startsWith("/tasks/new?project=p-1&returnTo=")).toBe(true);
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back.startsWith("/projects/p-1")).toBe(true);
+    expect(back).toContain("status=");
   });
 
   it("links back to the project list", async () => {

@@ -30,6 +30,13 @@ The SPA has nine buckets. Each one has a path and a job.
 
 `webui/src/hooks/` does not exist yet. It is created on first use.
 
+The detail of an entity is one shared component, specialised per
+entity: `webui/src/components/detail/` holds the shared frame
+(`EntityDetail`, its list of facts and its sections), and each
+entity's own panel sits in the entity's bucket
+(`components/tasks/`, `components/contacts/`, `components/projects/`,
+`components/journal/`). ADR-043 decides it.
+
 ## Where the state goes
 
 | State | Where |

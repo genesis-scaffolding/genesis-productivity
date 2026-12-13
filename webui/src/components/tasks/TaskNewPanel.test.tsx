@@ -45,9 +45,9 @@ function jsonResponse(body: unknown, status = 200): Response {
  * The API, stubbed.
  *
  * `hang` leaves the create request open, so the panel's button can be
- * seen while the form is working.
+ * seen while the form is working. `fail` refuses it.
  */
-function stubFetch(hang = false) {
+function stubFetch(hang = false, fail = false) {
   const calls: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -57,6 +57,7 @@ function stubFetch(hang = false) {
     }
     if (url.startsWith("/api/v1/productivity/tasks") && init?.method === "POST") {
       if (hang) return new Promise<Response>(() => {});
+      if (fail) return jsonResponse({ detail: "The task was not saved." }, 500);
       return jsonResponse(CREATED);
     }
     return jsonResponse({ detail: "Not Found" }, 404);
@@ -135,6 +136,27 @@ describe("the add task panel", () => {
     });
   });
 
+  it("holds the footer's controls while the form is working", async () => {
+    const user = userEvent.setup();
+    stubFetch(true);
+    renderPanel();
+
+    await user.type(screen.getByLabelText("Title"), "A slow task");
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+    });
+
+    // The reader cannot dismiss the panel or walk away while the
+    // save is in flight: the task is still created, and the toast
+    // lands on a panel that is no longer there.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    const link = screen.getByRole("link", { name: "Open the full page" });
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(link).toHaveAttribute("tabindex", "-1");
+  });
+
   it("links to the page, with the returnTo and the project", () => {
     stubFetch();
     renderPanel({ defaultProjectId: "p-1" });
@@ -153,6 +175,21 @@ describe("the add task panel", () => {
     expect(link.getAttribute("href")).toBe(
       "/tasks/new?returnTo=%2Ftasks%3Fstatus%3Dneeds-action",
     );
+  });
+
+  it("says in the panel that the task was not saved", async () => {
+    const user = userEvent.setup();
+    stubFetch(false, true);
+    renderPanel();
+
+    await user.type(screen.getByLabelText("Title"), "A doomed task");
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("The task was not saved.");
+    });
+    // The panel stays open, so the draft is still there to fix.
+    expect(screen.getByLabelText("Title")).toHaveValue("A doomed task");
   });
 
   it("closes on cancel", async () => {

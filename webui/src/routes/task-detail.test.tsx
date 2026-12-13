@@ -122,7 +122,7 @@ describe("the task detail", () => {
     expect(calls).toContain("/api/v1/productivity/tasks/t-1");
   });
 
-  it("shows the task's facts in one panel", async () => {
+  it("shows the task's facts in one list", async () => {
     stubDetail();
     renderDetail("/tasks/t-1");
 
@@ -130,11 +130,38 @@ describe("the task detail", () => {
       expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
     });
 
-    // The facts are rows of one panel, not a grid of boxes.
+    // The facts are rows of one list, not a grid of boxes.
     expect(screen.getByText("Priority")).toBeInTheDocument();
     expect(screen.getByText("Deadline")).toBeInTheDocument();
     // The deadline is in the app's own voice, not a short US date.
     expect(screen.getByText("Dec 24")).toBeInTheDocument();
+  });
+
+  it("shows the status once, as a fact of the task", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The status is a row of the facts. It is not a chip above them
+    // as well: the facts are the one rendering of it.
+    expect(screen.getAllByText("Needs action").length).toBe(1);
+    expect(screen.getByText("Status")).toBeInTheDocument();
+  });
+
+  it("renders the description as markdown", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The description is the entity's own words, and they are
+    // markdown.
+    expect(screen.getByText("The rent is due")).toBeInTheDocument();
   });
 
   it("leaves out the fact the task does not have", async () => {

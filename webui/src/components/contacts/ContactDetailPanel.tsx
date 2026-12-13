@@ -8,7 +8,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ContactFormDialog } from "@/components/ContactFormDialog";
 import { EntityDetail } from "@/components/detail/EntityDetail";
-import type { DetailProperty } from "@/components/detail/DetailProperties";
+import { DetailRowList, type DetailProperty } from "@/components/detail/DetailProperties";
 import type { DetailSection } from "@/components/detail/DetailSection";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/providers/toast-provider";
@@ -29,41 +29,20 @@ export interface ContactDetailPanelProps {
 }
 
 /**
- * One row of a section: a quiet label and the value beside it.
+ * The values of one way to reach the contact.
  *
- * The same shape as a row of the properties panel, without the
- * card around it: the name parts and the contact's details are
- * sections, and a section has no panel of its own.
+ * A contact can have more than one email, more than one phone. The
+ * values are a list, one under the other.
  */
-function DetailRow({ label, value }: { label: string; value: string }) {
+function ContactValues({ values }: { values: string[] }) {
   return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-6">
-      <dt className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase sm:w-40">
-        {label}
-      </dt>
-      <dd className="min-w-0 flex-1 text-body break-words text-ink">{value}</dd>
-    </div>
-  );
-}
-
-/**
- * One group of values: a quiet label and the values under it.
- *
- * A group with no values is not a group, so it is not drawn.
- */
-function ValueGroup({ label, values }: { label: string; values: string[] }) {
-  if (values.length === 0) return null;
-  return (
-    <div className="space-y-0.5">
-      <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
-      <ul className="space-y-0.5">
-        {values.map((value) => (
-          <li key={value} className="text-body break-words text-ink">
-            {value}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="space-y-0.5">
+      {values.map((value) => (
+        <li key={value} className="break-words">
+          {value}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -93,6 +72,8 @@ export function ContactDetailPanel({
   const [deleting, setDeleting] = useState(false);
 
   const properties: DetailProperty[] = [
+    { id: "organization", label: "Organization", value: contact.organization },
+    { id: "job-title", label: "Job title", value: contact.title },
     { id: "nickname", label: "Nickname", value: contact.nickname },
     {
       id: "birthday",
@@ -116,48 +97,53 @@ export function ContactDetailPanel({
   // The name parts: the parts of the name the contact's name is
   // made of. They are a section of their own, so a contact with a
   // full name is not a page of empty fields.
-  const nameRows: Array<[string, string | null]> = [
-    ["Given name", contact.given_name],
-    ["Family name", contact.family_name],
-    ["Name prefix", contact.name_prefix],
-    ["Name suffix", contact.name_suffix],
-  ];
-  const nameParts = nameRows.filter((row): row is [string, string] => Boolean(row[1]));
-  if (nameParts.length > 0 || contact.additional_names.length > 0) {
+  const nameParts: DetailProperty[] = [
+    { id: "given-name", label: "Given name", value: contact.given_name },
+    { id: "family-name", label: "Family name", value: contact.family_name },
+    { id: "name-prefix", label: "Name prefix", value: contact.name_prefix },
+    { id: "name-suffix", label: "Name suffix", value: contact.name_suffix },
+    {
+      id: "additional-names",
+      label: "Additional names",
+      value: contact.additional_names.length > 0 ? contact.additional_names.join(", ") : null,
+    },
+  ].filter((row) => row.value !== null && row.value !== undefined && row.value !== "");
+  if (nameParts.length > 0) {
     sections.push({
       id: "details",
       title: "Details",
-      content: (
-        <dl className="space-y-2">
-          {nameParts.map(([label, value]) => (
-            <DetailRow key={label} label={label} value={value} />
-          ))}
-          {contact.additional_names.length > 0 ? (
-            <DetailRow label="Additional names" value={contact.additional_names.join(", ")} />
-          ) : null}
-        </dl>
-      ),
+      content: <DetailRowList rows={nameParts} />,
     });
   }
 
   // The ways to reach the contact: the things a reader looks for.
-  const groups: Array<[string, string[]]> = [
-    ["Emails", contact.emails],
-    ["Phones", contact.phones],
-    ["URLs", contact.urls],
-    ["Addresses", contact.addresses],
-  ];
-  if (groups.some(([, values]) => values.length > 0)) {
+  const groups: DetailProperty[] = [
+    {
+      id: "emails",
+      label: "Emails",
+      value: contact.emails.length > 0 ? <ContactValues values={contact.emails} /> : null,
+    },
+    {
+      id: "phones",
+      label: "Phones",
+      value: contact.phones.length > 0 ? <ContactValues values={contact.phones} /> : null,
+    },
+    {
+      id: "urls",
+      label: "URLs",
+      value: contact.urls.length > 0 ? <ContactValues values={contact.urls} /> : null,
+    },
+    {
+      id: "addresses",
+      label: "Addresses",
+      value: contact.addresses.length > 0 ? <ContactValues values={contact.addresses} /> : null,
+    },
+  ].filter((row) => row.value !== null && row.value !== undefined);
+  if (groups.length > 0) {
     sections.push({
       id: "contact-details",
       title: "Contact details",
-      content: (
-        <div className="space-y-3">
-          {groups.map(([label, values]) => (
-            <ValueGroup key={label} label={label} values={values} />
-          ))}
-        </div>
-      ),
+      content: <DetailRowList rows={groups} />,
     });
   }
 
@@ -194,14 +180,6 @@ export function ContactDetailPanel({
               Delete
             </Button>
           </>
-        }
-        summary={
-          contact.title || contact.organization ? (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {contact.title ? <span>{contact.title}</span> : null}
-              {contact.organization ? <span>{contact.organization}</span> : null}
-            </span>
-          ) : null
         }
         properties={properties}
         sections={sections}

@@ -23,13 +23,17 @@ export interface DetailSection {
 /**
  * One section of a detail.
  *
+ * The section is a card: the heading and the body it holds are one
+ * unit. A table or a list inside a card reads as one thing, and a
+ * reader sees where the unit begins and ends.
+ *
  * The heading is the app's quiet heading: the same voice the pages
  * use for their own sections, so the sections read as sections.
  */
 export function DetailSection({ section }: { section: DetailSection }) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="rounded-[var(--radius)] border border-line bg-panel p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">
           {section.title}
         </h3>

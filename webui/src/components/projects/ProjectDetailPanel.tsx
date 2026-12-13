@@ -7,7 +7,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { EntityDetail } from "@/components/detail/EntityDetail";
 import type { DetailProperty } from "@/components/detail/DetailProperties";
 import type { DetailSection } from "@/components/detail/DetailSection";
-import { Pill } from "@/components/Pill";
+import { Markdown } from "@/components/Markdown";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { dueLabel, formatDayLabel } from "@/lib/format";
@@ -31,9 +31,9 @@ export interface ProjectDetailPanelProps {
 /**
  * The body of the project detail.
  *
- * The panel owns the project's own meaning: its facts, its identity
- * and the task table it carries. The route owns the URL, including
- * the state of the table.
+ * The panel owns the project's own meaning: its facts and the task
+ * table it carries. The route owns the URL, including the state of
+ * the table.
  */
 export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPanelProps) {
   const progressPercent = Math.round(project.progress * 100);
@@ -42,6 +42,11 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
 
   const properties: DetailProperty[] = [
     {
+      id: "status",
+      label: "Status",
+      value: <StatusBadge tone={statusTone(project.status)}>{statusLabel(project.status)}</StatusBadge>,
+    },
+    {
       id: "start",
       label: "Start",
       value: project.start_date ? formatDayLabel(project.start_date) : null,
@@ -49,10 +54,15 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
     {
       id: "deadline",
       label: "Deadline",
-      value: project.deadline ? formatDayLabel(project.deadline) : null,
+      value: project.deadline ? (
+        <span className={due?.overdue ? "text-danger" : undefined}>
+          {formatDayLabel(project.deadline)}
+        </span>
+      ) : null,
     },
     { id: "progress", label: "Progress", value: `${progressPercent}%` },
     { id: "total", label: "Total tasks", value: String(project.total_tasks) },
+    { id: "open", label: "Open tasks", value: String(project.open_tasks) },
     { id: "completed", label: "Completed", value: String(project.completed_tasks) },
     { id: "canceled", label: "Canceled", value: String(project.canceled_tasks) },
   ];
@@ -101,18 +111,8 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
           </Link>
         </Button>
       }
-      identity={
-        <>
-          <StatusBadge tone={statusTone(project.status)}>{statusLabel(project.status)}</StatusBadge>
-          <Pill size="body">
-            {project.open_tasks} of {project.total_tasks} open
-          </Pill>
-          <Pill size="body">{progressPercent}% done</Pill>
-          <Pill size="body">{due ? due.text : "No deadline"}</Pill>
-        </>
-      }
-      summary={project.description}
       properties={properties}
+      description={project.description ? <Markdown content={project.description} /> : null}
       sections={sections}
     />
   );

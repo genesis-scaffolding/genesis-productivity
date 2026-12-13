@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { LayoutProvider } from "@/providers/layout-provider";
@@ -100,20 +100,22 @@ function renderDetail(entry = "/projects/p-1") {
 }
 
 describe("the project detail", () => {
-  it("shows the progress and the counts of the summary", async () => {
+  it("shows the progress and the counts of the summary as facts", async () => {
     stubFetch();
     renderDetail();
 
     await waitFor(() => {
       expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
     });
-    // The facts are one row of chips, not four cards with a label and
-    // a number.
-    expect(screen.getByText("25% done")).toBeInTheDocument();
-    expect(screen.getByText("3 of 4 open")).toBeInTheDocument();
+    // The facts are rows of the list, the value beside the label.
+    // There is no row of chips above them any more: the facts are
+    // the one rendering of them.
+    expect(screen.getByText("Progress").nextElementSibling).toHaveTextContent("25%");
+    expect(screen.getByText("Open tasks").nextElementSibling).toHaveTextContent("3");
+    expect(screen.getByText("Total tasks").nextElementSibling).toHaveTextContent("4");
   });
 
-  it("shows the project's facts in one panel", async () => {
+  it("shows the project's facts in one list", async () => {
     stubFetch();
     renderDetail();
 
@@ -121,12 +123,17 @@ describe("the project detail", () => {
       expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
     });
 
-    expect(screen.getByText("Total tasks")).toBeInTheDocument();
-    expect(screen.getByText("Completed")).toBeInTheDocument();
-    // The deadline is in the app's own voice: "Due Dec 24".
-    expect(screen.getByText("Due Dec 24")).toBeInTheDocument();
+    // The facts are the list under the title. The task table has a
+    // status column of its own, so the facts are read inside the
+    // list they belong to.
+    const facts = within(screen.getByText("Total tasks").closest("dl") as HTMLElement);
+    expect(facts.getByText("Status")).toBeInTheDocument();
+    expect(facts.getByText("Completed")).toBeInTheDocument();
+    expect(facts.getByText("Canceled")).toBeInTheDocument();
+    // The deadline is in the app's own voice: "Dec 24".
+    expect(facts.getByText("Deadline").nextElementSibling).toHaveTextContent("Dec 24");
     // The project has no start date, so there is no row for it.
-    expect(screen.queryByText("Start")).toBeNull();
+    expect(facts.queryByText("Start")).toBeNull();
   });
 
   it("asks the API for the project's tasks with the project as a fixed filter", async () => {

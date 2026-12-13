@@ -32,10 +32,10 @@ The SPA has nine buckets. Each one has a path and a job.
 
 The detail of an entity is one shared component, specialised per
 entity: `webui/src/components/detail/` holds the shared frame
-(`EntityDetail`, its properties panel and its sections), and each
+(`EntityDetail`, its list of facts and its sections), and each
 entity's own panel sits in the entity's bucket
-(`components/tasks/`, `components/contacts/`, `components/projects/`).
-ADR-043 decides it.
+(`components/tasks/`, `components/contacts/`, `components/projects/`,
+`components/journal/`). ADR-043 decides it.
 
 ## Where the state goes
 

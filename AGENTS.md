@@ -278,9 +278,17 @@ The rules, which are not negotiable:
 
 The browser is Playwright, a dev dependency of this repository. The
 browser **binary** is a separate one-off install (`make webui-browser`):
-the gate needs neither, so neither is in `make check`. The shared
-harness is `tools/browser.mjs`: import it and the dev cookie, a fresh
-context and the console errors come with it.
+the gate needs neither, so neither is in `make check`.
+
+**When `playwright-cli` is available, look at the app with it.** Open
+the dev URL, log in from the form with the dev credential
+(`dev_user` / `dev_password`), and read the page two ways: its
+accessibility snapshot says what the page says, its screenshot says
+how it looks. Click through interactions by the snapshot's refs. Do
+not write a throwaway script to check what a picture can show: a
+probe you now have to debug is slower than a screenshot. The
+committed probes and the `make webui-shot` harness are the net under
+the pictures, not the way to look.
 
 The conventions live in `docs/webui-frontend-conventions.md` (where
 code and state belong), `docs/webui-shadcn.md` (the vendored primitive

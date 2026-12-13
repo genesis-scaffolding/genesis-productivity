@@ -73,6 +73,28 @@ make webui-browser   # npx playwright install chromium, the binary
 
 The gate needs neither, so neither is in `make check`.
 
+### Looking at the app: `playwright-cli`
+
+When the session's toolchain includes `playwright-cli`, it is the
+primary way to look at and drive the running app.
+
+```
+playwright-cli open http://<host>:5173/        # a named session
+playwright-cli snapshot                        # the accessibility tree
+playwright-cli screenshot                      # the picture
+playwright-cli click <ref>                     # an element from the snapshot
+```
+
+**Log in from the login form with `dev_user` / `dev_password`** (the
+credential in section 1). The form is what the user sees, and it
+mints the real session cookie: no cookie injection, no origin
+acrobatics, no probe that fights the authentication.
+
+The loop: snapshot to find the element, act on it, snapshot to read
+the outcome, screenshot when the look itself is the question. Use
+both: the tree says what the page says, the picture says how it
+looks.
+
 ### The screenshot harness
 
 ```bash
@@ -105,9 +127,19 @@ the picture.
 
 ### Writing your own
 
-`tools/browser.mjs` is the shared harness. Import it and the dev
-instance, the dev cookie, a fresh context and the console errors come
-with it:
+Do not write a throwaway script to check the UI. A script written to
+answer one question is a second program that now has to be debugged:
+the locators, the authentication, the origins and the app's own state
+all have to line up, and the time spent fixing the probe is time not
+spent fixing the app. The snapshot and the screenshot already answer
+most questions; reach for a script only when the question is one
+neither can express, and when you do, it is a candidate for a
+committed probe, not a one-off.
+
+`tools/browser.mjs` is the shared harness for the scripts that are
+committed to this repository: the probes above and the screenshot
+harness. Import it and the dev instance, the dev cookie, a fresh
+context and the console errors come with it:
 
 ```js
 import { openApp, reportProblems } from "./browser.mjs";
@@ -170,7 +202,9 @@ too, because that is the file an agent reads first.
 1. **Start the dev instance before you touch the frontend.** Not after.
 2. **Never point at a live instance.** The dev instance holds the
    fixture's data and nothing else.
-3. **Look at the screenshot.** A tool's "PASS" is not a look.
+3. **Look at the screenshot.** A tool's "PASS" is not a look. With
+   `playwright-cli` available, the snapshot and the screenshot are the
+   look; a bespoke probe script is not.
 4. **Drive the interaction.** Assert the outcome, do not infer it from a
    picture.
 5. **Reset the data** when you have written to it.

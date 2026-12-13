@@ -108,8 +108,14 @@ export function TaskNewPanel({
           // without this the focus landed on the body and the
           // reader was at the top of the page with no idea where
           // the keyboard was.
+          //
+          // The scroll is not moved: focusing scrolls the element
+          // into view, and the button is at the top of the content
+          // column. That would take the reader back to the top of
+          // the page, which is the one thing the panel promises not
+          // to do.
           event.preventDefault();
-          restoreFocusRef?.current?.focus();
+          restoreFocusRef?.current?.focus({ preventScroll: true });
         }}
       >
         <SheetHeader className="gap-1 border-b border-line p-4">

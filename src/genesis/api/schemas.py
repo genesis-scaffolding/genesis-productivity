@@ -1356,6 +1356,7 @@ class ConfigFieldOut(BaseModel):
     env_var: str | None
     clearable: bool
     readonly: bool = False
+    help: str = ""
 
 
 class UserConfigOut(BaseModel):
@@ -1382,3 +1383,4 @@ class UserConfigPatch(BaseModel):
     recurrence: dict[str, Any] | None = None
     game: dict[str, Any] | None = None
     onboarding: dict[str, Any] | None = None
+    focus: dict[str, Any] | None = None

@@ -57,6 +57,7 @@ def _document(facade: SettingsFacade) -> UserConfigOut:
                 env_var=field.env_var,
                 clearable=field.clearable,
                 readonly=field.readonly,
+                help=field.help,
             )
             for field in facade.user_config().fields
         ]

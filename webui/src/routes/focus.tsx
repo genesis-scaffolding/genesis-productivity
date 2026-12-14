@@ -67,7 +67,10 @@ export function Focus() {
   // presence-based, the way the `view` parameter treats a hand-edited
   // value. Opening pushes a history entry, so the browser back button
   // closes it; dismissing and stopping drop the parameter without a
-  // new entry, because the page behind is still this page.
+  // new entry, because the page behind is still this page. Opening is
+  // by the card's maximize button, by the clock pill, or by starting
+  // a session on this page, which lands the user in the striking view
+  // of the session they just started.
   const fullscreen = searchParams.has("fullscreen");
   // The overlay shows the same session the pill shows: the most
   // recent one, so the overlay, the card and the pill never disagree.
@@ -100,6 +103,9 @@ export function Focus() {
         category: "break",
       });
       toast.push(`${label} started.`, "success");
+      // The session is server state and the invalidation has already
+      // refetched the active list, so the overlay opens on it.
+      openFullscreen();
     } catch (error) {
       toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
     }
@@ -113,6 +119,7 @@ export function Focus() {
         category: item.category,
       });
       toast.push(`${item.label} started.`, "success");
+      openFullscreen();
     } catch (error) {
       toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
     }
@@ -214,7 +221,11 @@ export function Focus() {
         )}
       </section>
 
-      <FocusStartDialog open={starting} onOpenChange={setStarting} />
+      <FocusStartDialog
+        open={starting}
+        onOpenChange={setStarting}
+        onStarted={openFullscreen}
+      />
 
       <CompleteTaskDialog
         session={completing}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -56,13 +56,16 @@ const TASK_SESSION: ActiveSession = {
 function stubFetch(sessions: ActiveSession[] = []) {
   const calls: Array<{ url: string; body: unknown }> = [];
   // The session is gone from the active list once it is stopped: the
-  // card of the session is unmounted with it.
+  // card of the session is unmounted with it. A session started during
+  // the test joins the list with the label the request named, the way
+  // the server's active route reports it, newest first.
   let stopped = false;
+  const started: ActiveSession[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url.startsWith("/api/v1/productivity/time_log/active")) {
-      const running = stopped ? [] : sessions;
+      const running = stopped ? [] : [...started, ...sessions];
       return jsonResponse({ sessions: running, count: running.length });
     }
     if (url.startsWith("/api/v1/productivity/statistics")) {
@@ -89,8 +92,18 @@ function stubFetch(sessions: ActiveSession[] = []) {
       return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
     }
     if (url.startsWith("/api/v1/productivity/time_log") && init?.method === "POST") {
-      if (url.includes("/stop")) stopped = true;
-      return jsonResponse({ ...RUNNING_SESSION, uid: "l-new" }, 201);
+      if (url.includes("/stop")) {
+        stopped = true;
+        return jsonResponse({ ...RUNNING_SESSION, uid: "l-new" }, 201);
+      }
+      const body = calls.at(-1)?.body as { label?: string } | undefined;
+      const created: ActiveSession = {
+        ...RUNNING_SESSION,
+        uid: `l-start-${started.length}`,
+        label: body?.label ?? "Reading",
+      };
+      started.push(created);
+      return jsonResponse(created, 201);
     }
     if (url.includes("/categories/infer")) {
       return jsonResponse({ category: "play" });
@@ -394,6 +407,57 @@ describe("the focus page", () => {
     await waitFor(() => {
       expect(urlSearch()).not.toContain("fullscreen");
     });
+  });
+
+  /**
+   * Starting a session on the page opens the overlay.
+   *
+   * The invalidation of the start mutation has already refetched the
+   * active list by the time the mutation settles, so the overlay opens
+   * on the session that was just started, the newest one in the list.
+   */
+  it("opens the overlay on the session started from the menu", async () => {
+    const user = userEvent.setup();
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sleep" }));
+
+    await waitFor(() => {
+      expect(urlSearch()).toContain("fullscreen");
+    });
+    // The overlay shows the session just started, not the one that
+    // was already running.
+    const overlay = screen.getByRole("region", { name: "Focus session" });
+    expect(overlay).toHaveTextContent("Sleep");
+  });
+
+  it("opens the overlay on the session started from the dialog", async () => {
+    const user = userEvent.setup();
+    stubFetch([]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Session label"), "Deep work");
+    await user.click(within(dialog).getByRole("button", { name: "Start" }));
+
+    await waitFor(() => {
+      expect(urlSearch()).toContain("fullscreen");
+    });
+    const overlay = screen.getByRole("region", { name: "Focus session" });
+    expect(overlay).toHaveTextContent("Deep work");
   });
 
   it("closes the prompt without touching the task when it is declined", async () => {

@@ -90,15 +90,18 @@ add one user configuration field for the background image, and relax
 
 - The image URL is a new field of the user configuration document:
   section `focus`, key `background_url`, a clearable string, default
-  empty, environment override `GENESIS__FOCUS__BACKGROUND_URL`
-  (ADR-003 naming, the `GENESIS__NTFY__URL` precedent).
+  the built-in wallpaper, environment override
+  `GENESIS__FOCUS__BACKGROUND_URL` (ADR-003 naming, the
+  `GENESIS__NTFY__URL` precedent).
 - The overlay draws the image over the whole surface, covered, with a
   theme-tinted scrim over it so the text stays readable on any image.
-- When the URL is empty or the image fails to load (404, network
-  error, refused connection), the overlay falls back to a muted
-  gradient built from the theme tokens. The gradient and the scrim
-  use the same tokens the rest of the app uses, so both the light and
-  the dark theme read the overlay as the app's own surface.
+- When the image fails to load (404, network error, refused
+  connection), the overlay falls back to a muted gradient built from
+  the theme tokens. The gradient and the scrim use the same tokens
+  the rest of the app uses, so both the light and
+  the dark theme read the overlay as the app's own surface. The
+  gradient is painted as the base layer always, so a slow or failed
+  load never leaves a seam.
 
 ### The settings surface
 

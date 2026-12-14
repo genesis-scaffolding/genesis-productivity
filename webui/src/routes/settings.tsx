@@ -207,6 +207,8 @@ function sectionTitle(section: string): string {
       return "Game";
     case "onboarding":
       return "Setup";
+    case "focus":
+      return "Focus";
     default:
       return section;
   }

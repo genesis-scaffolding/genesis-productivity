@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Maximize2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { useDiscardFocusSession, useStopFocusSession } from "@/api/mutations";
@@ -37,6 +38,14 @@ export interface FocusSessionCardProps {
    * card owned would disappear with it, before the user could answer.
    */
   onStopped?: (session: ActiveSession) => void;
+  /**
+   * The card was maximised into the fullscreen overlay.
+   *
+   * The overlay is the page's own URL state, so the card only asks
+   * for it: the page opens the `?fullscreen` parameter and renders
+   * the overlay itself.
+   */
+  onOpenFullscreen?: () => void;
 }
 
 /**
@@ -47,7 +56,7 @@ export interface FocusSessionCardProps {
  * `start` and `due` and the local clock, so the card ticks once a
  * second without asking the API.
  */
-export function FocusSessionCard({ session, onStopped }: FocusSessionCardProps) {
+export function FocusSessionCard({ session, onStopped, onOpenFullscreen }: FocusSessionCardProps) {
   const now = useTicker(1_000);
   const stop = useStopFocusSession();
   const discard = useDiscardFocusSession();
@@ -95,7 +104,20 @@ export function FocusSessionCard({ session, onStopped }: FocusSessionCardProps) 
               {isCountdown ? "Countdown" : "Count up"}
             </p>
           </div>
-          <p className="font-mono text-body tabular-nums text-ink">{formatClock(elapsed)}</p>
+          <div className="flex items-center gap-1">
+            <p className="font-mono text-body tabular-nums text-ink">{formatClock(elapsed)}</p>
+            {onOpenFullscreen ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Open the fullscreen session"
+                onClick={onOpenFullscreen}
+                className="size-8 shrink-0 text-ink-muted hover:text-ink"
+              >
+                <Maximize2 aria-hidden="true" className="size-4" />
+              </Button>
+            ) : null}
+          </div>
         </div>
       </CardHeader>
 

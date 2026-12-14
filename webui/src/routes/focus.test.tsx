@@ -1,13 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ActiveSession } from "@/api/types";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { Focus } from "./focus";
+
+/** Shows the current query string, so a test can assert on the URL. */
+function UrlProbe() {
+  const location = useLocation();
+  return <span data-testid="url-probe">{location.search}</span>;
+}
 
 /**
  * The focus page.
@@ -89,6 +95,9 @@ function stubFetch(sessions: ActiveSession[] = []) {
     if (url.includes("/categories/infer")) {
       return jsonResponse({ category: "play" });
     }
+    if (url.startsWith("/api/v1/user-config")) {
+      return jsonResponse({ fields: [] });
+    }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -99,19 +108,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderFocus() {
+function renderFocus(entry = "/focus") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/focus"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
+          <UrlProbe />
           <Focus />
         </ToastProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+/** The query string the router holds right now. */
+function urlSearch() {
+  return screen.getByTestId("url-probe").textContent ?? "";
 }
 
 describe("the focus page", () => {
@@ -237,6 +252,147 @@ describe("the focus page", () => {
     // The prompt is gone once the answer is given.
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  /**
+   * The fullscreen overlay.
+   *
+   * The overlay is the page's `?fullscreen` parameter: presence-based,
+   * open from the card's maximize button, closed by the cross or by
+   * the stop. The clock and the session are the ones the pill shows.
+   */
+  it("renders no overlay while the parameter is absent", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+    expect(urlSearch()).not.toContain("fullscreen");
+  });
+
+  it("opens the overlay from the card's maximize button", async () => {
+    const user = userEvent.setup();
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Open the fullscreen session" }));
+
+    // The parameter is in the URL, and the overlay is up: the label,
+    // the clock and the stop.
+    await waitFor(() => {
+      expect(urlSearch()).toContain("fullscreen");
+    });
+    const overlay = screen.getByRole("region", { name: "Focus session" });
+    expect(overlay).toBeInTheDocument();
+    expect(overlay).toHaveTextContent("Reading");
+    // The clock is the big number, exposed under its own label.
+    expect(screen.getByLabelText(/^Session clock: \d{1,2}:\d{2}(:\d{2})?$/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop session" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close the fullscreen view" })).toBeInTheDocument();
+  });
+
+  it("opens the overlay from the parameter alone", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+  });
+
+  it("renders no overlay from the parameter when no session is running", async () => {
+    stubFetch([]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+  });
+
+  it("keeps the session running when the overlay is dismissed", async () => {
+    const user = userEvent.setup();
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Close the fullscreen view" }));
+
+    // The parameter is gone, but the session is still there: the card
+    // of it, not the empty state.
+    await waitFor(() => {
+      expect(urlSearch()).not.toContain("fullscreen");
+    });
+    expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+    expect(screen.getByText(/Running for /)).toBeInTheDocument();
+    expect(screen.queryByText("No active sessions")).toBeNull();
+  });
+
+  it("stops the session and closes the overlay from the stop button", async () => {
+    const user = userEvent.setup();
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+
+    // The session is gone, the parameter is gone, and the toast says
+    // it is stopped.
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(urlSearch()).not.toContain("fullscreen");
+    });
+    expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+    expect(screen.getByText(/Stopped: Reading/)).toBeInTheDocument();
+    // No task was aligned, so there is no prompt.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the completion prompt after the session is stopped from the overlay", async () => {
+    const user = userEvent.setup();
+    stubFetch([TASK_SESSION]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Stop session" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+
+    // The prompt is the page's: it is still on the screen, and the
+    // overlay is gone with the session.
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent('Mark "Write the report" as completed?');
+    expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+    // The parameter is cleared too, the way the stop clears it.
+    await waitFor(() => {
+      expect(urlSearch()).not.toContain("fullscreen");
     });
   });
 

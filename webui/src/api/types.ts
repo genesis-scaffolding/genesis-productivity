@@ -50,6 +50,8 @@ export interface ConfigField {
   clearable: boolean;
   /** The field is the application's own state: it is shown, not edited. */
   readonly: boolean;
+  /** One line of help for the field, rendered under it. */
+  help?: string;
 }
 
 /** The user's configuration document. `GET /api/v1/user-config`. */

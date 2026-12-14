@@ -143,8 +143,13 @@ function FocusPill({ session, seconds, tone, extra, compact, wide }: FocusPillPr
 
   return (
     <>
+      {/* The pill opens the focus page in the fullscreen overlay:
+          the striking view of the session, with the clock, the label
+          and the stop. The stop control nested in it is unchanged: it
+          stops the propagation, so it stops the session and the link
+          opens the overlay. */}
       <Link
-        to="/focus"
+        to="/focus?fullscreen=1"
         className={cn(
           "flex min-h-11 min-w-11 items-center gap-2 rounded-full border border-line bg-panel px-3",
           "hover:bg-panel-muted focus-visible:outline-2 focus-visible:outline-brand",

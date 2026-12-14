@@ -235,6 +235,7 @@ def test_the_document_reports_the_fields(session_server: TestClient) -> None:
     paths = [field["path"] for field in response.json()["fields"]]
     assert "ntfy.url" in paths
     assert "onboarding.completed" in paths
+    assert "focus.background_url" in paths
     ntfy = next(field for field in response.json()["fields"] if field["path"] == "ntfy.url")
     assert ntfy["section"] == "ntfy"
     assert ntfy["key"] == "url"

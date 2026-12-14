@@ -95,6 +95,20 @@ describe("the focus clock", () => {
     expect(screen.getByText(/^\d{2}:\d{2}$/)).toBeInTheDocument();
   });
 
+  it("the pill links to the focus page in the fullscreen overlay", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderClock();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+    // The pill is a link to the focus page with the `?fullscreen`
+    // parameter: the tap opens the overlay, not only the page.
+    const pill = screen.getByRole("link", { name: /Focus session/ });
+    expect(pill).toHaveAttribute("href", "/focus?fullscreen=1");
+  });
+
   it("asks the API for the running sessions", async () => {
     const fetchMock = stubFetch([RUNNING_SESSION]);
 

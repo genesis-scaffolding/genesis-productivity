@@ -47,9 +47,18 @@ from ..onboarding.state import (
     resolve_decision,
     section_from_decision,
 )
-from .validation import validate_ntfy_topic, validate_ntfy_url
+from .validation import validate_focus_background_url, validate_ntfy_topic, validate_ntfy_url
 
 RECURRENCE_COUNT_ENV_VAR = "GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT"
+
+FOCUS_BACKGROUND_URL_ENV_VAR = "GENESIS__FOCUS__BACKGROUND_URL"
+
+# The built-in background of the fullscreen focus overlay: the layer
+# that resolves when neither the environment nor the configuration sets
+# a URL. A failed load of it falls back to the gradient (ADR-044).
+DEFAULT_FOCUS_BACKGROUND_URL = (
+    "https://i.pinimg.com/originals/6f/b9/68/6fb968d062567bde0917bec7d12fe8b4.gif"
+)
 
 
 class ConfigFieldError(ValueError):
@@ -121,6 +130,9 @@ class ConfigField:
             the field (ADR-038 convention P).
         readonly: Whether the field is a state field that the
             application writes and the user cannot patch.
+        help: One line of help for the field, rendered under it by
+            the settings page's generic field. Empty when the field
+            needs no help.
     """
 
     path: str
@@ -134,6 +146,7 @@ class ConfigField:
     env_var: str | None
     clearable: bool
     readonly: bool = False
+    help: str = ""
 
 
 @dataclass(frozen=True)
@@ -243,9 +256,27 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         "clearable": False,
         "readonly": True,
     },
+    # The first field the SPA reads and no Python code consumes:
+    # the fullscreen focus overlay draws it as its background
+    # (ADR-044). The default is the built-in wallpaper; a failed
+    # load of it falls back to the gradient. The help is the
+    # addendum's one line under the field: the size the image
+    # should be, and the cost of a much bigger one.
+    "focus.background_url": {
+        "section": "focus",
+        "key": "background_url",
+        "label": "Focus overlay background image URL",
+        "type": "string",
+        "env_var": FOCUS_BACKGROUND_URL_ENV_VAR,
+        "clearable": True,
+        "help": (
+            "Use an image about 2560px wide, roughly 2x the screen. "
+            "Much larger images, for example 16MP, download and decode slower and use more memory."
+        ),
+    },
 }
 
-SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding")
+SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding", "focus")
 """The sections the configuration document carries."""
 
 
@@ -417,6 +448,9 @@ class SettingsFacade:
         stored_game = raw.get("game") or {}
         if not isinstance(stored_game, dict):
             stored_game = {}
+        stored_focus = raw.get("focus") or {}
+        if not isinstance(stored_focus, dict):
+            stored_focus = {}
 
         decision = self.onboarding_decision()
         stored_onboarding = raw.get("onboarding") or {}
@@ -425,6 +459,7 @@ class SettingsFacade:
 
         default_topic = default_ntfy_topic(self.user)
         count_value, count_source = self._recurrence_count(stored_recurrence)
+        background_url, background_source = self._focus_background(stored_focus)
 
         values: dict[str, ConfigField] = {
             "ntfy.url": ConfigField(
@@ -549,6 +584,19 @@ class SettingsFacade:
                 clearable=False,
                 readonly=True,
             ),
+            "focus.background_url": ConfigField(
+                path="focus.background_url",
+                section="focus",
+                key="background_url",
+                label="Focus overlay background image URL",
+                type="string",
+                value=background_url,
+                stored=stored_focus.get("background_url"),
+                source=background_source,
+                env_var=FOCUS_BACKGROUND_URL_ENV_VAR,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.background_url"]["help"]),
+            ),
         }
         return UserConfig(fields=tuple(values[path] for path in _FIELD_SPECS))
 
@@ -556,6 +604,24 @@ class SettingsFacade:
     def _onboarding_source(stored_onboarding: Mapping[str, Any]) -> ConfigSource:
         """The layer the onboarding decision came from."""
         return ConfigSource.YAML if stored_onboarding else ConfigSource.DEFAULT
+
+    @staticmethod
+    def _focus_background(stored_focus: Mapping[str, Any]) -> tuple[str, ConfigSource]:
+        """Return the focus overlay's background image URL and its layer.
+
+        The layers are environment -> YAML -> the built-in default,
+        the default wallpaper. An empty string in a layer does not
+        set the value, the way the other string fields read a blank
+        entry as absent.
+        """
+        env_url = os.environ.get(FOCUS_BACKGROUND_URL_ENV_VAR)
+        if env_url is not None and env_url != "":
+            return env_url, ConfigSource.ENVIRONMENT
+        if "background_url" in stored_focus:
+            url = stored_focus["background_url"]
+            if isinstance(url, str) and url != "":
+                return url, ConfigSource.YAML
+        return DEFAULT_FOCUS_BACKGROUND_URL, ConfigSource.DEFAULT
 
     @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
@@ -649,6 +715,8 @@ class SettingsFacade:
                 return _validated(validate_ntfy_url, value)
             if path == "ntfy.topic":
                 return _validated(validate_ntfy_topic, value)
+            if path == "focus.background_url":
+                return _validated(validate_focus_background_url, value)
             return value
         if kind == "integer":
             if isinstance(value, bool) or not isinstance(value, int):

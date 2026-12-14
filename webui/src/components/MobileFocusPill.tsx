@@ -94,9 +94,12 @@ export function MobileFocusPill() {
           live ? "translate-y-0 opacity-100" : "-translate-y-3 opacity-0",
         )}
       >
+        {/* The pill opens the fullscreen overlay, the way the desktop's
+            top bar pill does: the striking view of the session, the
+            clock, the label and the stop. */}
         {shown ? (
           <Link
-            to="/focus"
+            to="/focus?fullscreen=1"
             className={cn(
               "pointer-events-auto relative flex h-9 items-center gap-2 overflow-hidden rounded-full border px-3",
               // The pill is nearly opaque: a wash of colour at ten

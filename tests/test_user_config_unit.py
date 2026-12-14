@@ -18,7 +18,11 @@ import pytest
 import yaml
 
 from genesis.configs import Configs, ConfigSource
-from genesis.settings.facade import ConfigFieldError, SettingsFacade
+from genesis.settings.facade import (
+    DEFAULT_FOCUS_BACKGROUND_URL,
+    ConfigFieldError,
+    SettingsFacade,
+)
 
 
 @pytest.fixture
@@ -36,6 +40,7 @@ def facade(config_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     monkeypatch.delenv("GENESIS__NTFY__URL", raising=False)
     monkeypatch.delenv("GENESIS__NTFY__TOPIC", raising=False)
     monkeypatch.delenv("GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT", raising=False)
+    monkeypatch.delenv("GENESIS__FOCUS__BACKGROUND_URL", raising=False)
     # The legacy onboarding state file lives under the state home.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     return SettingsFacade(Configs(yaml_path=config_path))
@@ -63,6 +68,7 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.completed_at",
         "onboarding.current_step",
         "onboarding.attempts",
+        "focus.background_url",
     ]
 
 
@@ -251,6 +257,49 @@ def test_an_out_of_range_count_is_rejected(facade: SettingsFacade) -> None:
 def test_the_onboarding_decision_can_be_set(facade: SettingsFacade, config_path: Path) -> None:
     facade.patch_config({"onboarding": {"completed": True}})
     assert _raw(config_path)["onboarding"]["completed"] is True
+
+
+def test_the_focus_background_url_defaults_to_the_built_in_wallpaper(facade: SettingsFacade) -> None:
+    """The default is the built-in wallpaper, the gradient only on a failed load."""
+    field = facade.user_config().field("focus.background_url")
+    assert field is not None
+    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.env_var == "GENESIS__FOCUS__BACKGROUND_URL"
+    assert field.clearable is True
+
+
+def test_the_focus_background_url_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"focus": {"background_url": "https://picsum.photos/2560/1440"}})
+    assert _raw(config_path)["focus"]["background_url"] == "https://picsum.photos/2560/1440"
+
+    document = facade.patch_config({"focus": {"background_url": None}})
+    assert "background_url" not in _raw(config_path)["focus"]
+    field = document.field("focus.background_url")
+    assert field is not None
+    # Clearing drops back to the built-in wallpaper, the default layer.
+    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_the_focus_background_url_environment_override(
+    facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path.write_text(yaml.safe_dump({"focus": {"background_url": "https://from-file.example/wall.jpg"}}))
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "https://from-env.example/wall.jpg")
+    field = facade.user_config().field("focus.background_url")
+    assert field is not None
+    assert field.value == "https://from-env.example/wall.jpg"
+    assert field.stored == "https://from-file.example/wall.jpg"
+    assert field.source is ConfigSource.ENVIRONMENT
+
+
+def test_an_invalid_focus_background_url_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    for bad in ("not a url", "ftp://p3/wall.jpg", "https://no-whitespace.example/a b.jpg"):
+        with pytest.raises(ConfigFieldError):
+            facade.patch_config({"focus": {"background_url": bad}})
+    assert "focus" not in _raw(config_path)
 
 
 # ---------------------------------------------------------------------------

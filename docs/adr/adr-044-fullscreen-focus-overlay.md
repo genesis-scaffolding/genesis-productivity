@@ -124,8 +124,8 @@ covered by the existing static tests.
 
 ## Status
 
-Proposed. Task t-uir0x8; the plan is `se-t-uir0x8-plan.md` (copied to
-`docs/plans/` on approval).
+Accepted (Gen approved the PR carrying this ADR, 2026-12-14). Task
+t-uir0x8; the plan is `docs/plans/t8-focus-fullscreen-overlay.md`.
 
 ## Consequences
 

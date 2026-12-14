@@ -328,3 +328,18 @@ started `now`):
   noting that much larger images (e.g. 16MP) download and decode
   slower and use more memory. No client-side downsampling in this
   task; if the cost ever actually hurts it is a small follow-up.
+
+## Addendum 2 (approved in session, 2026-12-14, 21:24)
+
+- The built-in default of `focus.background_url` is the user's
+  wallpaper, `https://i.pinimg.com/originals/6f/b9/68/6fb968d062567bde0917bec7d12fe8b4.gif`
+  (constant `DEFAULT_FOCUS_BACKGROUND_URL` in `src/genesis/settings/facade.py`),
+  not the empty string. The layer resolution becomes
+  env -> YAML -> built-in wallpaper. A failed load of the default
+  still falls back to the gradient, the way any failed load does.
+- Consequence, accepted by Gen: clearing the field in Settings now
+  resets to the built-in wallpaper, not to the plain gradient. The
+  gradient remains reachable as the load-failure fallback.
+- The unit test that pinned the default was updated to pin the
+  wallpaper; the ADR's "The background" section was corrected to match
+  (the ADR is this task's own, still Proposed).

@@ -18,7 +18,11 @@ import pytest
 import yaml
 
 from genesis.configs import Configs, ConfigSource
-from genesis.settings.facade import ConfigFieldError, SettingsFacade
+from genesis.settings.facade import (
+    DEFAULT_FOCUS_BACKGROUND_URL,
+    ConfigFieldError,
+    SettingsFacade,
+)
 
 
 @pytest.fixture
@@ -255,11 +259,11 @@ def test_the_onboarding_decision_can_be_set(facade: SettingsFacade, config_path:
     assert _raw(config_path)["onboarding"]["completed"] is True
 
 
-def test_the_focus_background_url_defaults_to_empty(facade: SettingsFacade) -> None:
-    """The default is the gradient: no image, no request."""
+def test_the_focus_background_url_defaults_to_the_built_in_wallpaper(facade: SettingsFacade) -> None:
+    """The default is the built-in wallpaper, the gradient only on a failed load."""
     field = facade.user_config().field("focus.background_url")
     assert field is not None
-    assert field.value == ""
+    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
     assert field.stored is None
     assert field.source is ConfigSource.DEFAULT
     assert field.env_var == "GENESIS__FOCUS__BACKGROUND_URL"
@@ -274,7 +278,8 @@ def test_the_focus_background_url_is_set_and_cleared(facade: SettingsFacade, con
     assert "background_url" not in _raw(config_path)["focus"]
     field = document.field("focus.background_url")
     assert field is not None
-    assert field.value == ""
+    # Clearing drops back to the built-in wallpaper, the default layer.
+    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
     assert field.source is ConfigSource.DEFAULT
 
 

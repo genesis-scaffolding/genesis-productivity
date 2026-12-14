@@ -53,6 +53,13 @@ RECURRENCE_COUNT_ENV_VAR = "GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COU
 
 FOCUS_BACKGROUND_URL_ENV_VAR = "GENESIS__FOCUS__BACKGROUND_URL"
 
+# The built-in background of the fullscreen focus overlay: the layer
+# that resolves when neither the environment nor the configuration sets
+# a URL. A failed load of it falls back to the gradient (ADR-044).
+DEFAULT_FOCUS_BACKGROUND_URL = (
+    "https://i.pinimg.com/originals/6f/b9/68/6fb968d062567bde0917bec7d12fe8b4.gif"
+)
+
 
 class ConfigFieldError(ValueError):
     """Raised when a patch names an unknown field or an invalid value.
@@ -251,7 +258,8 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
     },
     # The first field the SPA reads and no Python code consumes:
     # the fullscreen focus overlay draws it as its background
-    # (ADR-044). The default is empty: the gradient. The help is the
+    # (ADR-044). The default is the built-in wallpaper; a failed
+    # load of it falls back to the gradient. The help is the
     # addendum's one line under the field: the size the image
     # should be, and the cost of a much bigger one.
     "focus.background_url": {
@@ -602,9 +610,9 @@ class SettingsFacade:
         """Return the focus overlay's background image URL and its layer.
 
         The layers are environment -> YAML -> the built-in default,
-        the empty string: the gradient. An empty string in a layer
-        does not set the value, the way the other string fields read
-        a blank entry as absent.
+        the default wallpaper. An empty string in a layer does not
+        set the value, the way the other string fields read a blank
+        entry as absent.
         """
         env_url = os.environ.get(FOCUS_BACKGROUND_URL_ENV_VAR)
         if env_url is not None and env_url != "":
@@ -613,7 +621,7 @@ class SettingsFacade:
             url = stored_focus["background_url"]
             if isinstance(url, str) and url != "":
                 return url, ConfigSource.YAML
-        return "", ConfigSource.DEFAULT
+        return DEFAULT_FOCUS_BACKGROUND_URL, ConfigSource.DEFAULT
 
     @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:

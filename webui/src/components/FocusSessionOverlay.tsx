@@ -1,0 +1,144 @@
+import { X } from "lucide-react";
+
+import { ApiError } from "@/api/client";
+import { useStopFocusSession } from "@/api/mutations";
+import type { ActiveSession, TimeLogCategory } from "@/api/types";
+import { Button } from "@/components/ui/button";
+import { useTicker } from "@/hooks/use-ticker";
+import { formatClock, sessionLabel, sessionSeconds } from "@/lib/focus";
+import { useToast } from "@/providers/toast-provider";
+
+import { FocusOverlayBackground } from "./FocusOverlayBackground";
+
+export interface FocusSessionOverlayProps {
+  /** The session the overlay shows: the most recent one, the pill's rule. */
+  session: ActiveSession;
+  /** The image URL from the user's configuration, or empty for the gradient. */
+  imageUrl: string;
+  /** The overlay is closed. Both exits do this: it clears the page's `?fullscreen` parameter. */
+  onClose: () => void;
+  /** The session was stopped from the overlay, for the page's completion prompt. */
+  onStopped: (session: ActiveSession) => void;
+}
+
+/**
+ * The fullscreen focus session overlay.
+ *
+ * The striking view of the running session: only the clock, the task
+ * label and the stop button, on a surface the user can paint. It is
+ * the view behind the focus page's `?fullscreen` parameter (ADR-044):
+ * the page renders it when the parameter is present and a session is
+ * running, and renders nothing otherwise.
+ *
+ * **The clock runs on the same arithmetic as the card and the pill.**
+ * The server's poll says what is running; `useTicker(1_000)` counts
+ * the seconds, and `sessionSeconds` picks the direction from the
+ * mode. There is no timer of its own, so the overlay, the card and
+ * the pill never disagree about the number.
+ *
+ * **Stop and dismiss are different exits.** The stop button stops the
+ * session through the same mutation the card uses and hands the
+ * session up to the page, which owns the completion prompt. The cross
+ * only closes the overlay: the session keeps running, and the page
+ * behind still ticks.
+ *
+ * **The surface follows the theme.** The layers are the background's
+ * gradient and image, a scrim of the theme's own tokens over them,
+ * and text in the theme's ink: the `dark` class on the root flips
+ * every token, so both themes work with no second mechanism.
+ *
+ * **The surface takes the whole screen.** It is a fixed element at
+ * the dynamic viewport height, above everything the shell draws
+ * (the dialog's `z-50`, the bars and the pill's `z-40`): the frame
+ * stays mounted and keeps polling underneath, which is what keeps
+ * the clock live. The overlay itself never scrolls; the frame never
+ * does (ADR-039). The stop button and the cross sit off the edges by
+ * the safe area insets, the pattern the mobile bars use.
+ */
+export function FocusSessionOverlay({ session, imageUrl, onClose, onStopped }: FocusSessionOverlayProps) {
+  const now = useTicker(1_000);
+  const stop = useStopFocusSession();
+  const toast = useToast();
+
+  const seconds = sessionSeconds(session, now);
+
+  async function handleStop() {
+    try {
+      await stop.mutateAsync({
+        uid: session.uid,
+        body: { category: session.category as TimeLogCategory },
+      });
+      toast.push(`Stopped: ${session.label}`, "success");
+      // Both exits clear the parameter: the overlay goes away the way
+      // the cross would send it, not only because the session did.
+      // The prompt is the page's, not the overlay's: the page asks it
+      // the way it asks it for the card, and only for a session that
+      // was aligned to a task. The session disappearing unmounts this
+      // component with the answer still on screen.
+      onClose();
+      if (session.task_id) onStopped(session);
+    } catch (error) {
+      toast.push(error instanceof ApiError ? error.message : "The session was not stopped.", "danger");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] h-dvh overflow-hidden bg-canvas" role="region" aria-label="Focus session">
+      <FocusOverlayBackground url={imageUrl} />
+
+      {/* The scrim: the theme's own surface, tinted toward the ink at
+          a quarter and thinned out, so the image shows through and
+          the ink text keeps its contrast on any image, in either
+          theme. It is over the background and under the content. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          background:
+            "color-mix(in oklab, color-mix(in oklab, var(--canvas) 75%, var(--ink)) 62%, transparent)",
+        }}
+      />
+
+      {/* The cross: the top right, off the edge by the safe area. */}
+      <button
+        type="button"
+        aria-label="Close the fullscreen view"
+        onClick={onClose}
+        className="absolute right-4 z-20 flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-panel/60 focus-visible:outline-2 focus-visible:outline-brand"
+        style={{ top: "calc(1rem + env(safe-area-inset-top))" }}
+      >
+        <X aria-hidden="true" className="size-5" />
+      </button>
+
+      {/* The content: centred, the clock is the point. */}
+      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-5 px-6 text-center">
+        <h2 className="max-w-3xl break-words text-lead font-semibold text-ink sm:text-title">
+          {sessionLabel(session)}
+        </h2>
+        <p
+          aria-label={`Session clock: ${formatClock(seconds)}`}
+          className="font-mono font-semibold tabular-nums tracking-tight text-ink"
+          style={{ fontSize: "clamp(4.5rem, 22vw, 11rem)", lineHeight: 1 }}
+        >
+          {formatClock(seconds)}
+        </p>
+      </div>
+
+      {/* The stop button: the bottom centre, off the screen's edge by
+          the safe area, the pattern the mobile bars use. */}
+      <div
+        className="absolute inset-x-0 z-10 flex justify-center px-6"
+        style={{ bottom: "calc(2rem + env(safe-area-inset-bottom))" }}
+      >
+        <Button
+          size="lg"
+          className="bg-danger text-white hover:bg-danger/90"
+          onClick={() => void handleStop()}
+          disabled={stop.isPending}
+        >
+          {stop.isPending ? "Stopping..." : "Stop session"}
+        </Button>
+      </div>
+    </div>
+  );
+}

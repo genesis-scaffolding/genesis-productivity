@@ -55,6 +55,40 @@ def validate_ntfy_url(value: str) -> str:
     return url.rstrip("/") or url
 
 
+def validate_focus_background_url(value: str) -> str:
+    """Return the validated focus overlay background image URL.
+
+    The URL of the image the fullscreen focus overlay draws behind its
+    clock. The rule is the ntfy URL's minus the non-empty
+    requirement: an empty value is the built-in gradient, and a
+    non-empty value must be an http(s) URL with a host and no
+    whitespace. (ADR-044.)
+
+    Args:
+        value: The URL the user typed, or empty for the gradient.
+
+    Returns:
+        The value, stripped of surrounding whitespace. The empty
+        value is returned as is: it is the default, not a mistake.
+
+    Raises:
+        ValueError: When the value holds whitespace, does not parse,
+            is not http(s), or has no host. Nothing is written when
+            this is raised.
+    """
+    url = value.strip()
+    if not url:
+        return ""
+    if any(char.isspace() for char in url):
+        raise ValueError("The background image URL cannot contain spaces.")
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("The background image URL must start with http:// or https://.")
+    if not parsed.netloc:
+        raise ValueError("The background image URL must include a host, for example https://picsum.photos/2560/1440.")
+    return url
+
+
 def validate_ntfy_topic(value: str) -> str:
     """Return the validated ntfy topic.
 

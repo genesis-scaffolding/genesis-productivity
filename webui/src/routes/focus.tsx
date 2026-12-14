@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Brain, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 
 import { useStartFocusSession } from "@/api/mutations";
-import { useRunningSession, useStatistics } from "@/api/queries";
+import { useRunningSession, useStatistics, useUserConfig } from "@/api/queries";
 import type { ActiveSession } from "@/api/types";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FocusSessionCard } from "@/components/FocusSessionCard";
+import { FocusSessionOverlay } from "@/components/FocusSessionOverlay";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
@@ -46,9 +48,11 @@ const BREAK_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["break", "play", "fami
  * clock in the top bar is the poll that feeds this page.
  */
 export function Focus() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const running = useRunningSession();
   const today = useStatistics("today");
   const start = useStartFocusSession();
+  const config = useUserConfig();
   const toast = useToast();
 
   const [starting, setStarting] = useState(false);
@@ -58,6 +62,34 @@ export function Focus() {
   const [completing, setCompleting] = useState<ActiveSession | null>(null);
 
   const sessions = running.data?.sessions ?? [];
+
+  // The fullscreen overlay, URL state: the `?fullscreen` parameter is
+  // presence-based, the way the `view` parameter treats a hand-edited
+  // value. Opening pushes a history entry, so the browser back button
+  // closes it; dismissing and stopping drop the parameter without a
+  // new entry, because the page behind is still this page.
+  const fullscreen = searchParams.has("fullscreen");
+  // The overlay shows the same session the pill shows: the most
+  // recent one, so the overlay, the card and the pill never disagree.
+  const overlaySession = sessions[0] ?? null;
+  // The overlay's background, from the user's configuration: the
+  // guard has fetched the document, and the settings page's patch
+  // writes it back into this cache, so a saved URL shows on the next
+  // render with no extra request.
+  const overlayImageUrl =
+    config.data?.fields.find((field) => field.path === "focus.background_url")?.value ?? "";
+
+  function openFullscreen() {
+    const params = new URLSearchParams(searchParams);
+    params.set("fullscreen", "1");
+    setSearchParams(params);
+  }
+
+  function closeFullscreen() {
+    const params = new URLSearchParams(searchParams);
+    params.delete("fullscreen");
+    setSearchParams(params, { replace: true });
+  }
 
   async function startCountdown(label: string, minutes: number) {
     try {
@@ -171,7 +203,12 @@ export function Focus() {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {sessions.map((session) => (
-              <FocusSessionCard key={session.uid} session={session} onStopped={setCompleting} />
+              <FocusSessionCard
+                key={session.uid}
+                session={session}
+                onStopped={setCompleting}
+                onOpenFullscreen={openFullscreen}
+              />
             ))}
           </div>
         )}
@@ -185,6 +222,18 @@ export function Focus() {
           if (!open) setCompleting(null);
         }}
       />
+
+      {/* The overlay: the page's own state (the parameter) and its
+          own poll. It is rendered last, so it is the topmost thing
+          the page draws, over the shell the page sits in. */}
+      {fullscreen && overlaySession ? (
+        <FocusSessionOverlay
+          session={overlaySession}
+          imageUrl={typeof overlayImageUrl === "string" ? overlayImageUrl : ""}
+          onClose={closeFullscreen}
+          onStopped={setCompleting}
+        />
+      ) : null}
     </div>
   );
 }

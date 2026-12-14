@@ -101,6 +101,20 @@ def test_the_policy_forbids_inline_scripts() -> None:
     assert "'unsafe-eval'" not in CONTENT_SECURITY_POLICY
 
 
+def test_the_policy_allows_an_arbitrary_origin_image() -> None:
+    """The one relaxation of the policy (ADR-044), pinned.
+
+    The fullscreen focus overlay draws a user-chosen image whose
+    origin is unknowable, so ``img-src`` carries a blanket origin.
+    An image cannot read the page it is drawn on; the relaxation is
+    this one directive, and it is the only origin the policy allows
+    beyond ``'self'`` and ``data:``.
+    """
+    img_src = CONTENT_SECURITY_POLICY.split("img-src")[1].split(";")[0]
+
+    assert img_src.strip() == "'self' data: *"
+
+
 def test_the_real_app_carries_the_policy() -> None:
     with TestClient(create_app()) as client:
         response = client.get("/health")

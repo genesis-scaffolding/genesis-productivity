@@ -166,6 +166,10 @@ export function ConfigField({ field }: ConfigFieldProps) {
           </div>
         )}
 
+        {field.readonly || !field.help ? null : (
+          <p className="text-label text-ink-muted">{field.help}</p>
+        )}
+
         {error ? (
           <p role="alert" className="text-body text-danger">
             {error}

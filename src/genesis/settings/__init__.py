@@ -9,7 +9,7 @@ Reached via ``Facade.settings`` on the parent
 from __future__ import annotations
 
 from .facade import ConfigField, ConfigFieldError, NtfySettings, SettingsFacade, UserConfig
-from .validation import validate_ntfy_topic, validate_ntfy_url
+from .validation import validate_focus_background_url, validate_ntfy_topic, validate_ntfy_url
 
 __all__ = [
     "ConfigField",
@@ -17,6 +17,7 @@ __all__ = [
     "NtfySettings",
     "SettingsFacade",
     "UserConfig",
+    "validate_focus_background_url",
     "validate_ntfy_topic",
     "validate_ntfy_url",
 ]

@@ -32,12 +32,15 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 # The policy of ADR-037 section 3. ``script-src 'self'`` forbids inline
 # scripts; ``style-src 'unsafe-inline'`` is needed because the vendored
-# shadcn layer sets style attributes.
+# shadcn layer sets style attributes. ``img-src`` allows any origin
+# (ADR-044): the fullscreen focus overlay draws a user-chosen image
+# whose origin is unknowable, so an allowlist is not possible. An
+# image cannot read the page it is drawn on.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
     "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; "
+    "img-src 'self' data: *; "
     "font-src 'self' data:; "
     "connect-src 'self'; "
     "object-src 'none'; "

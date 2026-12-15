@@ -60,11 +60,13 @@ export default defineConfig({
     allowedHosts,
     // The API's own paths. `/api` covers `/api/v1/*` once the version
     // prefix lands; `/health` is the unversioned liveness probe.
+    // `/backgrounds` is the app's own background images (ADR-045).
     // `changeOrigin: false` keeps the browser's `Host` header, so the
     // cookie's scope and the CSRF `Origin` check see the same origin.
     proxy: {
       "/api": { target: apiTarget, changeOrigin: false },
       "/health": { target: apiTarget, changeOrigin: false },
+      "/backgrounds": { target: apiTarget, changeOrigin: false },
     },
   },
   build: {

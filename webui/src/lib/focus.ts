@@ -213,3 +213,25 @@ export function sessionLabel(session: FocusSession): string {
 export function modeLabel(mode: TimeLogMode): string {
   return mode === "countdown" ? "Countdown" : "Count up";
 }
+
+/**
+ * The background image of a focus session.
+ *
+ * The chain is the category's own background, else the default
+ * background, else the gradient (ADR-045). The values are the
+ * effective values of the configuration document, keyed by their
+ * path.
+ *
+ * The document already resolves the chain, so the category's own
+ * value is the whole answer for a known category. The fallback to
+ * the default is the safety net for a category the document does not
+ * know, and the empty string is the gradient: the last step of the
+ * chain.
+ */
+export function focusBackgroundUrl(values: Record<string, unknown>, category: string): string {
+  const own = values[`focus.background_${category}`];
+  if (typeof own === "string" && own !== "") return own;
+  const fallback = values["focus.background_url"];
+  if (typeof fallback === "string" && fallback !== "") return fallback;
+  return "";
+}

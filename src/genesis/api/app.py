@@ -25,7 +25,7 @@ from .routers.game import router as game_router
 from .routers.productivity import router as productivity_router
 from .routers.profile import router as profile_router
 from .routers.user_config import router as user_config_router
-from .static import register_spa
+from .static import register_backgrounds, register_spa
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +83,10 @@ def create_app() -> FastAPI:
     app.include_router(contacts_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
     app.include_router(user_config_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
     app.include_router(backup_router, prefix=API_PREFIX, dependencies=csrf_dependencies())
+
+    # The app's own background images are a static mount of their
+    # own, like the built bundle's assets (ADR-045).
+    register_backgrounds(app)
 
     # The SPA mount goes last: it is a catch-all, so a router registered
     # after it would be shadowed (ADR-037 section 3).

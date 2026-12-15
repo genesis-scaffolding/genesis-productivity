@@ -3,13 +3,14 @@ import { useState } from "react";
 import { ApiError } from "@/api/client";
 import { usePatchUserConfig } from "@/api/mutations";
 import type { ConfigField, ConfigFieldType } from "@/api/types";
+import { BackgroundPicker } from "@/components/BackgroundPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { configSourceLabel, configStoredLabel, configValueLabel } from "@/lib/config";
+import { configEffectiveLabel, configSourceLabel, configStoredLabel } from "@/lib/config";
 
 export interface ConfigFieldProps {
   /** The descriptor of the field, straight from the document. */
@@ -112,7 +113,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
         <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body sm:grid-cols-2">
           <div className="flex gap-2">
             <dt className="text-ink-muted">Effective value</dt>
-            <dd className="font-medium text-ink">{configValueLabel(field.value)}</dd>
+            <dd className="font-medium text-ink">{configEffectiveLabel(field.type, field.value)}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="text-ink-muted">Stored value</dt>
@@ -145,23 +146,35 @@ export function ConfigField({ field }: ConfigFieldProps) {
 
         {field.readonly ? null : (
           <div className="space-y-2">
-            <Label htmlFor={inputId}>{field.label}</Label>
-            {field.type === "boolean" ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={inputId}
-                  checked={draft === true}
-                  onCheckedChange={(checked) => setDraft(checked === true)}
-                />
-                <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
-              </div>
-            ) : (
-              <Input
+            {field.type === "background" ? (
+              <BackgroundPicker
                 id={inputId}
-                type={field.type === "integer" ? "number" : "text"}
+                label={field.label}
                 value={String(draft)}
-                onChange={(event) => setDraft(event.target.value)}
+                options={field.options ?? []}
+                onChange={(next) => setDraft(next)}
               />
+            ) : (
+              <>
+                <Label htmlFor={inputId}>{field.label}</Label>
+                {field.type === "boolean" ? (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id={inputId}
+                      checked={draft === true}
+                      onCheckedChange={(checked) => setDraft(checked === true)}
+                    />
+                    <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
+                  </div>
+                ) : (
+                  <Input
+                    id={inputId}
+                    type={field.type === "integer" ? "number" : "text"}
+                    value={String(draft)}
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                )}
+              </>
             )}
           </div>
         )}

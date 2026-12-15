@@ -8,12 +8,22 @@ Reached via ``Facade.settings`` on the parent
 
 from __future__ import annotations
 
-from .facade import ConfigField, ConfigFieldError, NtfySettings, SettingsFacade, UserConfig
+from .facade import (
+    BACKGROUND_OPTIONS,
+    ConfigField,
+    ConfigFieldError,
+    ConfigOption,
+    NtfySettings,
+    SettingsFacade,
+    UserConfig,
+)
 from .validation import validate_focus_background_url, validate_ntfy_topic, validate_ntfy_url
 
 __all__ = [
+    "BACKGROUND_OPTIONS",
     "ConfigField",
     "ConfigFieldError",
+    "ConfigOption",
     "NtfySettings",
     "SettingsFacade",
     "UserConfig",

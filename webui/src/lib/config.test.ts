@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { configSourceLabel, configStoredLabel, configValueLabel } from "./config";
+import { configEffectiveLabel, configSourceLabel, configStoredLabel, configValueLabel } from "./config";
 
 /**
  * The configuration's wording.
@@ -27,5 +27,16 @@ describe("the configuration labels", () => {
     expect(configStoredLabel("")).toBe("");
     expect(configStoredLabel(null)).toBe("not set");
     expect(configStoredLabel(false)).toBe("off");
+  });
+
+  it("names the gradient for an unset background", () => {
+    expect(configEffectiveLabel("background", "")).toBe("the gradient");
+    expect(configEffectiveLabel("background", null)).toBe("the gradient");
+    expect(configEffectiveLabel("background", "/backgrounds/default.gif")).toBe(
+      "/backgrounds/default.gif",
+    );
+    // Every other field keeps its own wording.
+    expect(configEffectiveLabel("string", "")).toBe("");
+    expect(configEffectiveLabel("string", null)).toBe("not set");
   });
 });

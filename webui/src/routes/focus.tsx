@@ -13,7 +13,7 @@ import { FocusStartDialog } from "@/components/FocusStartDialog";
 import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
-import type { TimeLogCategory } from "@/lib/focus";
+import { focusBackgroundUrl, type TimeLogCategory } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
 
 /** The short break: five minutes. */
@@ -78,9 +78,13 @@ export function Focus() {
   // The overlay's background, from the user's configuration: the
   // guard has fetched the document, and the settings page's patch
   // writes it back into this cache, so a saved URL shows on the next
-  // render with no extra request.
-  const overlayImageUrl =
-    config.data?.fields.find((field) => field.path === "focus.background_url")?.value ?? "";
+  // render with no extra request. The chain is the category's own
+  // background, else the default, else the gradient (ADR-045).
+  const backgroundValues: Record<string, unknown> = {};
+  for (const field of config.data?.fields ?? []) {
+    backgroundValues[field.path] = field.value;
+  }
+  const overlayImageUrl = focusBackgroundUrl(backgroundValues, overlaySession?.category ?? "");
 
   function openFullscreen() {
     const params = new URLSearchParams(searchParams);

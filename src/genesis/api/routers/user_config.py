@@ -25,7 +25,7 @@ from ...configs import Configs, resolve_config_path
 from ...settings.facade import ConfigFieldError, SettingsFacade
 from ..auth import current_subject
 from ..facades import clear_facade
-from ..schemas import PATCH_DESCRIPTION, ConfigFieldOut, UserConfigOut, UserConfigPatch
+from ..schemas import PATCH_DESCRIPTION, ConfigFieldOut, ConfigOptionOut, UserConfigOut, UserConfigPatch
 
 router = APIRouter(tags=["configuration"])
 
@@ -58,6 +58,7 @@ def _document(facade: SettingsFacade) -> UserConfigOut:
                 clearable=field.clearable,
                 readonly=field.readonly,
                 help=field.help,
+                options=[ConfigOptionOut(value=option.value, label=option.label) for option in field.options],
             )
             for field in facade.user_config().fields
         ]

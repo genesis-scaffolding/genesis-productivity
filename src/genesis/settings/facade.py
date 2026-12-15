@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..assets import BUILTIN_BACKGROUNDS, BUILTIN_CATEGORY_BACKGROUNDS
+from ..category.enums import TimeLogCategory
 from ..configs import (
     DEFAULT_MATERIALIZED_FUTURE_COUNT,
     NTFY_TOPIC_ENV_VAR,
@@ -53,12 +55,11 @@ RECURRENCE_COUNT_ENV_VAR = "GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COU
 
 FOCUS_BACKGROUND_URL_ENV_VAR = "GENESIS__FOCUS__BACKGROUND_URL"
 
-# The built-in background of the fullscreen focus overlay: the layer
-# that resolves when neither the environment nor the configuration sets
-# a URL. A failed load of it falls back to the gradient (ADR-044).
-DEFAULT_FOCUS_BACKGROUND_URL = (
-    "https://i.pinimg.com/originals/6f/b9/68/6fb968d062567bde0917bec7d12fe8b4.gif"
-)
+FOCUS_BACKGROUND_KEY = "background_url"
+"""The key of the default background in the ``focus`` section."""
+
+FOCUS_CATEGORY_BACKGROUND_PREFIX = "background_"
+"""The prefix of a category's own background key in the ``focus`` section."""
 
 
 class ConfigFieldError(ValueError):
@@ -110,6 +111,25 @@ class NtfySettings:
 
 
 @dataclass(frozen=True)
+class ConfigOption:
+    """One choice of a field.
+
+    Attributes:
+        value: What the field stores when the choice is picked.
+        label: What the choice is called in the picker.
+    """
+
+    value: str
+    label: str
+
+
+BACKGROUND_OPTIONS: tuple[ConfigOption, ...] = tuple(
+    ConfigOption(value=option.value, label=option.label) for option in BUILTIN_BACKGROUNDS
+)
+"""The choices a background field offers: the app's own images."""
+
+
+@dataclass(frozen=True)
 class ConfigField:
     """One field of the user's configuration.
 
@@ -118,7 +138,7 @@ class ConfigField:
         section: The section the field belongs to, e.g. ``ntfy``.
         key: The key inside the section, e.g. ``url``.
         label: The human-readable name of the field.
-        type: ``string``, ``integer`` or ``boolean``.
+        type: ``string``, ``integer``, ``boolean`` or ``background``.
         value: The effective value: what the app uses right now,
             after the layers are resolved.
         stored: The value in the user's configuration file, or
@@ -133,6 +153,8 @@ class ConfigField:
         help: One line of help for the field, rendered under it by
             the settings page's generic field. Empty when the field
             needs no help.
+        options: The choices the field offers, for a field of type
+            ``background``. Empty for every other field.
     """
 
     path: str
@@ -147,6 +169,7 @@ class ConfigField:
     clearable: bool
     readonly: bool = False
     help: str = ""
+    options: tuple[ConfigOption, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -256,25 +279,70 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         "clearable": False,
         "readonly": True,
     },
-    # The first field the SPA reads and no Python code consumes:
-    # the fullscreen focus overlay draws it as its background
-    # (ADR-044). The default is the built-in wallpaper; a failed
-    # load of it falls back to the gradient. The help is the
-    # addendum's one line under the field: the size the image
-    # should be, and the cost of a much bigger one.
+    # The default background of the fullscreen focus overlay: the
+    # first field the SPA reads and no Python code consumes
+    # (ADR-044). There is no built-in default image (ADR-045): an
+    # unset default means no background, and the overlay paints its
+    # gradient. The constant that used to name a remote wallpaper is
+    # gone. The help is the one line under the field: what the
+    # default is for, and the size a custom image should be.
     "focus.background_url": {
         "section": "focus",
         "key": "background_url",
-        "label": "Focus overlay background image URL",
-        "type": "string",
+        "label": "Background: Default",
+        "type": "background",
         "env_var": FOCUS_BACKGROUND_URL_ENV_VAR,
         "clearable": True,
         "help": (
-            "Use an image about 2560px wide, roughly 2x the screen. "
-            "Much larger images, for example 16MP, download and decode slower and use more memory."
+            "The background of the focus overlay when a category has none of its own. "
+            "Leave it unset for the gradient. A custom image is best about 2560px wide, "
+            "roughly 2x the screen."
         ),
     },
 }
+
+
+def _focus_field_specs() -> dict[str, dict[str, Any]]:
+    """The field specs of the focus section.
+
+    The default background is declared; the background of every
+    category is generated from the enum of categories, so a new
+    category is a new field and the settings page needs no change.
+    """
+    specs: dict[str, dict[str, Any]] = {}
+    for category in TimeLogCategory:
+        label = _category_label(category)
+        key = f"{FOCUS_CATEGORY_BACKGROUND_PREFIX}{category.value}"
+        association = BUILTIN_CATEGORY_BACKGROUNDS.get(category)
+        unset = (
+            f"Unset means the app's own {association.label} image."
+            if association is not None
+            else "Unset means the default background."
+        )
+        specs[f"focus.{key}"] = {
+            "section": "focus",
+            "key": key,
+            "label": f"Background: {label}",
+            "type": "background",
+            "env_var": None,
+            "clearable": True,
+            "help": f"The background of {label} sessions. {unset}",
+        }
+    return specs
+
+
+def _category_label(category: TimeLogCategory) -> str:
+    """The human label of a category.
+
+    The SPA mirrors the enum with its own labels
+    (``webui/src/lib/focus.ts``); the same words are derived here, so
+    the settings page and the focus page name a category the same
+    way.
+    """
+    return category.value.capitalize()
+
+
+_FIELD_SPECS.update(_focus_field_specs())
 
 SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding", "focus")
 """The sections the configuration document carries."""
@@ -587,17 +655,41 @@ class SettingsFacade:
             "focus.background_url": ConfigField(
                 path="focus.background_url",
                 section="focus",
-                key="background_url",
-                label="Focus overlay background image URL",
-                type="string",
+                key=FOCUS_BACKGROUND_KEY,
+                label="Background: Default",
+                type="background",
                 value=background_url,
-                stored=stored_focus.get("background_url"),
+                stored=stored_focus.get(FOCUS_BACKGROUND_KEY),
                 source=background_source,
                 env_var=FOCUS_BACKGROUND_URL_ENV_VAR,
                 clearable=True,
                 help=str(_FIELD_SPECS["focus.background_url"]["help"]),
+                options=BACKGROUND_OPTIONS,
             ),
         }
+        # The category backgrounds, one field each, generated from the
+        # enum of categories (ADR-045).
+        for category in TimeLogCategory:
+            path = f"focus.{FOCUS_CATEGORY_BACKGROUND_PREFIX}{category.value}"
+            spec = _FIELD_SPECS[path]
+            key = str(spec["key"])
+            value, source = self._focus_category_background(
+                stored_focus, key, category, background_url, background_source
+            )
+            values[path] = ConfigField(
+                path=path,
+                section="focus",
+                key=key,
+                label=str(spec["label"]),
+                type="background",
+                value=value,
+                stored=stored_focus.get(key),
+                source=source,
+                env_var=None,
+                clearable=True,
+                help=str(spec["help"]),
+                options=BACKGROUND_OPTIONS,
+            )
         return UserConfig(fields=tuple(values[path] for path in _FIELD_SPECS))
 
     @staticmethod
@@ -607,21 +699,51 @@ class SettingsFacade:
 
     @staticmethod
     def _focus_background(stored_focus: Mapping[str, Any]) -> tuple[str, ConfigSource]:
-        """Return the focus overlay's background image URL and its layer.
+        """Return the default background image and the layer it came from.
 
-        The layers are environment -> YAML -> the built-in default,
-        the default wallpaper. An empty string in a layer does not
-        set the value, the way the other string fields read a blank
-        entry as absent.
+        The layers are environment -> YAML -> nothing. There is no
+        built-in default image: an unset default means "no
+        background", and the overlay paints its gradient (ADR-045).
+        An empty value in a layer counts as unset, the way the other
+        string fields read a blank entry as absent, so the chain
+        walks on.
         """
         env_url = os.environ.get(FOCUS_BACKGROUND_URL_ENV_VAR)
         if env_url is not None and env_url != "":
             return env_url, ConfigSource.ENVIRONMENT
-        if "background_url" in stored_focus:
-            url = stored_focus["background_url"]
+        if FOCUS_BACKGROUND_KEY in stored_focus:
+            url = stored_focus[FOCUS_BACKGROUND_KEY]
             if isinstance(url, str) and url != "":
                 return url, ConfigSource.YAML
-        return DEFAULT_FOCUS_BACKGROUND_URL, ConfigSource.DEFAULT
+        return "", ConfigSource.DEFAULT
+
+    @staticmethod
+    def _focus_category_background(
+        stored_focus: Mapping[str, Any],
+        key: str,
+        category: TimeLogCategory,
+        default_value: str,
+        default_source: ConfigSource,
+    ) -> tuple[str, ConfigSource]:
+        """Return a category's background image and the layer it came from.
+
+        The chain is the category's own stored value, else the
+        category's built-in association, else the default background
+        (ADR-045).
+
+        A stored value that is empty counts as unset, so the chain
+        walks on instead of setting an empty image. A category at its
+        association reports the built-in layer, so the layer badge
+        stays exact.
+        """
+        if key in stored_focus:
+            url = stored_focus[key]
+            if isinstance(url, str) and url != "":
+                return url, ConfigSource.YAML
+        association = BUILTIN_CATEGORY_BACKGROUNDS.get(category)
+        if association is not None:
+            return association.value, ConfigSource.DEFAULT
+        return default_value, default_source
 
     @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
@@ -715,9 +837,11 @@ class SettingsFacade:
                 return _validated(validate_ntfy_url, value)
             if path == "ntfy.topic":
                 return _validated(validate_ntfy_topic, value)
-            if path == "focus.background_url":
-                return _validated(validate_focus_background_url, value)
             return value
+        if kind == "background":
+            if not isinstance(value, str):
+                raise ConfigFieldError(f"{path} must be a string")
+            return _validated(validate_focus_background_url, value)
         if kind == "integer":
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ConfigFieldError(f"{path} must be an integer")

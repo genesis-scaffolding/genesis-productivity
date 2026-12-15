@@ -18,6 +18,64 @@ const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** A local date and time, as the datetime input gives it. */
 const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
+/**
+ * The parts of a day, if the day exists.
+ *
+ * The two-digit years of the `Date` constructor are the years of the
+ * century, so the year is set back and the round trip is exact. A
+ * day that does not exist (`2026-02-30`) rolls over into the next
+ * month and is refused.
+ */
+function dayParts(match: RegExpExecArray): { year: number; month: number; day: number } | null {
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  date.setFullYear(year);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+/**
+ * The parts of a local date and time, if it exists.
+ *
+ * The same round trip as the day's: a time that does not exist
+ * (`25:00`) rolls over and is refused.
+ */
+function localParts(match: RegExpExecArray): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+} | null {
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  date.setFullYear(year);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day ||
+    date.getHours() !== hour ||
+    date.getMinutes() !== minute
+  ) {
+    return null;
+  }
+  return { year, month, day, hour, minute, second };
+}
+
 /** Two digits, for the month, the day, the hour and the minute. */
 function pad(part: number): string {
   return String(part).padStart(2, "0");
@@ -66,24 +124,16 @@ export function toLocalInput(value: string | Date | null | undefined): string {
  */
 export function isDayInput(value: string | null | undefined): boolean {
   if (!value) return false;
-  const text = value.trim();
-  const match = DAY_PATTERN.exec(text);
-  if (!match) return false;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  date.setFullYear(year);
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
+  const match = DAY_PATTERN.exec(value.trim());
+  return match !== null && dayParts(match) !== null;
 }
 
 /**
  * Is the value a local date and time the datetime input accepts?
+ *
+ * The form is the minutes one: `YYYY-MM-DDTHH:mm`. The URL contract
+ * is written in that form, and the datetime input's step is a
+ * minute, so the seconds are not part of it.
  *
  * The URL is user input, so the values that come out of it are
  * checked before they reach a form. A day that does not exist and a
@@ -91,27 +141,11 @@ export function isDayInput(value: string | null | undefined): boolean {
  */
 export function isLocalInput(value: string | null | undefined): boolean {
   if (!value) return false;
-  const text = value.trim();
-  const match = LOCAL_PATTERN.exec(text);
+  const match = LOCAL_PATTERN.exec(value.trim());
   if (!match) return false;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = match[6] === undefined ? 0 : Number(match[6]);
-  if (hour > 23 || minute > 59 || second > 59) return false;
-
-  const date = new Date(year, month - 1, day, hour, minute, second);
-  date.setFullYear(year);
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day &&
-    date.getHours() === hour &&
-    date.getMinutes() === minute
-  );
+  // The seconds are the browser's, not the contract's.
+  if (match[6] !== undefined) return false;
+  return localParts(match) !== null;
 }
 
 /**
@@ -126,9 +160,8 @@ export function isLocalInput(value: string | null | undefined): boolean {
  * "no value".
  */
 export function localDateTimeAt(day: string, time: string): string {
-  if (!isDayInput(day)) return "";
-  if (!/^\d{2}:\d{2}$/.test(time)) return "";
-  return `${day.trim()}T${time}`;
+  const value = `${day.trim()}T${time}`;
+  return isLocalInput(value) ? value : "";
 }
 
 /**
@@ -160,22 +193,7 @@ export function parseDayInput(raw: string): string | null {
   if (text === "") return null;
 
   const match = DAY_PATTERN.exec(text);
-  if (!match) throw new Error(`"${text}" is not a date.`);
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  // The two-digit years of the constructor are the years of the
-  // century: the year is set back, so the round trip below is exact.
-  date.setFullYear(year);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    throw new Error(`"${text}" is not a date.`);
-  }
+  if (!match || dayParts(match) === null) throw new Error(`"${text}" is not a date.`);
   return text;
 }
 
@@ -191,25 +209,13 @@ export function parseDateTimeInput(raw: string): string | null {
   const text = raw.trim();
   if (text === "") return null;
 
+  // The browser's datetime input can give the seconds, so the reader
+  // takes them. The URL contract does not, and says so.
   const match = LOCAL_PATTERN.exec(text);
-  if (!match) throw new Error(`"${text}" is not a date and a time.`);
+  const parts = match ? localParts(match) : null;
+  if (!match || !parts) throw new Error(`"${text}" is not a date and a time.`);
 
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = match[6] === undefined ? 0 : Number(match[6]);
-  const date = new Date(year, month - 1, day, hour, minute, second);
-  date.setFullYear(year);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day ||
-    date.getHours() !== hour ||
-    date.getMinutes() !== minute
-  ) {
-    throw new Error(`"${text}" is not a date and a time.`);
-  }
+  const date = new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  date.setFullYear(parts.year);
   return date.toISOString();
 }

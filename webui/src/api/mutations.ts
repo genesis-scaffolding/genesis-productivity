@@ -191,6 +191,11 @@ export function useRestoreBackup() {
  *
  * The list is invalidated, not patched: the new task may land on any
  * page of the sorted list.
+ *
+ * The event list is invalidated too. A task with a scheduled start is
+ * an appointment: it keeps a shadow VEVENT, and the calendar's day
+ * cards are fed by the event list. Without this the new appointment
+ * does not land in the box it was created from.
  */
 export function useCreateTask() {
   const queryClient = useQueryClient();
@@ -199,6 +204,7 @@ export function useCreateTask() {
     mutationFn: (body: TaskCreateBody) => apiSend<TaskOut>("/productivity/tasks", "POST", body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }

@@ -125,10 +125,16 @@ describe("the value the browser's date inputs accept", () => {
 
   it("accepts a local date and time and refuses the rest", () => {
     expect(isLocalInput("2026-12-18T09:00")).toBe(true);
-    expect(isLocalInput("2026-12-18T09:00:30")).toBe(true);
     expect(isLocalInput("2026-12-18T25:00")).toBe(false);
     expect(isLocalInput("2026-12-18")).toBe(false);
     expect(isLocalInput(null)).toBe(false);
+  });
+
+  it("takes the minutes form only", () => {
+    // The URL contract is `YYYY-MM-DDTHH:mm`, and the datetime
+    // input's step is a minute. The seconds are the browser's, and
+    // the reader of the input takes them.
+    expect(isLocalInput("2026-12-18T09:00:30")).toBe(false);
   });
 });
 
@@ -140,5 +146,7 @@ describe("the local date and time of a day", () => {
   it("gives no value for a day or a time that is not one", () => {
     expect(localDateTimeAt("2026-02-30", "09:00")).toBe("");
     expect(localDateTimeAt("2026-12-18", "9:00")).toBe("");
+    expect(localDateTimeAt("2026-12-18", "99:99")).toBe("");
+    expect(localDateTimeAt("2026-12-18", "25:00")).toBe("");
   });
 });

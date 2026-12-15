@@ -46,6 +46,10 @@ export interface DayCardProps {
  * The two buttons are on the screen at every width, including the
  * phone: they carry the day they were pressed on, and that is the
  * whole point of them.
+ *
+ * The two boxes carry their own name (`data-box`), the way the panel
+ * does: a probe that checks the calendar has to say which box it
+ * means.
  */
 export function DayCard({ day, events, tasks, selected }: DayCardProps) {
   return (
@@ -60,7 +64,7 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4">
+        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4" data-box="tasks">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-body font-semibold text-ink">Today's tasks</p>
             <AddTaskButton
@@ -94,6 +98,7 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
             "space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4",
             selected && "border-brand/40",
           )}
+          data-box="appointments"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-body font-semibold text-ink">Appointments</p>

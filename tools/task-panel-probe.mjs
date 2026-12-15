@@ -22,7 +22,9 @@
 //  16. the calendar's appointment button opens the panel with the day
 //      scheduled at 09:00,
 //  17. the calendar's buttons are on the screen on the phone, and they
-//      go to the page with the day carried.
+//      go to the page with the day carried,
+//  18. the new appointment lands in the day's Appointments box, without
+//      a reload.
 //
 //   node tools/task-panel-probe.mjs
 //
@@ -91,6 +93,24 @@ async function openPanel(page) {
  */
 function contextualAddLink(page, parameter) {
   return page.locator(`a[href^="/tasks/new?${parameter}="]`);
+}
+
+/**
+ * Is the title in the day's Appointments box?
+ *
+ * The box is named by its own attribute, so the check says which box
+ * it means. The wait is the point: the box has to fill itself while
+ * the page stands still, without a reload.
+ */
+async function waitForAppointment(page, day, title) {
+  const box = page.locator(`[data-day="${day}"] [data-box="appointments"]`);
+  const deadline = Date.now() + 6000;
+  while (Date.now() < deadline) {
+    const text = await box.textContent().catch(() => "");
+    if ((text ?? "").includes(title)) return true;
+    await page.waitForTimeout(200);
+  }
+  return false;
 }
 
 /**
@@ -725,6 +745,50 @@ async function firstProject(page) {
   await shot(page, "0390-calendar-new-task");
 
   checkClean(app, "the calendar's buttons on the phone");
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The appointment lands in the box it was created from.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /calendar  the new appointment lands in the day's box");
+  const app = await openApp({ route: "/calendar", width: 1440 });
+  const page = app.page;
+
+  // The first day's appointment button. The day it carries is the
+  // day the appointment belongs to.
+  const link = contextualAddLink(page, "scheduled").first();
+  const href = (await link.getAttribute("href")) ?? "";
+  const day = (new URL(href, "http://x").searchParams.get("scheduled") ?? "").slice(0, 10);
+
+  await link.click();
+  await page.waitForTimeout(400);
+  check(
+    (await panel(page).count()) === 1,
+    "the panel opened over the calendar",
+    "no [data-task-panel] element",
+  );
+
+  const title = `The appointment made this ${Date.now()}`;
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Add task" }).last().click();
+  await page.waitForTimeout(900);
+
+  // The appointment is in the day's Appointments box, and the page
+  // was never reloaded: the create invalidated the event list, so
+  // the box the reader pressed the button in shows the new
+  // appointment.
+  const shown = await waitForAppointment(page, day, title);
+  check(
+    shown,
+    "the new appointment is in the day's Appointments box",
+    "the box does not carry the title",
+  );
+  await shot(page, "1440-calendar-appointment-created");
+
+  checkClean(app, "the new appointment lands in the day's box");
   await app.close();
 }
 

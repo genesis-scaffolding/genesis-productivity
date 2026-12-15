@@ -21,6 +21,10 @@ export interface TaskNewPanelProps {
   onOpenChange: (open: boolean) => void;
   /** The project the new task goes into. Null means the picker. */
   defaultProjectId?: string | null;
+  /** The day the new task is assigned to (`YYYY-MM-DD`). */
+  defaultAssignedDate?: string | null;
+  /** The moment the new task starts (`YYYY-MM-DDTHH:mm`, local). */
+  defaultScheduledStart?: string | null;
   /** The task was saved. The panel closes on its own. */
   onSaved?: (task: TaskOut) => void;
   /**
@@ -56,6 +60,8 @@ export function TaskNewPanel({
   open,
   onOpenChange,
   defaultProjectId = null,
+  defaultAssignedDate = null,
+  defaultScheduledStart = null,
   onSaved,
   restoreFocusRef,
 }: TaskNewPanelProps) {
@@ -68,7 +74,11 @@ export function TaskNewPanel({
   // pressed on. The page is the deep link, and the panel's link is
   // one click away from it.
   const returnTo = `${location.pathname}${location.search}`;
-  const pageHref = newTaskHref(returnTo, defaultProjectId);
+  const pageHref = newTaskHref(returnTo, {
+    projectId: defaultProjectId,
+    assignedDate: defaultAssignedDate,
+    scheduledStart: defaultScheduledStart,
+  });
 
   const handleBusy = useCallback((value: boolean) => setBusy(value), []);
 
@@ -144,6 +154,8 @@ export function TaskNewPanel({
             formId={FORM_ID}
             showActions={false}
             defaultProjectId={defaultProjectId}
+            defaultAssignedDate={defaultAssignedDate}
+            defaultScheduledStart={defaultScheduledStart}
             onBusyChange={handleBusy}
             onCancel={() => handleOpenChange(false)}
             onSaved={handleSaved}

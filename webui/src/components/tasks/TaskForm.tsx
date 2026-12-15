@@ -51,6 +51,10 @@ export interface TaskFormProps {
   projects?: ProjectOut[];
   /** The project a new task is attached to. */
   defaultProjectId?: string | null;
+  /** The day a new task is assigned to (`YYYY-MM-DD`). */
+  defaultAssignedDate?: string | null;
+  /** The moment a new task starts (`YYYY-MM-DDTHH:mm`, local). */
+  defaultScheduledStart?: string | null;
   /** The task was saved. The caller decides where to go next. */
   onSaved?: (task: TaskOut) => void;
   /** The form was cancelled. */
@@ -114,6 +118,8 @@ export function TaskForm({
   task = null,
   projects,
   defaultProjectId = null,
+  defaultAssignedDate = null,
+  defaultScheduledStart = null,
   onSaved,
   onCancel,
   submitLabel,
@@ -136,9 +142,11 @@ export function TaskForm({
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "needs-action");
   const [priority, setPriority] = useState(task?.priority ?? 5);
   const [projectId, setProjectId] = useState(task?.project_id ?? defaultProjectId ?? "");
-  const [assignedDate, setAssignedDate] = useState(task?.assigned_date ?? "");
+  const [assignedDate, setAssignedDate] = useState(task?.assigned_date ?? defaultAssignedDate ?? "");
   const [deadlineDate, setDeadlineDate] = useState(toDayInput(task?.hard_deadline));
-  const [scheduledStart, setScheduledStart] = useState(toLocalInput(task?.scheduled_start));
+  const [scheduledStart, setScheduledStart] = useState(
+    toLocalInput(task?.scheduled_start) || defaultScheduledStart || "",
+  );
   const [duration, setDuration] = useState(task?.duration_minutes ?? 30);
   const [recurrent, setRecurrent] = useState(Boolean(task?.recurrence));
   const [frequency, setFrequency] = useState<RecurrenceFrequency>(task?.recurrence?.frequency ?? "monthly");

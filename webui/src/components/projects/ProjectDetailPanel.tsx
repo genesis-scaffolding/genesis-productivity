@@ -69,6 +69,13 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
     {
       id: "tasks",
       title: "Tasks",
+      // The add task button sits with the task table, the way a
+      // section carries its own action. The page's header does not
+      // carry a second one: the page has one add task affordance of
+      // its own, and it is the one that knows the project.
+      action: (
+        <AddTaskButton defaultProjectId={project.uid} variant="outline" size="sm" />
+      ),
       content: tasks,
     },
   ];
@@ -94,13 +101,6 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
             { label: project.name },
           ]}
         />
-      }
-      actions={
-        // On the phone the capture button in the bottom bar does the
-        // adding, so the page does not carry a second one. From `lg`
-        // up the button opens the panel over this page, and the
-        // panel's full page link carries the project and the way back.
-        <AddTaskButton defaultProjectId={project.uid} />
       }
       properties={properties}
       description={project.description ? <Markdown content={project.description} /> : null}

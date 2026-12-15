@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 
 import type { EventOut, TaskOut } from "@/api/types";
+import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { CalendarEvent } from "./CalendarEvent";
-import type { WeekDay } from "@/lib/calendar";
+import { DEFAULT_APPOINTMENT_TIME, type WeekDay } from "@/lib/calendar";
+import { localDateTimeAt } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 export interface DayCardProps {
@@ -34,6 +36,20 @@ export interface DayCardProps {
  * heading under it is one list with a line in it, and the eye slides
  * past the line. A card is a thing you can see the edge of. From `md`
  * up the two sit side by side, so a day is one row.
+ *
+ * **Each box carries its own add button.** The button of the tasks
+ * box opens the add task form with the day already assigned, and the
+ * button of the appointments box opens it with the day already
+ * scheduled at the default hour. The prefill is a default and not a
+ * lock: the reader changes it in the form.
+ *
+ * The two buttons are on the screen at every width, including the
+ * phone: they carry the day they were pressed on, and that is the
+ * whole point of them.
+ *
+ * The two boxes carry their own name (`data-box`), the way the panel
+ * does: a probe that checks the calendar has to say which box it
+ * means.
  */
 export function DayCard({ day, events, tasks, selected }: DayCardProps) {
   return (
@@ -48,8 +64,17 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4">
-          <p className="text-body font-semibold text-ink">Today's tasks</p>
+        <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4" data-box="tasks">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-body font-semibold text-ink">Today's tasks</p>
+            <AddTaskButton
+              label="Add task"
+              variant="outline"
+              size="sm"
+              alwaysVisible
+              defaultAssignedDate={day.date}
+            />
+          </div>
           {tasks.length === 0 ? (
             <p className="text-body text-ink-muted">Nothing assigned for this day.</p>
           ) : (
@@ -73,8 +98,18 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
             "space-y-2 rounded-[var(--radius)] border border-line bg-panel p-4",
             selected && "border-brand/40",
           )}
+          data-box="appointments"
         >
-          <p className="text-body font-semibold text-ink">Appointments</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-body font-semibold text-ink">Appointments</p>
+            <AddTaskButton
+              label="Add appointment"
+              variant="outline"
+              size="sm"
+              alwaysVisible
+              defaultScheduledStart={localDateTimeAt(day.date, DEFAULT_APPOINTMENT_TIME)}
+            />
+          </div>
           {events.length === 0 ? (
             <p className="text-body text-ink-muted">Nothing scheduled for this day.</p>
           ) : (

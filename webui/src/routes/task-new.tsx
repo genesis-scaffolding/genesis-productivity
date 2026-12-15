@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
 import { TaskForm } from "@/components/tasks/TaskForm";
+import { isDayInput, isLocalInput } from "@/lib/datetime";
 import { safeInternalPath } from "@/lib/navigation";
 
 /**
@@ -20,12 +21,23 @@ import { safeInternalPath } from "@/lib/navigation";
  * links to with the same parameters. On the desktop the button opens
  * a panel over the page the reader was on (ADR-042); the page
  * itself is unchanged.
+ *
+ * The URL carries the defaults the new task starts with: the
+ * project, the assigned day and the scheduled moment. They are
+ * defaults and not a lock: the form shows them in its own fields,
+ * and the reader changes them.
  */
 export function TaskNew() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const project = searchParams.get("project") ?? "";
+  // The URL is user input: a hand edited day or a hand edited moment
+  // is ignored, and the field stays empty. The page still works.
+  const rawAssigned = searchParams.get("assigned");
+  const rawScheduled = searchParams.get("scheduled");
+  const assignedDate = rawAssigned && isDayInput(rawAssigned) ? rawAssigned.trim() : null;
+  const scheduledStart = rawScheduled && isLocalInput(rawScheduled) ? rawScheduled.trim() : null;
   const returnTo = searchParams.get("returnTo");
   const backTo = safeInternalPath(returnTo, "/tasks");
 
@@ -37,6 +49,8 @@ export function TaskNew() {
 
       <TaskForm
         defaultProjectId={project || null}
+        defaultAssignedDate={assignedDate}
+        defaultScheduledStart={scheduledStart}
         showCancel={false}
         submitLabel="Add task"
         onSaved={(task) =>

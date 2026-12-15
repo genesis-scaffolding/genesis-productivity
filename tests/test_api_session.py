@@ -245,6 +245,60 @@ def test_the_document_reports_the_fields(session_server: TestClient) -> None:
     assert ntfy["clearable"] is True
 
 
+def test_the_document_reports_a_background_field_for_every_category(session_server: TestClient) -> None:
+    """The default and the ten categories are fields of the document."""
+    _login(session_server)
+    response = session_server.get("/api/v1/user-config")
+    assert response.status_code == 200
+    paths = [field["path"] for field in response.json()["fields"]]
+    for category in (
+        "work",
+        "learning",
+        "workout",
+        "family",
+        "personal",
+        "housework",
+        "break",
+        "sleep",
+        "play",
+        "other",
+    ):
+        assert f"focus.background_{category}" in paths
+
+
+def test_the_document_reports_the_background_choices(session_server: TestClient) -> None:
+    """A background field carries the app's own images as its choices."""
+    _login(session_server)
+    response = session_server.get("/api/v1/user-config")
+    assert response.status_code == 200
+    field = next(f for f in response.json()["fields"] if f["path"] == "focus.background_url")
+    assert field["type"] == "background"
+    assert field["options"]
+    assert field["options"][0] == {"value": "/backgrounds/default.jpg", "label": "Default"}
+
+
+def test_the_patch_sets_a_background(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"focus": {"background_work": "/backgrounds/deep-work.jpg"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 200
+    field = next(f for f in response.json()["fields"] if f["path"] == "focus.background_work")
+    assert field["value"] == "/backgrounds/deep-work.jpg"
+
+
+def test_the_patch_refuses_a_background_that_leaves_the_app(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"focus": {"background_work": "/backgrounds/../../etc/passwd"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+
+
 def test_the_patch_sets_a_value(session_server: TestClient) -> None:
     _login(session_server)
     response = session_server.patch(

@@ -26,6 +26,12 @@ genesis-ui = "genesis.cli.app:main_ui"
 [tool.uv]
 package = true
 
+[tool.setuptools.package-data]
+# The focus backgrounds the app serves as its own static resources
+# (ADR-045). They are package data, not code: the wheel has to
+# carry them, or every background is a 404 in a deployed instance.
+genesis = ["assets/backgrounds/*.jpg"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

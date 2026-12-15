@@ -1,0 +1,108 @@
+import { useState } from "react";
+
+import type { ConfigOption } from "@/api/types";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+/** The value of the select when the choice is not one of the built-ins. */
+const CUSTOM = "custom";
+
+export interface BackgroundPickerProps {
+  /** The id of the control, so a label can point at it. */
+  id: string;
+  /** The current value: an app-relative path or an http(s) URL. */
+  value: string;
+  /** The built-in backgrounds the catalogue offers. */
+  options: ConfigOption[];
+  /** The change: the value the user chose. */
+  onChange: (value: string) => void;
+}
+
+/**
+ * The control of a background field.
+ *
+ * Three parts, one choice:
+ *
+ * - the **built-ins**, the app's own images, by name;
+ * - a **custom URL**, for an image that lives somewhere else;
+ * - a **preview** of the current choice, so the user sees the image
+ *   they picked and not its file name.
+ *
+ * There is no "none" choice: an unset field already means "walk the
+ * chain" (the category's background, else the default, else the
+ * gradient), and the field card's Clear button is what puts a field
+ * back to that.
+ *
+ * The picker is a control and nothing more: the value and the change
+ * are props, so the field card keeps owning the draft, the save and
+ * the clear.
+ */
+export function BackgroundPicker({ id, value, options, onChange }: BackgroundPickerProps) {
+  // The image that failed to load. The preview is dropped for it, the
+  // way the overlay drops a background that fails (ADR-044).
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const builtin = options.find((option) => option.value === value);
+  const custom = builtin ? "" : value;
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={id}>Built-in background</Label>
+        <Select
+          value={builtin ? builtin.value : CUSTOM}
+          onValueChange={(next) => {
+            if (next === CUSTOM) {
+              // The user wants a URL of their own: the built-in goes,
+              // the URL field is theirs to fill.
+              if (builtin) onChange("");
+              return;
+            }
+            onChange(next);
+          }}
+        >
+          <SelectTrigger id={id} className="w-full">
+            <span className="min-w-0 truncate">
+              <SelectValue />
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>Custom URL</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`${id}-url`}>Custom URL</Label>
+        <Input
+          id={`${id}-url`}
+          type="text"
+          placeholder="https://example.com/background.jpg"
+          value={custom}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </div>
+
+      {value && failed !== value ? (
+        <img
+          src={value}
+          alt="Preview of the chosen background"
+          className="h-28 w-full rounded-lg object-cover"
+          onError={() => setFailed(value)}
+        />
+      ) : null}
+    </div>
+  );
+}

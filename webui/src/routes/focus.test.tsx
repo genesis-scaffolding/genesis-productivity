@@ -53,7 +53,7 @@ const TASK_SESSION: ActiveSession = {
   task_title: "Write the report",
 };
 
-function stubFetch(sessions: ActiveSession[] = []) {
+function stubFetch(sessions: ActiveSession[] = [], fields: unknown[] = []) {
   const calls: Array<{ url: string; body: unknown }> = [];
   // The session is gone from the active list once it is stopped: the
   // card of the session is unmounted with it. A session started during
@@ -109,7 +109,7 @@ function stubFetch(sessions: ActiveSession[] = []) {
       return jsonResponse({ category: "play" });
     }
     if (url.startsWith("/api/v1/user-config")) {
-      return jsonResponse({ fields: [] });
+      return jsonResponse({ fields });
     }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
@@ -483,5 +483,70 @@ describe("the focus page", () => {
     expect(
       calls.some((call) => call.url.includes("/productivity/tasks/t-1") && call.body),
     ).toBe(false);
+  });
+});
+
+/** A background field of the configuration document. */
+function backgroundField(path: string, value: string) {
+  return {
+    path,
+    section: "focus",
+    key: path.replace("focus.", ""),
+    label: "Background",
+    type: "background",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+    options: [],
+  };
+}
+
+/**
+ * The overlay's background.
+ *
+ * The chain is the category's own background, else the default, else
+ * the gradient (ADR-045). The running session of the fixture is a
+ * `play` session.
+ */
+describe("the overlay's background", () => {
+  it("draws the background of the session's category", async () => {
+    stubFetch([RUNNING_SESSION], [
+      backgroundField("focus.background_url", "/backgrounds/default.jpg"),
+      backgroundField("focus.background_play", "/backgrounds/break.jpg"),
+    ]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(document.querySelector('img[src="/backgrounds/break.jpg"]')).not.toBeNull();
+  });
+
+  it("draws the default background when the category has none", async () => {
+    stubFetch([RUNNING_SESSION], [
+      backgroundField("focus.background_url", "/backgrounds/default.jpg"),
+    ]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(document.querySelector('img[src="/backgrounds/default.jpg"]')).not.toBeNull();
+  });
+
+  it("paints the gradient when nothing is set", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(document.querySelector("img")).toBeNull();
   });
 });

@@ -5,13 +5,14 @@ FastAPI process owns the built bundle in ``webui/dist``. The mount is
 registered **last**, after every router, so it can never shadow an API
 route.
 
-Three things live here:
+Four things live here:
 
 - the asset mount and the shell, for the browser's page requests;
 - the JSON 404 for the API's own path prefixes, so a mistyped API call
   never gets the SPA shell back;
 - the Content-Security-Policy, which every response the app serves
-  carries (ADR-037 section 3).
+  carries (ADR-037 section 3);
+- the mount of the app's own background images (ADR-045).
 
 The API's prefixes are the ones the API serves today: every route of
 the API lives under the version prefix ``/api/v1`` (ADR-037), and
@@ -29,6 +30,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from ..assets import BACKGROUNDS_URL_PREFIX, backgrounds_dir
 
 # The policy of ADR-037 section 3. ``script-src 'self'`` forbids inline
 # scripts; ``style-src 'unsafe-inline'`` is needed because the vendored
@@ -101,6 +104,38 @@ class ContentSecurityPolicyMiddleware:
 def is_api_path(path: str) -> bool:
     """True when the path belongs to the API and not to the SPA."""
     return any(path == prefix or path.startswith(f"{prefix}/") for prefix in API_PREFIXES)
+
+
+class OptionalStaticFiles(StaticFiles):
+    """A static mount that answers 404 when its directory is missing.
+
+    The app serves its background images from a directory that may
+    not be there: a deployment without the images, or an operator who
+    points ``GENESIS_BACKGROUNDS_DIR`` at a directory that is not
+    there yet. The mount then answers 404, and the overlay falls
+    back to the gradient, which is what the chain's last step is for
+    (ADR-045). A 500 would be a page error for a wallpaper.
+    """
+
+    async def check_config(self) -> None:
+        """Accept a missing directory: the lookup answers 404 for it."""
+        return
+
+
+def register_backgrounds(app: FastAPI) -> None:
+    """Mount the app's own background images.
+
+    The images the fullscreen focus overlay draws are static
+    resources of the app's own (ADR-045). The mount has the same
+    shape as the ``/assets`` mount that serves the built bundle, and
+    it is registered before the SPA's catch-all, so the shell can
+    never shadow it.
+    """
+    app.mount(
+        BACKGROUNDS_URL_PREFIX,
+        OptionalStaticFiles(directory=backgrounds_dir(), check_dir=False),
+        name="backgrounds",
+    )
 
 
 def register_spa(app: FastAPI, dist_dir: Path | None = None) -> None:

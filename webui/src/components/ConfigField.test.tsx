@@ -35,6 +35,25 @@ const NTFY_URL: ConfigFieldDescriptor = {
   readonly: false,
 };
 
+/** A background field: the default background of the focus overlay. */
+const FOCUS_BACKGROUND: ConfigFieldDescriptor = {
+  path: "focus.background_url",
+  section: "focus",
+  key: "background_url",
+  label: "Background: Default",
+  type: "background",
+  value: "/backgrounds/default.jpg",
+  stored: "/backgrounds/default.jpg",
+  source: "yaml",
+  env_var: "GENESIS__FOCUS__BACKGROUND_URL",
+  clearable: true,
+  readonly: false,
+  options: [
+    { value: "/backgrounds/default.jpg", label: "Default" },
+    { value: "/backgrounds/night.jpg", label: "Night" },
+  ],
+};
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -147,5 +166,69 @@ describe("the configuration field", () => {
     });
 
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+  });
+});
+
+/**
+ * The background picker.
+ *
+ * A field of type `background` renders the app's own images as a
+ * picker instead of a text input (ADR-045).
+ */
+describe("the background field", () => {
+  it("renders the built-in backgrounds as choices", async () => {
+    const user = userEvent.setup();
+    renderField(FOCUS_BACKGROUND);
+
+    const trigger = screen.getByLabelText("Built-in background");
+    expect(trigger).toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(screen.getByRole("option", { name: "Default" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Night" })).toBeInTheDocument();
+  });
+
+  it("sends the chosen background", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_BACKGROUND] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_BACKGROUND);
+
+    await user.click(screen.getByLabelText("Built-in background"));
+    await user.click(screen.getByRole("option", { name: "Night" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "/backgrounds/night.jpg" } });
+  });
+
+  it("sends a custom URL", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_BACKGROUND] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_BACKGROUND);
+
+    const input = screen.getByLabelText("Custom URL");
+    await user.clear(input);
+    await user.type(input, "https://example.com/wall.jpg");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "https://example.com/wall.jpg" } });
+  });
+
+  it("clears the value with an explicit null", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_BACKGROUND] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_BACKGROUND);
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: null } });
   });
 });

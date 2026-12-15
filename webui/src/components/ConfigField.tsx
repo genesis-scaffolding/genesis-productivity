@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ApiError } from "@/api/client";
 import { usePatchUserConfig } from "@/api/mutations";
 import type { ConfigField, ConfigFieldType } from "@/api/types";
+import { BackgroundPicker } from "@/components/BackgroundPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -145,23 +146,34 @@ export function ConfigField({ field }: ConfigFieldProps) {
 
         {field.readonly ? null : (
           <div className="space-y-2">
-            <Label htmlFor={inputId}>{field.label}</Label>
-            {field.type === "boolean" ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={inputId}
-                  checked={draft === true}
-                  onCheckedChange={(checked) => setDraft(checked === true)}
-                />
-                <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
-              </div>
-            ) : (
-              <Input
+            {field.type === "background" ? (
+              <BackgroundPicker
                 id={inputId}
-                type={field.type === "integer" ? "number" : "text"}
                 value={String(draft)}
-                onChange={(event) => setDraft(event.target.value)}
+                options={field.options ?? []}
+                onChange={(next) => setDraft(next)}
               />
+            ) : (
+              <>
+                <Label htmlFor={inputId}>{field.label}</Label>
+                {field.type === "boolean" ? (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id={inputId}
+                      checked={draft === true}
+                      onCheckedChange={(checked) => setDraft(checked === true)}
+                    />
+                    <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
+                  </div>
+                ) : (
+                  <Input
+                    id={inputId}
+                    type={field.type === "integer" ? "number" : "text"}
+                    value={String(draft)}
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                )}
+              </>
             )}
           </div>
         )}

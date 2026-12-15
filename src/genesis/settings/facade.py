@@ -279,12 +279,13 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         "clearable": False,
         "readonly": True,
     },
-    # The first field the SPA reads and no Python code consumes:
-    # the fullscreen focus overlay draws it as its background
-    # (ADR-044). The default is the built-in wallpaper; a failed
-    # load of it falls back to the gradient. The help is the
-    # addendum's one line under the field: the size the image
-    # should be, and the cost of a much bigger one.
+    # The default background of the fullscreen focus overlay: the
+    # first field the SPA reads and no Python code consumes
+    # (ADR-044). There is no built-in default image (ADR-045): an
+    # unset default means no background, and the overlay paints its
+    # gradient. The constant that used to name a remote wallpaper is
+    # gone. The help is the one line under the field: what the
+    # default is for, and the size a custom image should be.
     "focus.background_url": {
         "section": "focus",
         "key": "background_url",

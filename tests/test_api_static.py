@@ -162,10 +162,41 @@ def test_the_background_mount_is_not_shadowed_by_the_spa(dist: Path) -> None:
     assert "shell" not in response.text
 
 
+def test_the_spa_shell_still_serves_with_the_background_mount_first(dist: Path) -> None:
+    """The mount does not take the shell's place."""
+    app = FastAPI()
+    register_backgrounds(app)
+    register_spa(app, dist_dir=dist)
+    client = TestClient(app)
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "shell" in response.text
+
+
+def test_a_missing_backgrounds_directory_answers_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deployment without the images answers 404, not a 500.
+
+    The overlay falls back to the gradient for a missing image; a
+    missing *directory* must not turn a wallpaper into a page error.
+    """
+    monkeypatch.setenv("GENESIS_BACKGROUNDS_DIR", str(tmp_path / "not-there"))
+
+    app = FastAPI()
+    register_backgrounds(app)
+    client = TestClient(app)
+
+    response = client.get("/backgrounds/default.jpg")
+
+    assert response.status_code == 404
+
+
 def test_the_real_app_carries_the_policy_on_a_background() -> None:
     with TestClient(create_app()) as client:
         response = client.get("/backgrounds/nope.jpg")
 
+    assert response.status_code == 404
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
 
 

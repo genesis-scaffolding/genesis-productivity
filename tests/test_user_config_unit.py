@@ -371,6 +371,23 @@ def test_the_focus_background_url_environment_override(
     assert field.source is ConfigSource.ENVIRONMENT
 
 
+def test_an_empty_environment_override_counts_as_unset(
+    facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty value in a layer is unset, so the chain walks on.
+
+    The operator who writes ``GENESIS__FOCUS__BACKGROUND_URL=`` in a
+    compose file wants no override, not an empty image.
+    """
+    config_path.write_text(yaml.safe_dump({"focus": {"background_url": "/backgrounds/default.jpg"}}))
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "")
+
+    field = facade.user_config().field("focus.background_url")
+    assert field is not None
+    assert field.value == "/backgrounds/default.jpg"
+    assert field.source is ConfigSource.YAML
+
+
 def test_the_environment_override_reaches_a_category_without_its_own(
     facade: SettingsFacade, monkeypatch: pytest.MonkeyPatch
 ) -> None:

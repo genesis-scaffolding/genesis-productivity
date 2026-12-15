@@ -17,6 +17,8 @@ const CUSTOM = "custom";
 export interface BackgroundPickerProps {
   /** The id of the control, so a label can point at it. */
   id: string;
+  /** The label of the field the picker belongs to. */
+  label: string;
   /** The current value: an app-relative path or an http(s) URL. */
   value: string;
   /** The built-in backgrounds the catalogue offers. */
@@ -43,8 +45,13 @@ export interface BackgroundPickerProps {
  * The picker is a control and nothing more: the value and the change
  * are props, so the field card keeps owning the draft, the save and
  * the clear.
+ *
+ * The labels carry the name of the field they belong to. The Focus
+ * section shows one picker per field, and eleven pickers that all
+ * say "Built-in background" are eleven pickers a screen reader
+ * cannot tell apart.
  */
-export function BackgroundPicker({ id, value, options, onChange }: BackgroundPickerProps) {
+export function BackgroundPicker({ id, label, value, options, onChange }: BackgroundPickerProps) {
   // The image that failed to load. The preview is dropped for it, the
   // way the overlay drops a background that fails (ADR-044).
   const [failed, setFailed] = useState<string | null>(null);
@@ -55,7 +62,7 @@ export function BackgroundPicker({ id, value, options, onChange }: BackgroundPic
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor={id}>Built-in background</Label>
+        <Label htmlFor={id}>{`${label}, built-in background`}</Label>
         <Select
           value={builtin ? builtin.value : CUSTOM}
           onValueChange={(next) => {
@@ -85,7 +92,7 @@ export function BackgroundPicker({ id, value, options, onChange }: BackgroundPic
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`${id}-url`}>Custom URL</Label>
+        <Label htmlFor={`${id}-url`}>{`${label}, custom URL`}</Label>
         <Input
           id={`${id}-url`}
           type="text"

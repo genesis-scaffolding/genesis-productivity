@@ -24,8 +24,7 @@ edited through the series endpoints.
 """
 
 import datetime
-from datetime import UTC
-from datetime import date
+from datetime import UTC, date
 from datetime import datetime as _datetime
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar

@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { configSourceLabel, configStoredLabel, configValueLabel } from "@/lib/config";
+import { configEffectiveLabel, configSourceLabel, configStoredLabel } from "@/lib/config";
 
 export interface ConfigFieldProps {
   /** The descriptor of the field, straight from the document. */
@@ -113,7 +113,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
         <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body sm:grid-cols-2">
           <div className="flex gap-2">
             <dt className="text-ink-muted">Effective value</dt>
-            <dd className="font-medium text-ink">{configValueLabel(field.value)}</dd>
+            <dd className="font-medium text-ink">{configEffectiveLabel(field.type, field.value)}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="text-ink-muted">Stored value</dt>
@@ -149,6 +149,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
             {field.type === "background" ? (
               <BackgroundPicker
                 id={inputId}
+                label={field.label}
                 value={String(draft)}
                 options={field.options ?? []}
                 onChange={(next) => setDraft(next)}

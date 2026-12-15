@@ -180,7 +180,7 @@ describe("the background field", () => {
     const user = userEvent.setup();
     renderField(FOCUS_BACKGROUND);
 
-    const trigger = screen.getByLabelText("Built-in background");
+    const trigger = screen.getByLabelText("Background: Default, built-in background");
     expect(trigger).toBeInTheDocument();
 
     await user.click(trigger);
@@ -195,7 +195,7 @@ describe("the background field", () => {
 
     renderField(FOCUS_BACKGROUND);
 
-    await user.click(screen.getByLabelText("Built-in background"));
+    await user.click(screen.getByLabelText("Background: Default, built-in background"));
     await user.click(screen.getByRole("option", { name: "Night" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -210,13 +210,19 @@ describe("the background field", () => {
 
     renderField(FOCUS_BACKGROUND);
 
-    const input = screen.getByLabelText("Custom URL");
+    const input = screen.getByLabelText("Background: Default, custom URL");
     await user.clear(input);
     await user.type(input, "https://example.com/wall.jpg");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "https://example.com/wall.jpg" } });
+  });
+
+  it("shows the gradient for an unset background", () => {
+    renderField({ ...FOCUS_BACKGROUND, value: "", stored: null });
+
+    expect(screen.getByText("the gradient")).toBeInTheDocument();
   });
 
   it("clears the value with an explicit null", async () => {

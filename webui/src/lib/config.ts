@@ -13,6 +13,9 @@
 /** The layer an effective value came from (ADR-035). */
 export type ConfigLayer = "environment" | "yaml" | "default";
 
+/** The type of a configuration field, mirrored from the API. */
+export type ConfigFieldKind = "string" | "integer" | "boolean" | "background";
+
 /** The human label of a layer. */
 export function configSourceLabel(source: ConfigLayer): string {
   switch (source) {
@@ -42,4 +45,19 @@ export function configValueLabel(value: unknown): string {
 export function configStoredLabel(stored: unknown): string {
   if (stored === null || stored === undefined) return "not set";
   return configValueLabel(stored);
+}
+
+/**
+ * The effective value of a field, rendered for a human.
+ *
+ * A background field with no value has no image: the overlay paints
+ * its gradient. The API reports that as an empty value (ADR-045), so
+ * the card says what the empty value means instead of showing a
+ * blank.
+ */
+export function configEffectiveLabel(type: ConfigFieldKind, value: unknown): string {
+  if (type === "background" && (value === null || value === undefined || value === "")) {
+    return "the gradient";
+  }
+  return configValueLabel(value);
 }

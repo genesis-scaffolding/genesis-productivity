@@ -28,7 +28,18 @@ export interface SessionLoginBody {
 export type ConfigSource = "environment" | "yaml" | "default";
 
 /** The type of a configuration field. */
-export type ConfigFieldType = "string" | "integer" | "boolean";
+export type ConfigFieldType = "string" | "integer" | "boolean" | "background";
+
+/**
+ * One choice of a field.
+ *
+ * A field of type `background` carries the app's own images as its
+ * choices; every other field carries none.
+ */
+export interface ConfigOption {
+  value: string;
+  label: string;
+}
 
 /**
  * One field of the user's configuration.
@@ -52,6 +63,8 @@ export interface ConfigField {
   readonly: boolean;
   /** One line of help for the field, rendered under it. */
   help?: string;
+  /** The choices of a `background` field. Empty for every other field. */
+  options?: ConfigOption[];
 }
 
 /** The user's configuration document. `GET /api/v1/user-config`. */

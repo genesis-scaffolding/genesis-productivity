@@ -14,7 +14,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from genesis.api.app import create_app
-from genesis.api.static import API_PREFIXES, CONTENT_SECURITY_POLICY, register_spa
+from genesis.api.static import (
+    API_PREFIXES,
+    CONTENT_SECURITY_POLICY,
+    register_backgrounds,
+    register_spa,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROUTER_SOURCE = REPO_ROOT / "webui" / "src" / "router.tsx"
@@ -119,6 +124,79 @@ def test_the_real_app_carries_the_policy() -> None:
     with TestClient(create_app()) as client:
         response = client.get("/health")
 
+    assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+
+
+# ---------------------------------------------------------------------------
+# The background mount (ADR-045)
+# ---------------------------------------------------------------------------
+
+
+def test_the_background_mount_serves_an_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own backgrounds are a static resource of the app's own."""
+    images = tmp_path / "backgrounds"
+    images.mkdir()
+    (images / "default.gif").write_bytes(b"GIF89a\x01\x00\x01\x00\x00\x00\x00;")
+    monkeypatch.setenv("GENESIS_BACKGROUNDS_DIR", str(images))
+
+    app = FastAPI()
+    register_backgrounds(app)
+    client = TestClient(app)
+
+    response = client.get("/backgrounds/default.gif")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/gif"
+
+
+def test_the_background_mount_is_not_shadowed_by_the_spa(dist: Path) -> None:
+    """The mount comes first, so the SPA's catch-all never answers for it."""
+    app = FastAPI()
+    register_backgrounds(app)
+    register_spa(app, dist_dir=dist)
+    client = TestClient(app)
+
+    response = client.get("/backgrounds/nope.gif")
+
+    assert response.status_code == 404
+    assert "shell" not in response.text
+
+
+def test_the_spa_shell_still_serves_with_the_background_mount_first(dist: Path) -> None:
+    """The mount does not take the shell's place."""
+    app = FastAPI()
+    register_backgrounds(app)
+    register_spa(app, dist_dir=dist)
+    client = TestClient(app)
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "shell" in response.text
+
+
+def test_a_missing_backgrounds_directory_answers_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deployment without the images answers 404, not a 500.
+
+    The overlay falls back to the gradient for a missing image; a
+    missing *directory* must not turn a wallpaper into a page error.
+    """
+    monkeypatch.setenv("GENESIS_BACKGROUNDS_DIR", str(tmp_path / "not-there"))
+
+    app = FastAPI()
+    register_backgrounds(app)
+    client = TestClient(app)
+
+    response = client.get("/backgrounds/default.gif")
+
+    assert response.status_code == 404
+
+
+def test_the_real_app_carries_the_policy_on_a_background() -> None:
+    with TestClient(create_app()) as client:
+        response = client.get("/backgrounds/nope.gif")
+
+    assert response.status_code == 404
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
 
 

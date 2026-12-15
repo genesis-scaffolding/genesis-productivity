@@ -6,6 +6,7 @@ import {
   clockUrgency,
   countdownProgress,
   elapsedSeconds,
+  focusBackgroundUrl,
   formatClock,
   minutesToNextMilestone,
   remainingSeconds,
@@ -133,5 +134,43 @@ describe("the focus clock's arithmetic", () => {
   it("shows the task's title with the label when there is one", () => {
     expect(sessionLabel(session())).toBe("Reading");
     expect(sessionLabel(session({ task_title: "Read a book" }))).toBe("Reading · Read a book");
+  });
+});
+
+/**
+ * The background of a focus session.
+ *
+ * The chain is the category's own background, else the default
+ * background, else the gradient (ADR-045).
+ */
+describe("the focus background", () => {
+  it("uses the background of the session's own category", () => {
+    const values = {
+      "focus.background_url": "/backgrounds/default.gif",
+      "focus.background_work": "/backgrounds/deep-work.gif",
+    };
+
+    expect(focusBackgroundUrl(values, "work")).toBe("/backgrounds/deep-work.gif");
+  });
+
+  it("falls back to the default background", () => {
+    const values = {
+      "focus.background_url": "/backgrounds/default.gif",
+      "focus.background_work": "/backgrounds/deep-work.gif",
+    };
+
+    expect(focusBackgroundUrl(values, "sleep")).toBe("/backgrounds/default.gif");
+  });
+
+  it("falls back to the default for a category the document does not know", () => {
+    const values = { "focus.background_url": "/backgrounds/default.gif" };
+
+    expect(focusBackgroundUrl(values, "hobby")).toBe("/backgrounds/default.gif");
+  });
+
+  it("paints the gradient when nothing is set", () => {
+    expect(focusBackgroundUrl({}, "work")).toBe("");
+    expect(focusBackgroundUrl({ "focus.background_url": "" }, "work")).toBe("");
+    expect(focusBackgroundUrl({ "focus.background_work": "" }, "work")).toBe("");
   });
 });

@@ -24,8 +24,7 @@ edited through the series endpoints.
 """
 
 import datetime
-from datetime import UTC
-from datetime import date
+from datetime import UTC, date
 from datetime import datetime as _datetime
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar
@@ -1337,6 +1336,17 @@ class ContactListOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class ConfigOptionOut(BaseModel):
+    """One choice of a field.
+
+    A field of type ``background`` carries the app's own images as
+    its choices; every other field carries none.
+    """
+
+    value: str
+    label: str
+
+
 class ConfigFieldOut(BaseModel):
     """One field of the user's configuration.
 
@@ -1357,6 +1367,7 @@ class ConfigFieldOut(BaseModel):
     clearable: bool
     readonly: bool = False
     help: str = ""
+    options: list[ConfigOptionOut] = Field(default_factory=list)
 
 
 class UserConfigOut(BaseModel):

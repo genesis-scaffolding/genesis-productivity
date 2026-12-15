@@ -19,7 +19,6 @@ import yaml
 
 from genesis.configs import Configs, ConfigSource
 from genesis.settings.facade import (
-    DEFAULT_FOCUS_BACKGROUND_URL,
     ConfigFieldError,
     SettingsFacade,
 )
@@ -69,6 +68,16 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.current_step",
         "onboarding.attempts",
         "focus.background_url",
+        "focus.background_work",
+        "focus.background_learning",
+        "focus.background_workout",
+        "focus.background_family",
+        "focus.background_personal",
+        "focus.background_housework",
+        "focus.background_break",
+        "focus.background_sleep",
+        "focus.background_play",
+        "focus.background_other",
     ]
 
 
@@ -259,15 +268,127 @@ def test_the_onboarding_decision_can_be_set(facade: SettingsFacade, config_path:
     assert _raw(config_path)["onboarding"]["completed"] is True
 
 
-def test_the_focus_background_url_defaults_to_the_built_in_wallpaper(facade: SettingsFacade) -> None:
-    """The default is the built-in wallpaper, the gradient only on a failed load."""
+def test_the_focus_background_url_defaults_to_no_background(facade: SettingsFacade) -> None:
+    """There is no built-in default image: an unset default is the gradient."""
     field = facade.user_config().field("focus.background_url")
     assert field is not None
-    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
+    assert field.value == ""
     assert field.stored is None
     assert field.source is ConfigSource.DEFAULT
     assert field.env_var == "GENESIS__FOCUS__BACKGROUND_URL"
     assert field.clearable is True
+
+
+def test_the_focus_background_field_offers_the_built_in_images(facade: SettingsFacade) -> None:
+    """A background field is a choice: the catalogue travels with it."""
+    field = facade.user_config().field("focus.background_url")
+    assert field is not None
+    assert field.type == "background"
+    assert [option.value for option in field.options] == [
+        "/backgrounds/default.gif",
+        "/backgrounds/deep-work.gif",
+        "/backgrounds/reading.gif",
+        "/backgrounds/nature.gif",
+        "/backgrounds/break.gif",
+        "/backgrounds/workout.gif",
+        "/backgrounds/night.gif",
+        "/backgrounds/housework.gif",
+    ]
+    assert field.options[0].label == "Default"
+
+
+def test_a_category_with_an_association_gets_the_apps_own_image(facade: SettingsFacade) -> None:
+    """A category the catalogue names uses that image out of the box."""
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    assert field.value == "/backgrounds/deep-work.gif"
+    assert field.stored is None
+    # The association is the app's own layer.
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_the_associations_are_the_declared_ones(facade: SettingsFacade) -> None:
+    """Every category the catalogue names gets the image it declares."""
+    expected = {
+        "focus.background_work": "/backgrounds/deep-work.gif",
+        "focus.background_learning": "/backgrounds/reading.gif",
+        "focus.background_workout": "/backgrounds/workout.gif",
+        "focus.background_family": "/backgrounds/break.gif",
+        "focus.background_housework": "/backgrounds/housework.gif",
+        "focus.background_break": "/backgrounds/break.gif",
+        "focus.background_sleep": "/backgrounds/night.gif",
+        "focus.background_play": "/backgrounds/nature.gif",
+        # Personal and other have no association.
+        "focus.background_personal": "",
+        "focus.background_other": "",
+    }
+    document = facade.user_config()
+    for path, value in expected.items():
+        field = document.field(path)
+        assert field is not None
+        assert field.value == value, path
+
+
+def test_a_category_without_an_association_walks_the_chain_to_the_default(facade: SettingsFacade) -> None:
+    """A category the catalogue does not name uses the default."""
+    facade.patch_config({"focus": {"background_url": "/backgrounds/default.gif"}})
+
+    field = facade.user_config().field("focus.background_personal")
+    assert field is not None
+    assert field.value == "/backgrounds/default.gif"
+    assert field.stored is None
+    # The layer is the layer the default's value came from.
+    assert field.source is ConfigSource.YAML
+
+
+def test_an_association_wins_over_the_default(facade: SettingsFacade) -> None:
+    """The association sits above the default in the chain."""
+    facade.patch_config({"focus": {"background_url": "/backgrounds/default.gif"}})
+
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    assert field.value == "/backgrounds/deep-work.gif"
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_a_category_background_of_its_own_wins(facade: SettingsFacade, config_path: Path) -> None:
+    """A stored value beats the category's association."""
+    facade.patch_config(
+        {
+            "focus": {
+                "background_url": "/backgrounds/default.gif",
+                "background_work": "/backgrounds/night.gif",
+            }
+        }
+    )
+
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    assert field.value == "/backgrounds/night.gif"
+    assert field.stored == "/backgrounds/night.gif"
+    assert field.source is ConfigSource.YAML
+    assert _raw(config_path)["focus"]["background_work"] == "/backgrounds/night.gif"
+
+
+def test_an_empty_category_background_counts_as_unset(facade: SettingsFacade, config_path: Path) -> None:
+    """An empty value in a layer is unset, so the chain walks on."""
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "focus": {
+                    "background_url": "/backgrounds/default.gif",
+                    "background_work": "",
+                }
+            }
+        )
+    )
+
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    # The chain walks on to the association.
+    assert field.value == "/backgrounds/deep-work.gif"
+    assert field.stored == ""
+    assert field.source is ConfigSource.DEFAULT
 
 
 def test_the_focus_background_url_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
@@ -278,27 +399,90 @@ def test_the_focus_background_url_is_set_and_cleared(facade: SettingsFacade, con
     assert "background_url" not in _raw(config_path)["focus"]
     field = document.field("focus.background_url")
     assert field is not None
-    # Clearing drops back to the built-in wallpaper, the default layer.
-    assert field.value == DEFAULT_FOCUS_BACKGROUND_URL
+    # Clearing drops back to no background at all: the gradient.
+    assert field.value == ""
     assert field.source is ConfigSource.DEFAULT
 
 
 def test_the_focus_background_url_environment_override(
     facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    config_path.write_text(yaml.safe_dump({"focus": {"background_url": "https://from-file.example/wall.jpg"}}))
-    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "https://from-env.example/wall.jpg")
+    config_path.write_text(yaml.safe_dump({"focus": {"background_url": "https://from-file.example/wall.gif"}}))
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "https://from-env.example/wall.gif")
     field = facade.user_config().field("focus.background_url")
     assert field is not None
-    assert field.value == "https://from-env.example/wall.jpg"
-    assert field.stored == "https://from-file.example/wall.jpg"
+    assert field.value == "https://from-env.example/wall.gif"
+    assert field.stored == "https://from-file.example/wall.gif"
     assert field.source is ConfigSource.ENVIRONMENT
 
 
+def test_an_empty_environment_override_counts_as_unset(
+    facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty value in a layer is unset, so the chain walks on.
+
+    The operator who writes ``GENESIS__FOCUS__BACKGROUND_URL=`` in a
+    compose file wants no override, not an empty image.
+    """
+    config_path.write_text(yaml.safe_dump({"focus": {"background_url": "/backgrounds/default.gif"}}))
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "")
+
+    field = facade.user_config().field("focus.background_url")
+    assert field is not None
+    assert field.value == "/backgrounds/default.gif"
+    assert field.source is ConfigSource.YAML
+
+
+def test_the_environment_override_reaches_a_category_without_an_association(
+    facade: SettingsFacade, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The category falls back to the default, and reports its layer."""
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "https://from-env.example/wall.gif")
+
+    field = facade.user_config().field("focus.background_personal")
+    assert field is not None
+    assert field.value == "https://from-env.example/wall.gif"
+    assert field.source is ConfigSource.ENVIRONMENT
+
+
+def test_an_association_wins_over_the_environment_override(
+    facade: SettingsFacade, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The association sits above the default, the environment included."""
+    monkeypatch.setenv("GENESIS__FOCUS__BACKGROUND_URL", "https://from-env.example/wall.gif")
+
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    assert field.value == "/backgrounds/deep-work.gif"
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_app_relative_background_is_accepted(facade: SettingsFacade, config_path: Path) -> None:
+    """One of the app's own images is a value like any other."""
+    facade.patch_config({"focus": {"background_work": "/backgrounds/deep-work.gif"}})
+
+    assert _raw(config_path)["focus"]["background_work"] == "/backgrounds/deep-work.gif"
+    field = facade.user_config().field("focus.background_work")
+    assert field is not None
+    assert field.value == "/backgrounds/deep-work.gif"
+
+
 def test_an_invalid_focus_background_url_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
-    for bad in ("not a url", "ftp://p3/wall.jpg", "https://no-whitespace.example/a b.jpg"):
+    for bad in (
+        "not a url",
+        "ftp://p3/wall.gif",
+        "https://no-whitespace.example/a b.gif",
+        "//elsewhere.example/wall.gif",
+        "/backgrounds/../../etc/passwd",
+    ):
         with pytest.raises(ConfigFieldError):
             facade.patch_config({"focus": {"background_url": bad}})
+    assert "focus" not in _raw(config_path)
+
+
+def test_an_invalid_category_background_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    with pytest.raises(ConfigFieldError):
+        facade.patch_config({"focus": {"background_work": "not a url"}})
     assert "focus" not in _raw(config_path)
 
 

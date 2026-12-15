@@ -32,8 +32,8 @@ describe("the configuration labels", () => {
   it("names the gradient for an unset background", () => {
     expect(configEffectiveLabel("background", "")).toBe("the gradient");
     expect(configEffectiveLabel("background", null)).toBe("the gradient");
-    expect(configEffectiveLabel("background", "/backgrounds/default.jpg")).toBe(
-      "/backgrounds/default.jpg",
+    expect(configEffectiveLabel("background", "/backgrounds/default.gif")).toBe(
+      "/backgrounds/default.gif",
     );
     // Every other field keeps its own wording.
     expect(configEffectiveLabel("string", "")).toBe("");

@@ -77,6 +77,12 @@ configuration name one background per session category.
     (`/backgrounds/<file>`), the label the picker shows and the file
     name. The catalogue is declared, not discovered, so the label of
     an image is a decision and not a derivation of its file name.
+  - the package's `__init__.py` declares the **category
+    associations** as well: `BUILTIN_CATEGORY_BACKGROUNDS` maps a
+    category of `TimeLogCategory` to the image that category gets
+    when the account has not chosen one. The mapping is declared, not
+    derived: the image a category gets is a decision, and not a rule
+    about file names.
   - `backgrounds_dir()` resolves the directory: the package's own, or
     the one `GENESIS_BACKGROUNDS_DIR` names, so an operator can
     supply their own images without touching the app.
@@ -101,14 +107,33 @@ configuration name one background per session category.
   means "no background" (the gradient), and the old remote Pinterest
   GIF constant is removed, so an account with nothing stored shows the
   gradient and the app no longer points a fresh user at a third-party
-  host. The built-in `default.jpg` is what an account *picks* in the
+  host. The built-in `default.gif` is what an account *picks* in the
   settings to name a default background.
 - `focus.background_<category>` is the **category's own** background,
   one field for each of the ten categories of `TimeLogCategory`. The
   YAML layer is the only layer: there is no environment variable per
-  category. A category without a value of its own resolves to the
-  effective value of the default, and its reported layer is the layer
-  that value came from, so the layer badge stays exact.
+  category. A category without a value of its own resolves through
+  the chain below, and its reported layer is the layer that value came
+  from, so the layer badge stays exact.
+- **The built-in category associations** (the user's decision,
+  2026-12-15) fill the gap an account leaves: a category the
+  catalogue names gets that image when the account has stored
+  nothing for it. The associations are:
+
+  | category | image |
+  |---|---|
+  | `work` | `deep-work.gif` |
+  | `learning` | `reading.gif` |
+  | `workout` | `workout.gif` |
+  | `family` | `break.gif` |
+  | `housework` | `housework.gif` |
+  | `break` | `break.gif` |
+  | `sleep` | `night.gif` |
+  | `play` | `nature.gif` |
+
+  `personal` and `other` have no association, so they take the
+  default background. A stored value still overrides the association:
+  the association only fills the gap the account left.
 - Both are fields of type `background`. The descriptor gains an
   `options` list, which carries the catalogue, and the settings page
   renders a type `background` field with a picker: the built-ins by
@@ -123,18 +148,28 @@ configuration name one background per session category.
   so the chain walks on.** An explicitly stored empty value behaves
   exactly like an unset one, and Clearing the field (the patch
   convention's `null`, ADR-038) removes the key. This is what makes
-  the last step of the chain reachable: category -> default ->
-  gradient.
+  the last step of the chain reachable: category -> association ->
+  default -> gradient.
 
 ### The chain
 
 The chain is resolved by the API, in `genesis.settings`:
 
-1. the category's own background, when the account set one;
-2. else the default background: the environment variable, then the
+1. the category's own stored background, when the account set one;
+2. else the category's built-in association, when the catalogue names
+   one for it;
+3. else the default background: the environment variable, then the
    YAML value; an empty value in either counts as unset, so the chain
    walks on;
-3. else nothing, and the overlay paints the gradient.
+4. else nothing, and the overlay paints the gradient.
+
+The default field itself keeps its own two layers (environment, then
+YAML) and has no built-in image: an unset default is the gradient, and
+the gradient is what a category without an association gets when the
+default is unset too.
+
+A category that sits on its association reports the built-in layer, so
+the layer badge stays exact.
 
 The SPA draws the effective value the document reports for the
 session's category. It keeps one safety net: a category the document
@@ -170,6 +205,8 @@ Positive:
   wallpaper: the built-in images ship with it and are served from its
   own origin, and the old remote default (a GIF on Pinterest) is
   removed; an account that sets nothing sees the app's own gradient.
+- A fresh account is painted out of the box: the categories the
+  catalogue names get their own image, with no setting to touch.
 - The settings can paint a session by its category, and the chain is
   one rule in one place, resolved by the API and reported with the
   layer it came from.
@@ -199,6 +236,12 @@ Negative:
   and there is no chosen "background: none" state for the default.
   Every other settings field already behaves this way, so the focus
   backgrounds follow the house rule rather than break it.
+- The association sits **above** the default in the chain, so an
+  account that sets a default background does not repaint the
+  categories the catalogue names; it repaints the ones it does not
+  (`personal` and `other`) and any category whose own value it
+  clears. An account that wants a different image for a named
+  category stores one for that category.
 - The dev server needs the extra proxy entry, or the images 404 in
   development and the gradient hides the defect.
 - The API's mount is not versioned, so a future change to the

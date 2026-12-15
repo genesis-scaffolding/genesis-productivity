@@ -146,26 +146,26 @@ describe("the focus clock's arithmetic", () => {
 describe("the focus background", () => {
   it("uses the background of the session's own category", () => {
     const values = {
-      "focus.background_url": "/backgrounds/default.jpg",
-      "focus.background_work": "/backgrounds/deep-work.jpg",
+      "focus.background_url": "/backgrounds/default.gif",
+      "focus.background_work": "/backgrounds/deep-work.gif",
     };
 
-    expect(focusBackgroundUrl(values, "work")).toBe("/backgrounds/deep-work.jpg");
+    expect(focusBackgroundUrl(values, "work")).toBe("/backgrounds/deep-work.gif");
   });
 
   it("falls back to the default background", () => {
     const values = {
-      "focus.background_url": "/backgrounds/default.jpg",
-      "focus.background_work": "/backgrounds/deep-work.jpg",
+      "focus.background_url": "/backgrounds/default.gif",
+      "focus.background_work": "/backgrounds/deep-work.gif",
     };
 
-    expect(focusBackgroundUrl(values, "sleep")).toBe("/backgrounds/default.jpg");
+    expect(focusBackgroundUrl(values, "sleep")).toBe("/backgrounds/default.gif");
   });
 
   it("falls back to the default for a category the document does not know", () => {
-    const values = { "focus.background_url": "/backgrounds/default.jpg" };
+    const values = { "focus.background_url": "/backgrounds/default.gif" };
 
-    expect(focusBackgroundUrl(values, "hobby")).toBe("/backgrounds/default.jpg");
+    expect(focusBackgroundUrl(values, "hobby")).toBe("/backgrounds/default.gif");
   });
 
   it("paints the gradient when nothing is set", () => {

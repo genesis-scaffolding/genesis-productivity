@@ -30,7 +30,7 @@ package = true
 # The focus backgrounds the app serves as its own static resources
 # (ADR-045). They are package data, not code: the wheel has to
 # carry them, or every background is a 404 in a deployed instance.
-genesis = ["assets/backgrounds/*.jpg"]
+genesis = ["assets/backgrounds/*.gif"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

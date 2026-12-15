@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..assets import BUILTIN_BACKGROUNDS
+from ..assets import BUILTIN_BACKGROUNDS, BUILTIN_CATEGORY_BACKGROUNDS
 from ..category.enums import TimeLogCategory
 from ..configs import (
     DEFAULT_MATERIALIZED_FUTURE_COUNT,
@@ -313,6 +313,12 @@ def _focus_field_specs() -> dict[str, dict[str, Any]]:
     for category in TimeLogCategory:
         label = _category_label(category)
         key = f"{FOCUS_CATEGORY_BACKGROUND_PREFIX}{category.value}"
+        association = BUILTIN_CATEGORY_BACKGROUNDS.get(category)
+        unset = (
+            f"Unset means the app's own {association.label} image."
+            if association is not None
+            else "Unset means the default background."
+        )
         specs[f"focus.{key}"] = {
             "section": "focus",
             "key": key,
@@ -320,7 +326,7 @@ def _focus_field_specs() -> dict[str, dict[str, Any]]:
             "type": "background",
             "env_var": None,
             "clearable": True,
-            "help": f"The background of {label} sessions. Unset means the default background.",
+            "help": f"The background of {label} sessions. {unset}",
         }
     return specs
 
@@ -667,7 +673,9 @@ class SettingsFacade:
             path = f"focus.{FOCUS_CATEGORY_BACKGROUND_PREFIX}{category.value}"
             spec = _FIELD_SPECS[path]
             key = str(spec["key"])
-            value, source = self._focus_category_background(stored_focus, key, background_url, background_source)
+            value, source = self._focus_category_background(
+                stored_focus, key, category, background_url, background_source
+            )
             values[path] = ConfigField(
                 path=path,
                 section="focus",
@@ -713,23 +721,28 @@ class SettingsFacade:
     def _focus_category_background(
         stored_focus: Mapping[str, Any],
         key: str,
+        category: TimeLogCategory,
         default_value: str,
         default_source: ConfigSource,
     ) -> tuple[str, ConfigSource]:
         """Return a category's background image and the layer it came from.
 
-        A category with a background of its own uses it. A category
-        without one falls back to the default background and reports
-        the layer that value came from, so the layer badge stays
-        exact (ADR-045).
+        The chain is the category's own stored value, else the
+        category's built-in association, else the default background
+        (ADR-045).
 
-        An empty value counts as unset, so a stored empty value walks
-        the chain on instead of setting an empty image.
+        A stored value that is empty counts as unset, so the chain
+        walks on instead of setting an empty image. A category at its
+        association reports the built-in layer, so the layer badge
+        stays exact.
         """
         if key in stored_focus:
             url = stored_focus[key]
             if isinstance(url, str) and url != "":
                 return url, ConfigSource.YAML
+        association = BUILTIN_CATEGORY_BACKGROUNDS.get(category)
+        if association is not None:
+            return association.value, ConfigSource.DEFAULT
         return default_value, default_source
 
     @staticmethod

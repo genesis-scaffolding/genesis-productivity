@@ -274,19 +274,19 @@ def test_the_document_reports_the_background_choices(session_server: TestClient)
     field = next(f for f in response.json()["fields"] if f["path"] == "focus.background_url")
     assert field["type"] == "background"
     assert field["options"]
-    assert field["options"][0] == {"value": "/backgrounds/default.jpg", "label": "Default"}
+    assert field["options"][0] == {"value": "/backgrounds/default.gif", "label": "Default"}
 
 
 def test_the_patch_sets_a_background(session_server: TestClient) -> None:
     _login(session_server)
     response = session_server.patch(
         "/api/v1/user-config",
-        json={"focus": {"background_work": "/backgrounds/deep-work.jpg"}},
+        json={"focus": {"background_work": "/backgrounds/deep-work.gif"}},
         headers={"Origin": "http://testserver"},
     )
     assert response.status_code == 200
     field = next(f for f in response.json()["fields"] if f["path"] == "focus.background_work")
-    assert field["value"] == "/backgrounds/deep-work.jpg"
+    assert field["value"] == "/backgrounds/deep-work.gif"
 
 
 def test_the_patch_refuses_a_background_that_leaves_the_app(session_server: TestClient) -> None:

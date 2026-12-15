@@ -42,15 +42,15 @@ const FOCUS_BACKGROUND: ConfigFieldDescriptor = {
   key: "background_url",
   label: "Background: Default",
   type: "background",
-  value: "/backgrounds/default.jpg",
-  stored: "/backgrounds/default.jpg",
+  value: "/backgrounds/default.gif",
+  stored: "/backgrounds/default.gif",
   source: "yaml",
   env_var: "GENESIS__FOCUS__BACKGROUND_URL",
   clearable: true,
   readonly: false,
   options: [
-    { value: "/backgrounds/default.jpg", label: "Default" },
-    { value: "/backgrounds/night.jpg", label: "Night" },
+    { value: "/backgrounds/default.gif", label: "Default" },
+    { value: "/backgrounds/night.gif", label: "Night" },
   ],
 };
 
@@ -200,7 +200,7 @@ describe("the background field", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "/backgrounds/night.jpg" } });
+    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "/backgrounds/night.gif" } });
   });
 
   it("sends a custom URL", async () => {
@@ -212,11 +212,11 @@ describe("the background field", () => {
 
     const input = screen.getByLabelText("Background: Default, custom URL");
     await user.clear(input);
-    await user.type(input, "https://example.com/wall.jpg");
+    await user.type(input, "https://example.com/wall.gif");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "https://example.com/wall.jpg" } });
+    expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "https://example.com/wall.gif" } });
   });
 
   it("shows the gradient for an unset background", () => {

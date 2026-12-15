@@ -136,17 +136,17 @@ def test_the_background_mount_serves_an_image(tmp_path: Path, monkeypatch: pytes
     """The app's own backgrounds are a static resource of the app's own."""
     images = tmp_path / "backgrounds"
     images.mkdir()
-    (images / "default.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (images / "default.gif").write_bytes(b"GIF89a\x01\x00\x01\x00\x00\x00\x00;")
     monkeypatch.setenv("GENESIS_BACKGROUNDS_DIR", str(images))
 
     app = FastAPI()
     register_backgrounds(app)
     client = TestClient(app)
 
-    response = client.get("/backgrounds/default.jpg")
+    response = client.get("/backgrounds/default.gif")
 
     assert response.status_code == 200
-    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["content-type"] == "image/gif"
 
 
 def test_the_background_mount_is_not_shadowed_by_the_spa(dist: Path) -> None:
@@ -156,7 +156,7 @@ def test_the_background_mount_is_not_shadowed_by_the_spa(dist: Path) -> None:
     register_spa(app, dist_dir=dist)
     client = TestClient(app)
 
-    response = client.get("/backgrounds/nope.jpg")
+    response = client.get("/backgrounds/nope.gif")
 
     assert response.status_code == 404
     assert "shell" not in response.text
@@ -187,14 +187,14 @@ def test_a_missing_backgrounds_directory_answers_404(tmp_path: Path, monkeypatch
     register_backgrounds(app)
     client = TestClient(app)
 
-    response = client.get("/backgrounds/default.jpg")
+    response = client.get("/backgrounds/default.gif")
 
     assert response.status_code == 404
 
 
 def test_the_real_app_carries_the_policy_on_a_background() -> None:
     with TestClient(create_app()) as client:
-        response = client.get("/backgrounds/nope.jpg")
+        response = client.get("/backgrounds/nope.gif")
 
     assert response.status_code == 404
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY

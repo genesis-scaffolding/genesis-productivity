@@ -96,7 +96,7 @@ export function BackgroundPicker({ id, label, value, options, onChange }: Backgr
         <Input
           id={`${id}-url`}
           type="text"
-          placeholder="https://example.com/background.jpg"
+          placeholder="https://example.com/background.gif"
           value={custom}
           onChange={(event) => onChange(event.target.value)}
         />

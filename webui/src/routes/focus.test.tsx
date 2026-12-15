@@ -514,8 +514,8 @@ function backgroundField(path: string, value: string) {
 describe("the overlay's background", () => {
   it("draws the background of the session's category", async () => {
     stubFetch([RUNNING_SESSION], [
-      backgroundField("focus.background_url", "/backgrounds/default.jpg"),
-      backgroundField("focus.background_play", "/backgrounds/break.jpg"),
+      backgroundField("focus.background_url", "/backgrounds/default.gif"),
+      backgroundField("focus.background_play", "/backgrounds/break.gif"),
     ]);
 
     renderFocus("/focus?fullscreen=1");
@@ -523,12 +523,12 @@ describe("the overlay's background", () => {
     await waitFor(() => {
       expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
     });
-    expect(document.querySelector('img[src="/backgrounds/break.jpg"]')).not.toBeNull();
+    expect(document.querySelector('img[src="/backgrounds/break.gif"]')).not.toBeNull();
   });
 
   it("draws the default background when the category has none", async () => {
     stubFetch([RUNNING_SESSION], [
-      backgroundField("focus.background_url", "/backgrounds/default.jpg"),
+      backgroundField("focus.background_url", "/backgrounds/default.gif"),
     ]);
 
     renderFocus("/focus?fullscreen=1");
@@ -536,7 +536,7 @@ describe("the overlay's background", () => {
     await waitFor(() => {
       expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
     });
-    expect(document.querySelector('img[src="/backgrounds/default.jpg"]')).not.toBeNull();
+    expect(document.querySelector('img[src="/backgrounds/default.gif"]')).not.toBeNull();
   });
 
   it("paints the gradient when nothing is set", async () => {

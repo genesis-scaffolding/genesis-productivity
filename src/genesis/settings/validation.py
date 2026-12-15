@@ -67,7 +67,7 @@ def validate_focus_background_url(value: str) -> str:
     - an absolute http(s) URL, the remote image that has always been
       possible;
     - an app-relative path, one of the app's own backgrounds, for
-      example ``/backgrounds/default.jpg``.
+      example ``/backgrounds/default.gif``.
 
     The rule is the ntfy URL's minus the non-empty requirement: an
     empty value is valid and counts as unset, and a non-empty value
@@ -108,7 +108,7 @@ def validate_focus_background_url(value: str) -> str:
     if not url.startswith("/"):
         raise ValueError(
             "The background image URL must be an http(s) URL or an app-relative path, "
-            "for example /backgrounds/default.jpg."
+            "for example /backgrounds/default.gif."
         )
     if _leaves_the_root(url):
         raise ValueError("The background image URL must stay inside the app.")

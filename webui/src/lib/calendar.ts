@@ -26,6 +26,15 @@ const monthDayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day:
 /** The date of a calendar day, in the browser's locale. */
 const longDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
+/**
+ * The time of day a new appointment starts at.
+ *
+ * The calendar's appointment button opens the add task form with the
+ * scheduled start set to this time on the day it was pressed on. The
+ * reader can change it: the prefill is a default and not a lock.
+ */
+export const DEFAULT_APPOINTMENT_TIME = "09:00";
+
 /** One day of a week. */
 export interface WeekDay {
   /** The calendar day, `YYYY-MM-DD`, in the browser's timezone. */

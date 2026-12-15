@@ -6,7 +6,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AddTaskButton } from "./AddTaskButton";
+import { AddTaskButton, type AddTaskButtonProps } from "./AddTaskButton";
 
 /**
  * The add task button.
@@ -65,7 +65,7 @@ function LocationProbe() {
   return <span data-testid="location">{`${location.pathname}${location.search}`}</span>;
 }
 
-function renderButton(entry = "/tasks") {
+function renderButton(entry = "/tasks", props: Partial<AddTaskButtonProps> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -73,7 +73,7 @@ function renderButton(entry = "/tasks") {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
-          <AddTaskButton />
+          <AddTaskButton {...props} />
           <LocationProbe />
         </ToastProvider>
       </MemoryRouter>
@@ -180,5 +180,34 @@ describe("the add task button", () => {
 
     const link = screen.getByRole("link", { name: "Add task" });
     expect(link.getAttribute("href")).toBe("/tasks/new?returnTo=%2Ftasks");
+  });
+
+  it("links to the page, with the assigned day and the scheduled moment", () => {
+    stubViewport(false);
+    stubFetch();
+    renderButton("/calendar?week=2026-12-14", {
+      defaultAssignedDate: "2026-12-18",
+      defaultScheduledStart: "2026-12-18T09:00",
+    });
+
+    const link = screen.getByRole("link", { name: "Add task" });
+    expect(link.getAttribute("href")).toBe(
+      "/tasks/new?assigned=2026-12-18&scheduled=2026-12-18T09%3A00&returnTo=%2Fcalendar%3Fweek%3D2026-12-14",
+    );
+  });
+
+  it("opens the panel with the assigned day and the scheduled moment in it", async () => {
+    const user = userEvent.setup();
+    stubViewport(true);
+    stubFetch();
+    renderButton("/calendar", {
+      defaultAssignedDate: "2026-12-18",
+      defaultScheduledStart: "2026-12-18T09:00",
+    });
+
+    await user.click(screen.getByRole("link", { name: "Add task" }));
+
+    expect(screen.getByLabelText("Assigned")).toHaveValue("2026-12-18");
+    expect(screen.getByLabelText("Scheduled")).toHaveValue("2026-12-18T09:00");
   });
 });

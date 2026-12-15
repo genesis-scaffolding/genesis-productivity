@@ -28,6 +28,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 const MONDAY = new Date(2026, 8, 7, 12, 0, 0);
 const MONDAY_ISO = "2026-09-07";
 
+/** The Wednesday of that week: the day the tests select. */
+const WEDNESDAY_ISO = "2026-09-09";
+
 const EVENTS = [
   {
     uid: "e-1",
@@ -242,5 +245,40 @@ describe("the calendar page", () => {
     await waitFor(() => {
       expect(calls.some((url) => url.includes(weekStart(2026, 7, 31)))).toBe(true);
     });
+  });
+
+  it("gives the day's task button the day and the way back", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar(`/calendar?week=${MONDAY_ISO}&day=${WEDNESDAY_ISO}`);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Wednesday/ })).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Add task" });
+    const href = link.getAttribute("href") ?? "";
+    // The day the button was pressed on is the day the new task is
+    // assigned to.
+    expect(href).toContain(`assigned=${WEDNESDAY_ISO}`);
+    // The way back lands on the same week and the same day.
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back).toContain(`week=${MONDAY_ISO}`);
+    expect(back).toContain(`day=${WEDNESDAY_ISO}`);
+  });
+
+  it("gives the day's appointment button the day at the default hour", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar(`/calendar?week=${MONDAY_ISO}&day=${WEDNESDAY_ISO}`);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Wednesday/ })).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Add appointment" });
+    const href = link.getAttribute("href") ?? "";
+    // The new appointment starts at the default hour of that day.
+    expect(href).toContain(`scheduled=${WEDNESDAY_ISO}T09%3A00`);
   });
 });

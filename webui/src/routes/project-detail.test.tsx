@@ -189,7 +189,10 @@ describe("the project detail", () => {
       expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
     });
 
-    const add = screen.getByRole("link", { name: /Add task/ });
+    // The button sits with the task table, the way a section carries
+    // its own action.
+    const section = screen.getByRole("heading", { name: "Tasks" }).closest("section");
+    const add = within(section as HTMLElement).getByRole("link", { name: /Add task/ });
     const href = add.getAttribute("href") ?? "";
     // The project is pre-picked, and the way back carries the query
     // string of this page.
@@ -197,6 +200,21 @@ describe("the project detail", () => {
     const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
     expect(back.startsWith("/projects/p-1")).toBe(true);
     expect(back).toContain("status=");
+  });
+
+  it("carries one add task button, and it is the one of the task section", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    // The page header does not carry a second one: the page has one
+    // add task affordance of its own, and it knows the project.
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    expect(within(header as HTMLElement).queryByRole("link", { name: /Add task/ })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /Add task/ })).toHaveLength(1);
   });
 
   it("links back to the project list", async () => {

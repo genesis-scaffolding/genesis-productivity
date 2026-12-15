@@ -243,4 +243,38 @@ describe("the calendar page", () => {
       expect(calls.some((url) => url.includes(weekStart(2026, 7, 31)))).toBe(true);
     });
   });
+
+  it("gives the day's task button the day and the way back", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar();
+
+    await waitFor(() => {
+      expect(screen.getByText("Standup")).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Add task" });
+    const href = link.getAttribute("href") ?? "";
+    // The day the button was pressed on is the day the new task is
+    // assigned to.
+    expect(href).toContain(`assigned=${MONDAY_ISO}`);
+    // The way back lands on the same week and the same day.
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back).toContain(`week=${MONDAY_ISO}`);
+  });
+
+  it("gives the day's appointment button the day at the default hour", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar();
+
+    await waitFor(() => {
+      expect(screen.getByText("Standup")).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Add appointment" });
+    const href = link.getAttribute("href") ?? "";
+    // The new appointment starts at the default hour of that day.
+    expect(href).toContain(`scheduled=${MONDAY_ISO}T09%3A00`);
+  });
 });

@@ -58,6 +58,80 @@ export function toLocalInput(value: string | Date | null | undefined): string {
 }
 
 /**
+ * Is the value a day the date input accepts?
+ *
+ * The URL is user input, so the values that come out of it are
+ * checked before they reach a form. A day that does not exist
+ * (`2026-02-30`) and a text that is not a day are both refused.
+ */
+export function isDayInput(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const text = value.trim();
+  const match = DAY_PATTERN.exec(text);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  date.setFullYear(year);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+/**
+ * Is the value a local date and time the datetime input accepts?
+ *
+ * The URL is user input, so the values that come out of it are
+ * checked before they reach a form. A day that does not exist and a
+ * time that is not a time are both refused.
+ */
+export function isLocalInput(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const text = value.trim();
+  const match = LOCAL_PATTERN.exec(text);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 59) return false;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  date.setFullYear(year);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day &&
+    date.getHours() === hour &&
+    date.getMinutes() === minute
+  );
+}
+
+/**
+ * The local date and time of a day and a time of the day.
+ *
+ * This is the value a `datetime-local` input holds: the wall clock
+ * of the browser's own timezone, to the minute. The API reads a naive
+ * datetime as local time, so the value behaves exactly like one the
+ * reader typed.
+ *
+ * A day or a time that is not one gives the empty string, which is
+ * "no value".
+ */
+export function localDateTimeAt(day: string, time: string): string {
+  if (!isDayInput(day)) return "";
+  if (!/^\d{2}:\d{2}$/.test(time)) return "";
+  return `${day.trim()}T${time}`;
+}
+
+/**
  * The stored form of a deadline day.
  *
  * The API takes a day and stores it as the end of that day, in the

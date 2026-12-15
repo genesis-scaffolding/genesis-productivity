@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDateTimeInput, parseDayInput, toDayInput, toLocalInput } from "./datetime";
+import {
+  isDayInput,
+  isLocalInput,
+  localDateTimeAt,
+  parseDateTimeInput,
+  parseDayInput,
+  toDayInput,
+  toLocalInput,
+} from "./datetime";
 
 /**
  * The date inputs of the browser.
@@ -103,5 +111,34 @@ describe("reading a local date and time", () => {
   it("refuses a date and time that does not exist", () => {
     expect(() => parseDateTimeInput("2026-13-45T09:30")).toThrow(/is not a date and a time/);
     expect(() => parseDateTimeInput("2026-12-08T25:00")).toThrow(/is not a date and a time/);
+  });
+});
+
+describe("the value the browser's date inputs accept", () => {
+  it("accepts a day and refuses the rest", () => {
+    expect(isDayInput("2026-12-18")).toBe(true);
+    expect(isDayInput("2026-02-30")).toBe(false);
+    expect(isDayInput("2026-12")).toBe(false);
+    expect(isDayInput("")).toBe(false);
+    expect(isDayInput(null)).toBe(false);
+  });
+
+  it("accepts a local date and time and refuses the rest", () => {
+    expect(isLocalInput("2026-12-18T09:00")).toBe(true);
+    expect(isLocalInput("2026-12-18T09:00:30")).toBe(true);
+    expect(isLocalInput("2026-12-18T25:00")).toBe(false);
+    expect(isLocalInput("2026-12-18")).toBe(false);
+    expect(isLocalInput(null)).toBe(false);
+  });
+});
+
+describe("the local date and time of a day", () => {
+  it("puts a time of the day on a day", () => {
+    expect(localDateTimeAt("2026-12-18", "09:00")).toBe("2026-12-18T09:00");
+  });
+
+  it("gives no value for a day or a time that is not one", () => {
+    expect(localDateTimeAt("2026-02-30", "09:00")).toBe("");
+    expect(localDateTimeAt("2026-12-18", "9:00")).toBe("");
   });
 });

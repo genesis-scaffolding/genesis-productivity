@@ -177,6 +177,30 @@ describe("the add task panel", () => {
     );
   });
 
+  it("shows the prefilled assigned day and scheduled moment in the form", () => {
+    stubFetch();
+    renderPanel({
+      defaultAssignedDate: "2026-12-18",
+      defaultScheduledStart: "2026-12-18T09:00",
+    });
+
+    expect(screen.getByLabelText("Assigned")).toHaveValue("2026-12-18");
+    expect(screen.getByLabelText("Scheduled")).toHaveValue("2026-12-18T09:00");
+  });
+
+  it("links to the page with the assigned day and the scheduled moment", () => {
+    stubFetch();
+    renderPanel({
+      defaultAssignedDate: "2026-12-18",
+      defaultScheduledStart: "2026-12-18T09:00",
+    });
+
+    const link = screen.getByRole("link", { name: "Open the full page" });
+    expect(link.getAttribute("href")).toBe(
+      "/tasks/new?assigned=2026-12-18&scheduled=2026-12-18T09%3A00&returnTo=%2Ftasks%3Fstatus%3Dneeds-action",
+    );
+  });
+
   it("says in the panel that the task was not saved", async () => {
     const user = userEvent.setup();
     stubFetch(false, true);

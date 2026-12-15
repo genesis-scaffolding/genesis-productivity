@@ -194,8 +194,8 @@ document. No new page code and no per-section special case.
 
 ## Status
 
-Proposed. Task t-anp2hb; the plan is
-`docs/plans/adr-045-focus-backgrounds.md`.
+Accepted (Gen approved the PR carrying this ADR, 2026-12-15). Task
+t-anp2hb; the plan is `docs/plans/adr-045-focus-backgrounds.md`.
 
 ## Consequences
 

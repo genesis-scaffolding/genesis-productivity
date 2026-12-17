@@ -84,7 +84,9 @@ export function Contacts() {
   });
 
   const contacts = useMemo(() => query.data?.items ?? [], [query.data]);
-  const total = query.data?.total ?? 0;
+  // The count is undefined until the query answers: a zero would
+  // say "there is nothing", and the browser does not know that yet.
+  const total = query.data?.total;
 
   // Where the back link of a contact points to: this list, with its
   // filter.

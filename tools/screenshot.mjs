@@ -46,16 +46,27 @@ const widths = (process.env.GENESIS_DEV_WIDTHS ?? DEV_WIDTHS_DEFAULT.join(","))
  */
 const theme = process.env.GENESIS_DEV_THEME ?? null;
 
+/**
+ * The delay on the API's answers, in milliseconds.
+ *
+ * Zero is the normal run: the picture is of the page as it is.
+ * A number holds the API's answers back, so the picture is of the
+ * page's loading state. The two kinds of picture are named apart, so
+ * a loading picture never overwrites a loaded one.
+ */
+const slowApiMs = Number(process.env.GENESIS_DEV_SLOW_API_MS ?? 0) || 0;
+
 mkdirSync(outDir, { recursive: true });
 
 let problems = 0;
 
 for (const width of widths) {
   for (const route of routes) {
-    const app = await openApp({ route, width, touch: width < 900, theme });
+    const app = await openApp({ route, width, touch: width < 900, theme, slowApiMs });
     const slug = route === "/" ? "index" : route.replace(/^\//, "").replace(/\//g, "-");
     const suffix = theme === "dark" ? "-dark" : "";
-    const file = join(outDir, `${String(width).padStart(4, "0")}-${slug}${suffix}.png`);
+    const loading = slowApiMs > 0 ? "-loading" : "";
+    const file = join(outDir, `${String(width).padStart(4, "0")}-${slug}${suffix}${loading}.png`);
 
     try {
       await app.page.screenshot({ path: file, fullPage: false });

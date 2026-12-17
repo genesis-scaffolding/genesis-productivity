@@ -93,7 +93,9 @@ export function Tasks() {
   });
 
   const rows = useMemo(() => query.data?.items ?? [], [query.data]);
-  const total = query.data?.total ?? 0;
+  // The count is undefined until the query answers: a zero would
+  // say "there is nothing", and the browser does not know that yet.
+  const total = query.data?.total;
 
   function writeParams(update: (next: URLSearchParams) => void, keepPage = false) {
     const next = new URLSearchParams(params);

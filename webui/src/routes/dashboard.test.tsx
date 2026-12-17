@@ -157,6 +157,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * A fetch stub that holds its answers back.
+ *
+ * The dashboard's numbers are the answers of four queries. The test
+ * releases them when it wants the page to answer, so the loading
+ * state can be looked at (ADR-046).
+ */
+function stubHeldFetch() {
+  const calls: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    await gate;
+    if (url.startsWith("/api/v1/productivity/projects")) {
+      return jsonResponse({ items: [], total: 2, offset: 0, limit: 1 });
+    }
+    if (url.startsWith("/api/v1/productivity/tasks")) {
+      if (url.includes("completed_at_start")) {
+        return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
+      }
+      const total = url.includes("assigned_date_end")
+        ? 3
+        : url.includes("hard_deadline_end")
+          ? 5
+          : url.includes("scheduled_start_start")
+            ? 7
+            : 1;
+      return jsonResponse({ items: [TASK], total, offset: 0, limit: 50 });
+    }
+    return jsonResponse({ detail: "Not Found" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls, release };
+}
+
 /** The value of the KPI card with this label. */
 function cardValue(label: string): string | undefined {
   const figure = screen.getByText(label).closest("[data-slot='stat-figure']");
@@ -302,6 +341,31 @@ describe("the dashboard", () => {
     // The four figures of the strip: the assignments, the deadlines,
     // the appointments and the active projects. Every number is the
     // envelope's `total`, not the number of rows that arrived.
+    await waitFor(() => {
+      expect(cardValue("Assignments")).toBe("3");
+    });
+    expect(cardValue("Deadlines")).toBe("5");
+    expect(cardValue("Appointments")).toBe("7");
+    expect(cardValue("Projects")).toBe("2");
+  });
+
+  it("draws a placeholder, not a zero, while the numbers are on their way", async () => {
+    const { release } = stubHeldFetch();
+    const view = renderDashboard();
+
+    // The strip's four figures are placeholders while their queries
+    // are in flight. A zero would say "there is nothing here", and
+    // the browser does not know that yet.
+    await waitFor(() => {
+      expect(view.container.querySelectorAll("[data-placeholder='stat-value']")).toHaveLength(4);
+    });
+    expect(cardValue("Assignments")).toBeUndefined();
+    expect(cardValue("Deadlines")).toBeUndefined();
+    expect(cardValue("Appointments")).toBeUndefined();
+    expect(cardValue("Projects")).toBeUndefined();
+
+    // The numbers arrive afterwards, and they are the envelope's.
+    release();
     await waitFor(() => {
       expect(cardValue("Assignments")).toBe("3");
     });

@@ -1,5 +1,5 @@
 import { BackLink } from "@/components/BackLink";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 
 /**
  * The pending state of a detail.
@@ -10,10 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function EntityDetailSkeleton() {
   return (
     <div className="space-y-4">
-      <Skeleton className="h-6 w-48" />
-      <Skeleton className="h-8 w-72" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-24 w-full" />
+      <TextSkeleton lines={1} className="h-6 w-48" />
+      <TextSkeleton lines={1} className="h-8 w-72" />
+      <PanelSkeleton className="h-24" />
+      <PanelSkeleton className="h-24" />
     </div>
   );
 }

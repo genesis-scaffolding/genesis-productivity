@@ -8,6 +8,7 @@ import { useProfile, useProfileHistory } from "@/api/queries";
 import type { ProfileTarget } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
+import { CountSkeleton, PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Markdown } from "@/components/Markdown";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { PageHeader } from "@/components/PageHeader";
@@ -15,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatSnapshotTs } from "@/lib/format";
 import { useToast } from "@/providers/toast-provider";
 
@@ -110,8 +110,8 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
   if (document.isPending) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-6 w-56" />
-        <Skeleton className="h-40 w-full" />
+        <TextSkeleton lines={1} className="h-6 w-56" />
+        <PanelSkeleton className="h-40" />
       </div>
     );
   }
@@ -192,7 +192,13 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-body font-semibold text-ink">
             <History aria-hidden="true" className="size-4" />
-            History ({history.data?.total ?? 0})
+            History (
+            {history.data === undefined ? (
+              <CountSkeleton className="inline-block align-baseline" />
+            ) : (
+              history.data.total
+            )}
+            )
           </CardTitle>
           <CardDescription>
             Every save keeps a snapshot. Restoring one overwrites the current content, and the
@@ -200,7 +206,11 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!history.data || history.data.rows.length === 0 ? (
+          {history.data === undefined ? (
+            /* The snapshots have not arrived: a list that has not
+               arrived is not an empty list (ADR-046). */
+            <TextSkeleton lines={2} />
+          ) : history.data.rows.length === 0 ? (
             <p className="text-body text-ink-muted">No snapshots yet. Edit the document to create one.</p>
           ) : (
             <ul className="divide-y divide-line">

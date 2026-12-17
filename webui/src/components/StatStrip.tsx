@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { StatValueSkeleton } from "@/components/LoadingStates";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,15 @@ export interface StatFigure {
   progress?: number;
   /** The figure links to this route. */
   to?: string;
+  /**
+   * The value is not known yet.
+   *
+   * A figure that is loading draws a placeholder in its value slot
+   * and keeps its label and its caption. The flag is per figure,
+   * because the figures of a strip are often the answers of different
+   * queries and one of them can arrive before the others.
+   */
+  loading?: boolean;
 }
 
 /**
@@ -42,16 +52,24 @@ const COLUMNS: Record<number, string> = {
  * API's envelope reported, never the number of rows the browser
  * happened to receive: a figure that counts what it can see is a
  * figure that lies when the list is paginated.
+ *
+ * A figure whose value is not known yet draws a placeholder instead
+ * of a number (ADR-046). A zero would be a number the browser
+ * invented.
  */
-function Figure({ label, value, caption, progress, to }: StatFigure) {
+function Figure({ label, value, caption, progress, to, loading = false }: StatFigure) {
   const body = (
     <>
-      <p
-        data-slot="stat-value"
-        className="text-figure leading-none font-semibold text-ink transition-colors group-hover:text-brand"
-      >
-        {value}
-      </p>
+      {loading ? (
+        <StatValueSkeleton />
+      ) : (
+        <p
+          data-slot="stat-value"
+          className="text-figure leading-none font-semibold text-ink transition-colors group-hover:text-brand"
+        >
+          {value}
+        </p>
+      )}
       <p className="mt-2 text-label font-semibold tracking-wide text-ink-muted uppercase">{label}</p>
       {caption ? <p className="mt-0.5 text-label text-ink-muted">{caption}</p> : null}
       {progress === undefined ? null : (

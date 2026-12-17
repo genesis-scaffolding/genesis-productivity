@@ -227,6 +227,11 @@ export function useCreateTask() {
  *
  * The write and the revert are the mutation's, not the caller's: the
  * caller sends the patch, and the cache follows it on its own.
+ *
+ * The event list is invalidated too. A task with a scheduled start is
+ * an appointment: it keeps a shadow VEVENT, and the calendar's day
+ * cards are fed by the event list. A patch can move that appointment
+ * to another day or clear it, so the event list has to follow.
  */
 export function useUpdateTask() {
   const queryClient = useQueryClient();
@@ -275,11 +280,21 @@ export function useUpdateTask() {
       // (A refused patch is already reverted in `onError`; the
       // refetch then confirms it.)
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      // The appointment follows the task, so the event list settles
+      // on what the server holds too.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }
 
-/** Delete one task. */
+/**
+ * Delete one task.
+ *
+ * The event list is invalidated too. A task with a scheduled start is
+ * an appointment: it keeps a shadow VEVENT, and the calendar's day
+ * cards are fed by the event list. The delete takes that appointment
+ * with it, so the event list has to follow.
+ */
 export function useDeleteTask() {
   const queryClient = useQueryClient();
 
@@ -287,6 +302,7 @@ export function useDeleteTask() {
     mutationFn: (uid: string) => apiSend<void>(`/productivity/tasks/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }
@@ -297,6 +313,11 @@ export function useDeleteTask() {
  * The batch is not atomic: the server applies the items in order and
  * reports the refused one per item. The list is invalidated, because
  * the batch touches rows the caller may not be looking at.
+ *
+ * The event list is invalidated too. A task with a scheduled start is
+ * an appointment: it keeps a shadow VEVENT, and the calendar's day
+ * cards are fed by the event list. A batch item is a patch, so it can
+ * move that appointment or clear it.
  */
 export function useBatchUpdateTasks() {
   const queryClient = useQueryClient();
@@ -306,6 +327,7 @@ export function useBatchUpdateTasks() {
       apiSend<TaskBatchUpdateOut>("/productivity/tasks/batch", "PATCH", body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }
@@ -315,6 +337,11 @@ export function useBatchUpdateTasks() {
  *
  * The route answers 204 when every task was deleted, and 200 with the
  * deleted uids and the per-item refusals when one was refused.
+ *
+ * The event list is invalidated too. A task with a scheduled start is
+ * an appointment: it keeps a shadow VEVENT, and the calendar's day
+ * cards are fed by the event list. A deleted task takes its
+ * appointment with it.
  */
 export function useBatchDeleteTasks() {
   const queryClient = useQueryClient();
@@ -324,11 +351,19 @@ export function useBatchDeleteTasks() {
       apiSend<TaskBatchDeleteOut | undefined>("/productivity/tasks/batch", "DELETE", { uids }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }
 
-/** Apply a series edit. */
+/**
+ * Apply a series edit.
+ *
+ * The event list is invalidated too. An occurrence of a series carries
+ * the series' schedule, so the edit rewrites the appointment of every
+ * open occurrence, and the calendar's day cards are fed by the event
+ * list.
+ */
 export function useUpdateSeries() {
   const queryClient = useQueryClient();
 
@@ -338,11 +373,18 @@ export function useUpdateSeries() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }
 
-/** Cancel a recurrence series. */
+/**
+ * Cancel a recurrence series.
+ *
+ * The event list is invalidated too. The cancellation removes the
+ * future occurrences, and with them their appointments, and the
+ * calendar's day cards are fed by the event list.
+ */
 export function useCancelSeries() {
   const queryClient = useQueryClient();
 
@@ -352,6 +394,7 @@ export function useCancelSeries() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
 }

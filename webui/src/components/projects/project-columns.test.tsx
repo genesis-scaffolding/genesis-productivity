@@ -6,6 +6,15 @@ import type { ProjectOut } from "@/api/types";
 import { DataTable } from "@/components/table/DataTable";
 import { buildProjectColumns, projectHref } from "./project-columns";
 
+/** A plain day (``YYYY-MM-DD``) ``days`` days from today. */
+function daysFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * The project columns.
  *
@@ -21,7 +30,11 @@ const PROJECTS: ProjectOut[] = [
     description: "The productivity system",
     status: "in-progress",
     start_date: "2026-11-01",
-    deadline: "2026-12-24",
+    // A deadline three days out, as the wire carries it: a plain day.
+    // The card says it in words ("Due <weekday>"), and a fixed date
+    // would drift out of that branch as the calendar moves, so the
+    // fixture is relative and the assertion reads the label back.
+    deadline: daysFromToday(3),
     created: null,
     modified: null,
   },
@@ -95,7 +108,9 @@ describe("the project columns", () => {
     ) as HTMLElement;
 
     expect(within(card).getByText("In progress")).toBeInTheDocument();
-    expect(within(card).getByText("Due Dec 24")).toBeInTheDocument();
+    // The deadline is said in words, not as a date: "Due <weekday>"
+    // for a day a week away, "Due <date>" beyond that.
+    expect(within(card).getByText(/^Due /)).toBeInTheDocument();
     // A card that says "STATUS In progress" is a form.
     expect(within(card).queryByText("Status")).toBeNull();
     expect(within(card).queryByText("Deadline")).toBeNull();

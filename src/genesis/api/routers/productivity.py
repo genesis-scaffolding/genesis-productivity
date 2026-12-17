@@ -52,6 +52,8 @@ from ...entities import (
 from ...journal.facade import Entry, EntryType
 from ...stats import (
     Period as StatsPeriod,
+)
+from ...stats import (
     compute_scorecard,
     days_for_window,
     duration_seconds,
@@ -145,9 +147,11 @@ from ..schemas import (
     TimeLogEntryOut,
     TimeLogEntryUpdateIn,
     TimeLogListOut,
-    TimeLogMode,
     wire_to_project_status,
     wire_to_task_status,
+)
+from ..schemas import (
+    TimeLogMode as TimeLogModeWire,
 )
 from ..schemas import (
     TimeLogStatus as TimeLogStatusWire,
@@ -1521,7 +1525,7 @@ def _active_session_to_wire(facade: Facade, entry) -> ActiveSessionOut:
         label=entry.label,
         start=entry.start,
         due=entry.due,
-        mode=TimeLogMode(entry.mode.value),
+        mode=TimeLogModeWire(entry.mode.value),
         status=TimeLogStatusWire(entry.status.value),
         category=entry.category,
         task_id=entry.task_id,
@@ -1747,11 +1751,7 @@ def get_statistics(
     # take the period's local span; all-time is bound by the data span
     # (earliest session day to today), matching the old rollup and keeping
     # the read from iterating back to the epoch.
-    last_day = (
-        to_local(bounds.end).date() - timedelta(days=1)
-        if bounds.end is not None
-        else today
-    )
+    last_day = to_local(bounds.end).date() - timedelta(days=1) if bounds.end is not None else today
     if period == StatisticsPeriod.ALL_TIME:
         first_day = today
         for e in completed:
@@ -1789,11 +1789,6 @@ def get_statistics(
         for e in completed
         if e.start is not None and e.start >= bounds.start and (bounds.end is None or e.start < bounds.end)
     ]
-    task_titles = {
-        e.task_id: all_task_titles.get(e.task_id, "(deleted)")
-        for e in in_period
-        if e.task_id is not None
-    }
     by_task_map: dict[str, dict] = {}
     for e in in_period:
         if e.task_id is None:

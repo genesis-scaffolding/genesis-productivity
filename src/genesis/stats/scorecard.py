@@ -25,6 +25,7 @@ import statistics
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
+from ..category.enums import TimeLogCategory
 from .store import DayRow
 
 # ---------------------------------------------------------------------------
@@ -233,10 +234,20 @@ class Scorecard:
 
 
 def _cat_seconds(row: DayRow, name: str) -> float:
-    """Seconds for a category by its string value, tolerant of the key type."""
+    """Seconds for a category by its string value, tolerant of the key type.
+
+    ``DayRow`` keys its categories by :class:`TimeLogCategory`, but the
+    lookup is by the wire string, so the string is resolved to the enum
+    first. The loop over the raw keys stays as the fallback for a row
+    whose keys are not the enum.
+    """
     mbc = row.minutes_by_category
-    if name in mbc:
-        return float(mbc[name])
+    try:
+        cat = TimeLogCategory(name)
+    except ValueError:
+        return 0.0
+    if cat in mbc:
+        return float(mbc[cat])
     for k, v in mbc.items():
         if getattr(k, "value", k) == name:
             return float(v)
@@ -287,9 +298,7 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
         break_ratio=round(_break_ratio(d), 3),
         break_ratio_level=_band_band(_break_ratio(d), 0.15, 0.25),
         window_utilisation=round(_window_utilisation(d), 3),
-        window_utilisation_level=_band_maximise(
-            _window_utilisation(d), 0.40, 0.62
-        ),
+        window_utilisation_level=_band_maximise(_window_utilisation(d), 0.40, 0.62),
         off_window_minutes=_minute(off_window / 60.0),
         off_window_level=_off_window_level(off_window / 60.0),
         tasks_completed=d.tasks_completed,
@@ -322,15 +331,11 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
     # ---- Charts: the week and the trailing seven nights -----------------
     week_start = _week_start(today)
     week_days = [
-        ScorecardWeekDay(
-            day=d, work_minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0)
-        )
+        ScorecardWeekDay(day=d, work_minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0))
         for d in _work_days_in_range(week_start, week_start + timedelta(days=4))
     ]
     sleep_nights = [
-        ScorecardSleepNight(
-            night=d, minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "sleep") / 60.0)
-        )
+        ScorecardSleepNight(night=d, minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "sleep") / 60.0))
         for d in _days_between(today - timedelta(days=6), today)
     ]
 
@@ -383,11 +388,7 @@ def _active_days_in(rows: dict[date, DayRow], days: list[date]) -> int:
 
 
 def _floor_days_in(rows: dict[date, DayRow], days: list[date]) -> int:
-    return sum(
-        1
-        for d in days
-        if _cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0 >= DAILY_FLOOR_MINUTES
-    )
+    return sum(1 for d in days if _cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0 >= DAILY_FLOOR_MINUTES)
 
 
 def _cat_days_in(rows: dict[date, DayRow], days: list[date], cat: str) -> int:
@@ -430,9 +431,7 @@ def _work_days_in_range(start: date, end: date) -> list[date]:
     return [d for d in _days_between(start, end) if _work_day(d)]
 
 
-def _week_reading(
-    rows: dict[date, DayRow], start: date, end: date
-) -> ScorecardWeek:
+def _week_reading(rows: dict[date, DayRow], start: date, end: date) -> ScorecardWeek:
     work_days = _work_days_in_range(start, min(end, date.max))
     work_minutes = _work_minutes_in(rows, work_days)
     active = _active_days_in(rows, work_days)
@@ -475,9 +474,7 @@ def _with_delta(week: ScorecardWeek, prev: ScorecardWeek) -> ScorecardWeek:
     return _replace(week, week_over_week_delta=_minute(delta))
 
 
-def _month_reading(
-    rows: dict[date, DayRow], start: date, end: date
-) -> ScorecardMonth:
+def _month_reading(rows: dict[date, DayRow], start: date, end: date) -> ScorecardMonth:
     work_days = _work_days_in_range(start, end)
     work_minutes = _work_minutes_in(rows, work_days)
     active = _active_days_in(rows, work_days)
@@ -607,7 +604,7 @@ def _life_balance_reading(rows: dict[date, DayRow], today: date) -> ScorecardLif
         row = rows.get(d)
         if row is None:
             continue
-        for k, v in row.minutes_by_category.items():
+        for _k, v in row.minutes_by_category.items():
             total += float(v)
     non_work = total - work
     ratio = (work / non_work) if non_work else 0.0

@@ -5,6 +5,7 @@ import { useStatistics } from "@/api/queries";
 import type { StatisticsPeriod } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
+import { CardSkeleton, PanelSkeleton } from "@/components/LoadingStates";
 import { PageHeader } from "@/components/PageHeader";
 import { RecentSessionsTable } from "@/components/RecentSessionsTable";
 import { StatStrip } from "@/components/StatStrip";
@@ -77,255 +78,287 @@ export function Statistics() {
   const [logging, setLogging] = useState(false);
 
   const stats = query.data;
-  const kpis = stats?.kpis;
   const scorecard = stats?.scorecard;
-  const hasSessions = (kpis?.session_count ?? 0) > 0;
+
+  const header = (
+    <PageHeader
+      title="Statistics"
+      caption="Where you are, and how the week went."
+      actions={
+        <Select
+          value={period}
+          onValueChange={(value) => {
+            const next = new URLSearchParams(searchParams);
+            next.set("period", value);
+            setSearchParams(next);
+          }}
+        >
+          <SelectTrigger className="w-40" aria-label="Period">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PERIODS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  );
+
+  // The answer has not arrived: the page draws its own shape as
+  // placeholders. A box that says "loading" says nothing about the
+  // page that is coming (ADR-046).
+  if (!stats || !scorecard) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <StatisticsLoading />
+      </div>
+    );
+  }
+
+  const kpis = stats.kpis;
+  const hasSessions = kpis.session_count > 0;
 
   // The sessions that are not aligned to a task: the total minus the
   // aligned ones. The gym, the reading and the other activities that
   // belong to no task.
-  const alignedCount = (stats?.by_task ?? []).reduce((sum, row) => sum + row.count, 0);
-  const alignedSeconds = (stats?.by_task ?? []).reduce((sum, row) => sum + row.total_seconds, 0);
-  const unalignedCount = (kpis?.session_count ?? 0) - alignedCount;
-  const unalignedSeconds = (kpis?.total_minutes ?? 0) * 60 - alignedSeconds;
+  const alignedCount = stats.by_task.reduce((sum, row) => sum + row.count, 0);
+  const alignedSeconds = stats.by_task.reduce((sum, row) => sum + row.total_seconds, 0);
+  const unalignedCount = kpis.session_count - alignedCount;
+  const unalignedSeconds = kpis.total_minutes * 60 - alignedSeconds;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Statistics"
-        caption="Where you are, and how the week went."
-        actions={
-          <Select
-            value={period}
-            onValueChange={(value) => {
-              const next = new URLSearchParams(searchParams);
-              next.set("period", value);
-              setSearchParams(next);
-            }}
-          >
-            <SelectTrigger className="w-40" aria-label="Period">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PERIODS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
+      {header}
+
+      {/* The glance: always the same, period-independent. */}
+      <Glance day={scorecard.day} week={scorecard.week} rolling={scorecard.rolling} />
+
+      {/* The scan: how the work week went. */}
+      <section className="space-y-3" aria-label="This week">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-lead font-semibold text-ink">This week</h3>
+          <p className="text-body text-ink-muted">
+            {scorecard.week.floor_days}/5 work days at the {Math.round(BANDS.dayWork.floor)}m floor
+            , {scorecard.week.active_days} active
+          </p>
+        </div>
+        <Card>
+          <CardContent className="space-y-4 p-4">
+            <WeekWorkChart
+              weekDays={scorecard.week_days}
+              today={scorecard.as_of}
+            />
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
+              <Counter
+                label="Gym days"
+                value={scorecard.week.gym_days}
+                level={scorecard.week.gym_days_level}
+              />
+              <Counter
+                label="Learning days"
+                value={scorecard.week.learning_days}
+                level={scorecard.week.learning_days_level}
+              />
+              <Counter
+                label="Late starts"
+                value={scorecard.week.late_start_days}
+                level={scorecard.week.late_start_days === 0 ? "clean" : "minor"}
+              />
+              <Counter
+                label="Tasks done"
+                value={scorecard.week.tasks_completed}
+                level={scorecard.week.tasks_completed >= 3 ? "good" : "none"}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* The study: is it sustainable. */}
+      <section className="space-y-3" aria-label="Sustainability">
+        <h3 className="text-lead font-semibold text-ink">Sustainability</h3>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
+                Sleep, last 7 nights
+              </p>
+              <SleepTrendChart nights={scorecard.sleep_nights} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="space-y-4 p-4">
+              <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
+                Rhythm, today
+              </p>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-body">
+                  <span className="text-ink-muted">Breaks</span>
+                  <span className="flex items-center gap-2">
+                    <span className="tabular-nums text-ink">
+                      {Math.round(scorecard.day.break_ratio * 100)}% of work
+                    </span>
+                    <LevelBadge level={scorecard.day.break_ratio_level} />
+                  </span>
+                </div>
+                <BandMeter
+                  value={scorecard.day.break_ratio}
+                  max={BANDS.breakRatio.top}
+                  ticks={[BANDS.breakRatio.low, BANDS.breakRatio.high]}
+                />
+                <p className="text-label text-ink-muted">
+                  The good band is 15% to 25% of work time.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-body">
+                  <span className="text-ink-muted">Work in the 08-16 window</span>
+                  <span className="flex items-center gap-2">
+                    <span className="tabular-nums text-ink">
+                      {Math.round(scorecard.day.window_utilisation * 100)}%
+                    </span>
+                    <LevelBadge level={scorecard.day.window_utilisation_level} />
+                  </span>
+                </div>
+                <BandMeter
+                  value={scorecard.day.window_utilisation}
+                  max={1}
+                  ticks={[BANDS.window.floor, BANDS.window.target]}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-body">
+                  <span className="text-ink-muted">Work outside the window</span>
+                  <span className="flex items-center gap-2">
+                    <span className="tabular-nums text-ink">
+                      {formatMinutes(scorecard.day.off_window_minutes)}
+                    </span>
+                    <LevelBadge level={scorecard.day.off_window_level} />
+                  </span>
+                </div>
+                <p className="text-label text-ink-muted">
+                  The minutes you want to keep small: the work that spills past 16:00.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
+              Life balance, last 30 days
+            </p>
+            {(scorecard.life_balance.work_minutes > 0 ||
+              scorecard.life_balance.non_work_minutes > 0) ? (
+              <CompositionChart minutesByCategory={scorecard.minutes_by_category} />
+            ) : (
+              <p className="text-body text-ink-muted">
+                Nothing logged in the last 30 days yet.
+              </p>
+            )}
+            <p className="text-label text-ink-muted">
+              {workShareLine(scorecard.life_balance)}
+            </p>
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* The inspect: the month, the effectiveness, the details. */}
+      <section className="space-y-3" aria-label="This month">
+        <h3 className="text-lead font-semibold text-ink">This month</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Reading
+            label="Per work day"
+            figure={formatMinutes(scorecard.month.work_minutes_per_work_day)}
+            level={scorecard.month.work_level}
+            line={`${Math.round(scorecard.month.month_over_month_delta) >= 0 ? "+" : ""}${Math.round(scorecard.month.month_over_month_delta)}m vs last month`}
+          />
+          <Reading
+            label="Days at floor"
+            figure={`${scorecard.month.floor_days}/${scorecard.month.active_days}`}
+            level={scorecard.month.floor_days > 0 ? "partial" : "none"}
+            line="Work days meeting the daily floor"
+          />
+          <Reading
+            label="Family time"
+            figure={formatMinutes(scorecard.month.family_minutes)}
+            level={scorecard.month.family_level}
+            line="Floor is 120m a month"
+          />
+          <Reading
+            label="Tasks done"
+            figure={scorecard.month.tasks_completed}
+            level={scorecard.month.tasks_completed >= 3 ? "good" : "none"}
+            line="In the calendar month"
+          />
+        </div>
+      </section>
+
+      <section className="space-y-3" aria-label="Effectiveness">
+        <h3 className="text-lead font-semibold text-ink">Effectiveness, last 30 days</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Reading
+            label="Cycle time, median"
+            figure={formatMinutes(scorecard.cycle_time.median_minutes)}
+            level={scorecard.cycle_time.level}
+            line="From creation to completion"
+          />
+          <Reading
+            label="Cycle time, p85"
+            figure={formatMinutes(scorecard.cycle_time.p85_minutes)}
+            level={scorecard.cycle_time.level}
+            line="The slow side of the last 30 days"
+          />
+          <Reading
+            label="Tasks completed"
+            figure={scorecard.cycle_time.completed}
+            level={scorecard.cycle_time.completed >= 3 ? "good" : "none"}
+            line="In the last 30 days"
+          />
+        </div>
+      </section>
+
+      <DetailsSection
+        period={period}
+        hasSessions={hasSessions}
+        kpis={kpis}
+        byCategory={stats.by_category}
+        daily={stats.daily}
+        byTask={stats.by_task}
+        recent={stats.recent}
+        tasksCompleted={stats.tasks_completed}
+        unalignedCount={unalignedCount}
+        unalignedSeconds={unalignedSeconds}
+        onLogPast={() => setLogging(true)}
       />
 
-      {query.isLoading || !scorecard ? (
-        <EmptyState title="Loading your scorecard" />
-      ) : (
-        <>
-          {/* The glance: always the same, period-independent. */}
-          <Glance day={scorecard.day} week={scorecard.week} rolling={scorecard.rolling} />
+      {logging ? <LogSessionDialog key="log-past" open onOpenChange={setLogging} /> : null}
+    </div>
+  );
+}
 
-          {/* The scan: how the work week went. */}
-          <section className="space-y-3" aria-label="This week">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-lead font-semibold text-ink">This week</h3>
-              <p className="text-body text-ink-muted">
-                {scorecard.week.floor_days}/5 work days at the {Math.round(BANDS.dayWork.floor)}m floor
-                , {scorecard.week.active_days} active
-              </p>
-            </div>
-            <Card>
-              <CardContent className="space-y-4 p-4">
-                <WeekWorkChart
-                  weekDays={scorecard.week_days}
-                  today={scorecard.as_of}
-                />
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
-                  <Counter
-                    label="Gym days"
-                    value={scorecard.week.gym_days}
-                    level={scorecard.week.gym_days_level}
-                  />
-                  <Counter
-                    label="Learning days"
-                    value={scorecard.week.learning_days}
-                    level={scorecard.week.learning_days_level}
-                  />
-                  <Counter
-                    label="Late starts"
-                    value={scorecard.week.late_start_days}
-                    level={scorecard.week.late_start_days === 0 ? "clean" : "minor"}
-                  />
-                  <Counter
-                    label="Tasks done"
-                    value={scorecard.week.tasks_completed}
-                    level={scorecard.week.tasks_completed >= 3 ? "good" : "none"}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </section>
-
-          {/* The study: is it sustainable. */}
-          <section className="space-y-3" aria-label="Sustainability">
-            <h3 className="text-lead font-semibold text-ink">Sustainability</h3>
-            <div className="grid gap-3 lg:grid-cols-2">
-              <Card>
-                <CardContent className="space-y-3 p-4">
-                  <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
-                    Sleep, last 7 nights
-                  </p>
-                  <SleepTrendChart nights={scorecard.sleep_nights} />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="space-y-4 p-4">
-                  <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
-                    Rhythm, today
-                  </p>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-body">
-                      <span className="text-ink-muted">Breaks</span>
-                      <span className="flex items-center gap-2">
-                        <span className="tabular-nums text-ink">
-                          {Math.round(scorecard.day.break_ratio * 100)}% of work
-                        </span>
-                        <LevelBadge level={scorecard.day.break_ratio_level} />
-                      </span>
-                    </div>
-                    <BandMeter
-                      value={scorecard.day.break_ratio}
-                      max={BANDS.breakRatio.top}
-                      ticks={[BANDS.breakRatio.low, BANDS.breakRatio.high]}
-                    />
-                    <p className="text-label text-ink-muted">
-                      The good band is 15% to 25% of work time.
-                    </p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-body">
-                      <span className="text-ink-muted">Work in the 08-16 window</span>
-                      <span className="flex items-center gap-2">
-                        <span className="tabular-nums text-ink">
-                          {Math.round(scorecard.day.window_utilisation * 100)}%
-                        </span>
-                        <LevelBadge level={scorecard.day.window_utilisation_level} />
-                      </span>
-                    </div>
-                    <BandMeter
-                      value={scorecard.day.window_utilisation}
-                      max={1}
-                      ticks={[BANDS.window.floor, BANDS.window.target]}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-body">
-                      <span className="text-ink-muted">Work outside the window</span>
-                      <span className="flex items-center gap-2">
-                        <span className="tabular-nums text-ink">
-                          {formatMinutes(scorecard.day.off_window_minutes)}
-                        </span>
-                        <LevelBadge level={scorecard.day.off_window_level} />
-                      </span>
-                    </div>
-                    <p className="text-label text-ink-muted">
-                      The minutes you want to keep small: the work that spills past 16:00.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-            <Card>
-              <CardContent className="space-y-3 p-4">
-                <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
-                  Life balance, last 30 days
-                </p>
-                {(scorecard.life_balance.work_minutes > 0 ||
-                  scorecard.life_balance.non_work_minutes > 0) ? (
-                  <CompositionChart minutesByCategory={scorecard.minutes_by_category} />
-                ) : (
-                  <p className="text-body text-ink-muted">
-                    Nothing logged in the last 30 days yet.
-                  </p>
-                )}
-                <p className="text-label text-ink-muted">
-                  {workShareLine(scorecard.life_balance)}
-                </p>
-              </CardContent>
-            </Card>
-          </section>
-
-          {/* The inspect: the month, the effectiveness, the details. */}
-          <section className="space-y-3" aria-label="This month">
-            <h3 className="text-lead font-semibold text-ink">This month</h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Reading
-                label="Per work day"
-                figure={formatMinutes(scorecard.month.work_minutes_per_work_day)}
-                level={scorecard.month.work_level}
-                line={`${Math.round(scorecard.month.month_over_month_delta) >= 0 ? "+" : ""}${Math.round(scorecard.month.month_over_month_delta)}m vs last month`}
-              />
-              <Reading
-                label="Days at floor"
-                figure={`${scorecard.month.floor_days}/${scorecard.month.active_days}`}
-                level={scorecard.month.floor_days > 0 ? "partial" : "none"}
-                line="Work days meeting the daily floor"
-              />
-              <Reading
-                label="Family time"
-                figure={formatMinutes(scorecard.month.family_minutes)}
-                level={scorecard.month.family_level}
-                line="Floor is 120m a month"
-              />
-              <Reading
-                label="Tasks done"
-                figure={scorecard.month.tasks_completed}
-                level={scorecard.month.tasks_completed >= 3 ? "good" : "none"}
-                line="In the calendar month"
-              />
-            </div>
-          </section>
-
-          <section className="space-y-3" aria-label="Effectiveness">
-            <h3 className="text-lead font-semibold text-ink">Effectiveness, last 30 days</h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Reading
-                label="Cycle time, median"
-                figure={formatMinutes(scorecard.cycle_time.median_minutes)}
-                level={scorecard.cycle_time.level}
-                line="From creation to completion"
-              />
-              <Reading
-                label="Cycle time, p85"
-                figure={formatMinutes(scorecard.cycle_time.p85_minutes)}
-                level={scorecard.cycle_time.level}
-                line="The slow side of the last 30 days"
-              />
-              <Reading
-                label="Tasks completed"
-                figure={scorecard.cycle_time.completed}
-                level={scorecard.cycle_time.completed >= 3 ? "good" : "none"}
-                line="In the last 30 days"
-              />
-            </div>
-          </section>
-
-          <DetailsSection
-            period={period}
-            hasSessions={hasSessions}
-            kpis={stats?.kpis}
-            byCategory={stats?.by_category ?? []}
-            daily={stats?.daily ?? []}
-            byTask={stats?.by_task ?? []}
-            recent={stats?.recent ?? []}
-            tasksCompleted={stats?.tasks_completed ?? 0}
-            unalignedCount={unalignedCount}
-            unalignedSeconds={unalignedSeconds}
-            onLogPast={() => setLogging(true)}
-          />
-
-          {logging ? <LogSessionDialog key="log-past" open onOpenChange={setLogging} /> : null}
-        </>
-      )}
+/**
+ * The statistics page's own shape, as placeholders.
+ *
+ * The page is a glance of four readings and a chart. While the
+ * answer is on its way the page draws that shape as placeholders, so
+ * the reader sees a page that is coming and not a box that says
+ * "loading" (ADR-046).
+ */
+function StatisticsLoading() {
+  return (
+    <div className="space-y-6">
+      <section aria-label="Glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <CardSkeleton key={`glance-${index}`} />
+        ))}
+      </section>
+      <PanelSkeleton />
     </div>
   );
 }
@@ -385,7 +418,7 @@ function DetailsSection({
 }: {
   period: StatisticsPeriod;
   hasSessions: boolean;
-  kpis: { total_minutes: number; session_count: number; avg_minutes: number } | undefined;
+  kpis: { total_minutes: number; session_count: number; avg_minutes: number };
   byCategory: Array<{ category: string; total_seconds: number; count: number }>;
   daily: Array<{ day: string; minutes: number; minutes_by_category: Record<string, number> }>;
   byTask: Array<{ title: string; count: number; total_seconds: number; avg_seconds: number }>;
@@ -411,17 +444,17 @@ function DetailsSection({
         figures={[
           {
             label: "Total time",
-            value: `${Math.round(kpis?.total_minutes ?? 0)} min`,
-            caption: `Across ${kpis?.session_count ?? 0} sessions`,
+            value: `${Math.round(kpis.total_minutes)} min`,
+            caption: `Across ${kpis.session_count} sessions`,
           },
           {
             label: "Sessions completed",
-            value: kpis?.session_count ?? 0,
+            value: kpis.session_count,
             caption: "In the selected period",
           },
           {
             label: "Avg session",
-            value: `${Math.round(kpis?.avg_minutes ?? 0)} min`,
+            value: `${Math.round(kpis.avg_minutes)} min`,
             caption: "Per session",
           },
           {

@@ -5,6 +5,7 @@ import { useStopFocusSession } from "@/api/mutations";
 import { useRunningSession } from "@/api/queries";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTicker } from "@/hooks/use-ticker";
 import { clockUrgency, formatClock, sessionLabel, sessionSeconds, type ClockUrgency } from "@/lib/focus";
 import { cn } from "@/lib/utils";
@@ -82,6 +83,13 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
   // the pill there is the compact one.
   const onFocusPage = location.pathname === "/focus";
 
+  // The running session is not known yet. The clock does not decide
+  // that nothing is running: it draws the shape of the pill it is
+  // about to draw (ADR-046).
+  if (running.isPending) {
+    return <ClockPlaceholder wide={wide} onlyWhenRunning={onlyWhenRunning} />;
+  }
+
   if (sessions.length === 0) {
     if (onlyWhenRunning) return null;
     return <StartFocusButton />;
@@ -99,6 +107,33 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
       extra={sessions.length - 1}
       compact={onFocusPage}
       wide={wide}
+    />
+  );
+}
+
+/**
+ * The placeholder of the clock.
+ *
+ * The running session is not known yet, so the clock draws the shape
+ * of the pill it is about to draw instead of deciding that nothing
+ * is running (ADR-046).
+ */
+function ClockPlaceholder({ wide, onlyWhenRunning }: { wide: boolean; onlyWhenRunning: boolean }) {
+  if (!onlyWhenRunning) {
+    // The shape of the start button it stands in for.
+    return (
+      <Skeleton
+        aria-busy="true"
+        aria-label="Loading"
+        className="size-11 rounded-full lg:size-9"
+      />
+    );
+  }
+  return (
+    <Skeleton
+      aria-busy="true"
+      aria-label="Loading"
+      className={cn("max-w-full rounded-full", wide ? "h-9 w-80" : "h-11 w-20")}
     />
   );
 }

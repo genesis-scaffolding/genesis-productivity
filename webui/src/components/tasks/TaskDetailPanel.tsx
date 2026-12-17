@@ -12,6 +12,7 @@ import { EntityDetail } from "@/components/detail/EntityDetail";
 import type { DetailProperty } from "@/components/detail/DetailProperties";
 import type { DetailSection } from "@/components/detail/DetailSection";
 import { JournalEditor } from "@/components/JournalEditor";
+import { TextSkeleton } from "@/components/LoadingStates";
 import { Markdown } from "@/components/Markdown";
 import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -154,7 +155,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       </Button>
     ),
     content: journalsQuery.isPending ? (
-      <p className="text-body text-ink-muted">Loading the entries...</p>
+      <TextSkeleton lines={2} />
     ) : entries.length === 0 ? (
       <p className="text-body text-ink-muted">No journal entry is linked to this task.</p>
     ) : (

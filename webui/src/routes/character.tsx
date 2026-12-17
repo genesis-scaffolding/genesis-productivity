@@ -1,5 +1,6 @@
 import { useCharacter, useGameCurve, useGameStatus } from "@/api/queries";
 import { EmptyState } from "@/components/EmptyState";
+import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +32,18 @@ export function Character() {
   const character = useCharacter();
   const curve = useGameCurve();
 
+  // The layer's own state is not known yet. The page does not say
+  // the layer is off, and it does not draw the layer either: it says
+  // "loading" and nothing more (ADR-046).
+  if (status.isPending) {
+    return (
+      <div className="space-y-4">
+        <TextSkeleton lines={1} className="w-40" />
+        <PanelSkeleton />
+      </div>
+    );
+  }
+
   const enabled = status.data?.enabled ?? true;
 
   if (!enabled) {
@@ -48,8 +61,8 @@ export function Character() {
   if (character.isPending) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-32 w-full" />
+        <TextSkeleton lines={1} className="w-40" />
+        <PanelSkeleton />
       </div>
     );
   }
@@ -79,7 +92,18 @@ export function Character() {
                     L{stat.level} · {stat.label}
                   </p>
                   <p className="text-label text-ink-muted">{stat.xp} XP total</p>
-                  <Progress value={band.ratio * 100} aria-label={`${stat.name} level ${stat.level}`} />
+                  {curve.isPending ? (
+                    /* The XP curve is on its way. An empty curve makes
+                       every band read as full, so the meter would say
+                       100% for a level it knows nothing about. */
+                    <Skeleton
+                      aria-busy="true"
+                      aria-label="Loading"
+                      className="h-1 w-full rounded-full"
+                    />
+                  ) : (
+                    <Progress value={band.ratio * 100} aria-label={`${stat.name} level ${stat.level}`} />
+                  )}
                   <p className="text-label text-ink-muted">
                     {stat.xp_to_next === null ? "Max level" : `${stat.xp_to_next} XP to next level`}
                   </p>

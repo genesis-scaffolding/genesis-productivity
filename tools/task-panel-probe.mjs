@@ -24,7 +24,10 @@
 //  17. the calendar's buttons are on the screen on the phone, and they
 //      go to the page with the day carried,
 //  18. the new appointment lands in the day's Appointments box, without
-//      a reload.
+//      a reload,
+//  19. the rescheduled appointment is in the new day's Appointments box,
+//      and gone from the old one,
+//  20. the deleted appointment is gone from the day's Appointments box.
 //
 //   node tools/task-panel-probe.mjs
 //
@@ -198,6 +201,159 @@ async function firstProject(page) {
     const body = await response.json();
     return body.items[0] ?? null;
   });
+}
+
+// ---------------------------------------------------------------------------
+// The calendar's event list.
+// ---------------------------------------------------------------------------
+
+/**
+ * The window the event list stays fresh for.
+ *
+ * It is the app's own staleTime (the calendar reads the event list
+ * with a five second window). A round trip longer than that refetches
+ * the list whatever the code does, so a check that took longer would
+ * prove nothing.
+ */
+const EVENT_WINDOW_MS = 5000;
+
+/**
+ * The event list the calendar asked for.
+ *
+ * The event list is a cache of its own, and the calendar's day cards
+ * are fed by it. So a check has to know when the last answer came:
+ * that is the moment the cached list starts to go stale.
+ */
+function watchEventList(page) {
+  const seen = { count: 0, last: 0 };
+  page.on("response", (response) => {
+    if (!response.url().includes("/api/v1/productivity/events")) return;
+    seen.count += 1;
+    seen.last = Date.now();
+  });
+  return seen;
+}
+
+/** The task the API has with this title. */
+async function taskByTitle(page, title) {
+  return page.evaluate(async (text) => {
+    const response = await fetch("/api/v1/productivity/tasks?limit=200");
+    const body = await response.json();
+    return body.items.find((task) => task.title === text) ?? null;
+  }, title);
+}
+
+/**
+ * The Monday of the week an instant is on.
+ *
+ * The calendar's week is the browser's week, so the arithmetic is
+ * done in the browser, where the timezone is the app's timezone.
+ */
+async function weekOfInstant(page, instant) {
+  return page.evaluate((value) => {
+    const iso = (date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const date = new Date(value);
+    const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const weekday = monday.getDay();
+    monday.setDate(monday.getDate() + (weekday === 0 ? -6 : 1 - weekday));
+    return iso(monday);
+  }, instant);
+}
+
+/** The days the calendar has on the screen. */
+async function daysOnScreen(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll("[data-day]")).map((section) =>
+      section.getAttribute("data-day"),
+    ),
+  );
+}
+
+/** The day whose Appointments box carries the title. */
+async function dayOfAppointment(page, title) {
+  return page.evaluate((text) => {
+    for (const section of Array.from(document.querySelectorAll("[data-day]"))) {
+      const box = section.querySelector('[data-box="appointments"]');
+      if (box && (box.textContent ?? "").includes(text)) {
+        return section.getAttribute("data-day");
+      }
+    }
+    return null;
+  }, title);
+}
+
+/**
+ * Is the title in the Appointments box of the day?
+ *
+ * Null when the box is not on the screen: the calendar is still on
+ * its way there, and a box that is not there says nothing about the
+ * appointment.
+ */
+async function appointmentInBox(page, day, title) {
+  return page.evaluate(
+    ({ wanted, text }) => {
+      const box = document.querySelector(`[data-day="${wanted}"] [data-box="appointments"]`);
+      if (!box) return null;
+      return (box.textContent ?? "").includes(text);
+    },
+    { wanted: day, text: title },
+  );
+}
+
+/**
+ * Wait for the title to be, or to stop being, in the day's box.
+ *
+ * The box has to be on the screen first: the calendar draws its day
+ * cards when the event list answers, and a box that is not there yet
+ * carries nothing.
+ */
+async function waitForAppointmentIn(page, day, title, want) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const there = await appointmentInBox(page, day, title);
+    if (there !== null && there === want) return true;
+    await page.waitForTimeout(150);
+  }
+  const there = await appointmentInBox(page, day, title);
+  return there !== null && there === want;
+}
+
+/**
+ * The app was not reloaded on the way back.
+ *
+ * The marker lives on the window, so a reload takes it away. The
+ * caches live in the app, so a reloaded app has none of them: the
+ * check would pass without the fix, and prove nothing.
+ */
+async function markApp(page) {
+  await page.evaluate(() => {
+    window.__probeMarker = "kept";
+  });
+}
+
+async function appWasNotReloaded(page) {
+  return page.evaluate(() => window.__probeMarker === "kept");
+}
+
+/**
+ * The way back to the calendar.
+ *
+ * The browser's way back, until the calendar is on the screen. The
+ * save replaced the edit page's entry with the task's own, so the
+ * first way back lands on the task again.
+ */
+async function goBackToCalendar(page) {
+  for (let step = 0; step < 4; step += 1) {
+    try {
+      await page.goBack();
+    } catch {
+      return false;
+    }
+    await page.waitForTimeout(250);
+    if (new URL(page.url()).pathname === "/calendar") return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -789,6 +945,203 @@ async function firstProject(page) {
   await shot(page, "1440-calendar-appointment-created");
 
   checkClean(app, "the new appointment lands in the day's box");
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The rescheduled appointment moves between the days.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /calendar  the rescheduled appointment moves between the days");
+  const app = await openApp({ route: "/calendar", width: 1440 });
+  const page = app.page;
+  const events = watchEventList(page);
+
+  // The fixture's scheduled task is an appointment: it keeps a shadow
+  // VEVENT, and the calendar's day cards carry it.
+  const task = await taskByTitle(page, "A task with a scheduled start");
+  check(
+    task !== null && Boolean(task.scheduled_start),
+    "the dev instance has a scheduled task",
+    "the API has no scheduled task titled \"A task with a scheduled start\"",
+  );
+
+  if (task) {
+    const title = task.title;
+    const monday = await weekOfInstant(page, task.scheduled_start);
+
+    // The calendar, on the week the appointment is on.
+    await page.goto(`${new URL(page.url()).origin}/calendar?week=${monday}`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForTimeout(400);
+
+    const days = await daysOnScreen(page);
+    const oldDay = await dayOfAppointment(page, title);
+    check(
+      oldDay !== null,
+      "the appointment is in the Appointments box of its day",
+      "no day card carries the appointment",
+    );
+    const newDay = days.find((day) => day !== oldDay) ?? null;
+    check(
+      newDay !== null,
+      "the week has another day to move the appointment to",
+      `the days are ${days.join(", ")}`,
+    );
+
+    if (oldDay !== null && newDay !== null) {
+      // The appointment links to its task, and the task's page holds
+      // the form.
+      await page
+        .locator(`[data-day="${oldDay}"] [data-box="appointments"]`)
+        .getByRole("link", { name: title })
+        .click();
+      await page.waitForURL((url) => /^\/tasks\/[^/]+$/.test(url.pathname));
+      await page.getByRole("link", { name: "Edit" }).click();
+      await page.waitForURL((url) => url.pathname.endsWith("/edit"));
+
+      // The Scheduled field to another day of the same week.
+      await page.getByLabel("Scheduled").fill(`${newDay}T09:30`);
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.waitForURL((url) => /^\/tasks\/[^/]+$/.test(url.pathname));
+
+      // Back to the calendar the way the reader came: the browser's
+      // way back, so the app and its caches are still there.
+      await markApp(page);
+      const lastFetch = events.last;
+      const back = await goBackToCalendar(page);
+      const roundTrip = Date.now() - lastFetch;
+
+      check(back, "the way back lands on the calendar", `the URL is ${page.url()}`);
+      check(
+        await appWasNotReloaded(page),
+        "the app was not reloaded on the way back to the calendar",
+        "the app was reloaded, so the check would prove nothing",
+      );
+      check(
+        new URL(page.url()).searchParams.get("week") === monday,
+        "the calendar is on the appointment's week",
+        `the week is ${new URL(page.url()).searchParams.get("week")}, the appointment's is ${monday}`,
+      );
+      check(
+        roundTrip < EVENT_WINDOW_MS,
+        "the round trip is inside the event list's window",
+        `the round trip took ${roundTrip}ms`,
+      );
+      console.log(`     time ${roundTrip}ms round trip, the event list is fresh for ${EVENT_WINDOW_MS}ms`);
+
+      const moved = await waitForAppointmentIn(page, newDay, title, true);
+      check(
+        moved,
+        "the appointment is in the new day's Appointments box",
+        "the new day's box does not carry the title",
+      );
+      const left = await waitForAppointmentIn(page, oldDay, title, false);
+      check(
+        left,
+        "the appointment is gone from the old day's Appointments box",
+        "the old day's box still carries the title",
+      );
+      await shot(page, "1440-calendar-appointment-moved");
+    }
+  }
+
+  checkClean(app, "the rescheduled appointment moves between the days");
+  await app.close();
+}
+
+// ---------------------------------------------------------------------------
+// The deleted appointment leaves the day's box.
+// ---------------------------------------------------------------------------
+
+{
+  console.log("1440 /calendar  the deleted appointment leaves the day's box");
+  const app = await openApp({ route: "/calendar", width: 1440 });
+  const page = app.page;
+  const events = watchEventList(page);
+
+  // The day's own appointment button: the day it carries is the day
+  // the appointment belongs to.
+  const link = contextualAddLink(page, "scheduled").first();
+  const href = (await link.getAttribute("href")) ?? "";
+  const day = (new URL(href, "http://x").searchParams.get("scheduled") ?? "").slice(0, 10);
+
+  await link.click();
+  await page.waitForTimeout(400);
+  check(
+    (await panel(page).count()) === 1,
+    "the panel opened over the calendar",
+    "no [data-task-panel] element",
+  );
+
+  const title = `The appointment made this ${Date.now()}`;
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Add task" }).last().click();
+  await page.waitForTimeout(900);
+
+  const shown = await waitForAppointment(page, day, title);
+  check(
+    shown,
+    "the new appointment is in the day's Appointments box",
+    "the box does not carry the title",
+  );
+
+  // The appointment links to its task, and the task's page holds the
+  // delete.
+  const taskLink = page
+    .locator(`[data-day="${day}"] [data-box="appointments"]`)
+    .getByRole("link", { name: title });
+  const taskHref = (await taskLink.getAttribute("href")) ?? "";
+  await taskLink.click();
+  await page.waitForURL((url) => /^\/tasks\/[^/]+$/.test(url.pathname));
+
+  await page.getByRole("button", { name: "Delete" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await page.waitForURL((url) => url.pathname === "/tasks");
+
+  // Back to the calendar, through the app's own navigation: the app
+  // and its caches are still there.
+  await markApp(page);
+  const lastFetch = events.last;
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Calendar" })
+    .first()
+    .click();
+  await page.waitForURL((url) => url.pathname === "/calendar");
+  const roundTrip = Date.now() - lastFetch;
+
+  check(
+    await appWasNotReloaded(page),
+    "the app was not reloaded on the way back to the calendar",
+    "the app was reloaded, so the check would prove nothing",
+  );
+  check(
+    roundTrip < EVENT_WINDOW_MS,
+    "the round trip is inside the event list's window",
+    `the round trip took ${roundTrip}ms`,
+  );
+  console.log(`     time ${roundTrip}ms round trip, the event list is fresh for ${EVENT_WINDOW_MS}ms`);
+
+  const gone = await waitForAppointmentIn(page, day, title, false);
+  check(
+    gone,
+    "the deleted appointment is gone from the day's Appointments box",
+    "the box still carries the title",
+  );
+  await shot(page, "1440-calendar-appointment-deleted");
+
+  // The app asks for the task it just deleted: the delete
+  // invalidates the task list, and the detail of the task that is
+  // gone answers 404. That is the app's own doing, and the check
+  // above is about the calendar.
+  checkClean(app, "the deleted appointment leaves the day's box", [
+    `${new URL(page.url()).origin}/api/v1/productivity${taskHref}`,
+    "Failed to load resource",
+  ]);
   await app.close();
 }
 

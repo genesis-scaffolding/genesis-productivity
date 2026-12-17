@@ -3,16 +3,26 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { queryKeys } from "./keys";
-import { useCreateTask } from "./mutations";
+import {
+  useBatchDeleteTasks,
+  useBatchUpdateTasks,
+  useCancelSeries,
+  useCreateTask,
+  useDeleteTask,
+  useUpdateSeries,
+  useUpdateTask,
+} from "./mutations";
 import type { CollectionPage, EventOut, TaskOut } from "./types";
 
 /**
- * The create of a task.
+ * The task mutations and the calendar's event list.
  *
  * A task with a scheduled start is an appointment: it keeps a shadow
- * VEVENT, and the calendar's day cards are fed by the event list. So
- * the create has to invalidate the event list as well, or the new
- * appointment does not land in the box it was created from.
+ * VEVENT, and the calendar's day cards are fed by the event list. The
+ * event list is a cache of its own, so every mutation that can create,
+ * move or remove an appointment has to invalidate it. Without that the
+ * calendar keeps the old appointments until the cache happens to
+ * refetch.
  */
 
 const CREATED: TaskOut = {
@@ -39,6 +49,11 @@ function jsonResponse(body: unknown): Response {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** The answer of a delete: 204, and no body. */
+function noContentResponse(): Response {
+  return new Response(null, { status: 204 });
 }
 
 afterEach(() => {
@@ -80,6 +95,126 @@ describe("the create of a task", () => {
 
     // The event list is stale now, so the calendar's day cards refetch
     // and show the new appointment.
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the update of a task", () => {
+  it("invalidates the event list, so a rescheduled appointment moves between the days", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(CREATED)),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useUpdateTask(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      uid: "t-9",
+      body: { scheduled_start: "2026-12-16T09:00" },
+    });
+
+    // The appointment moved, so the calendar's day cards refetch and
+    // show it on the new day.
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the delete of a task", () => {
+  it("invalidates the event list, so the appointment of the deleted task is gone", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => noContentResponse()),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useDeleteTask(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync("t-9");
+
+    // The appointment is gone, so the calendar's day cards refetch and
+    // no longer carry it.
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the batch update of tasks", () => {
+  it("invalidates the event list, so a rescheduled appointment moves between the days", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [CREATED], errors: [] })),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useBatchUpdateTasks(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      items: [{ uid: "t-9", scheduled_start: "2026-12-16T09:00" }],
+    });
+
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the batch delete of tasks", () => {
+  it("invalidates the event list, so the appointments of the deleted tasks are gone", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: ["t-9"], errors: [] })),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useBatchDeleteTasks(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync(["t-9"]);
+
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the update of a series", () => {
+  it("invalidates the event list, so the appointments of the occurrences follow the edit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [CREATED], errors: [] })),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useUpdateSeries(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      uid: "r-1",
+      body: { scheduled_start: "2026-12-16T09:00" },
+    });
+
+    await waitFor(() => {
+      expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the cancel of a series", () => {
+  it("invalidates the event list, so the appointments of the cancelled occurrences are gone", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], errors: [] })),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useCancelSeries(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync("r-1");
+
     await waitFor(() => {
       expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
     });

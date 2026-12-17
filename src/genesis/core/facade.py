@@ -464,11 +464,7 @@ class Facade:
             # out of that day's completed count: mark that day dirty
             # before the write erases the timestamp.
             existing = self.caldav.get_task(uid)
-            if (
-                existing is not None
-                and existing.status == TaskStatus.COMPLETED
-                and existing.completed_at is not None
-            ):
+            if existing is not None and existing.status == TaskStatus.COMPLETED and existing.completed_at is not None:
                 self._mark_stats_dirty_safely(existing.completed_at)
 
         updated = self.caldav.update_task(uid, update)

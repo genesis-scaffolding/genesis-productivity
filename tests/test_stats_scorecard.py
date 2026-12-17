@@ -166,9 +166,17 @@ def test_week_late_start_days_count_work_days_after_eight() -> None:
     # is late by 60 minutes; one that starts at 08:00 is not late.
     rows = _range_rows(TODAY - timedelta(days=4), TODAY)
     # Friday (today): starts 09:00 -> late, lag 60.
-    rows[TODAY] = DayRow(day=TODAY, minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.WORK: 30 * 60.0}, first_work_session_start="09:00")
+    rows[TODAY] = DayRow(
+        day=TODAY,
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.WORK: 30 * 60.0},
+        first_work_session_start="09:00",
+    )
     # Thursday: starts 08:00 -> not late.
-    rows[TODAY - timedelta(days=1)] = DayRow(day=TODAY - timedelta(days=1), minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.WORK: 30 * 60.0}, first_work_session_start="08:00")
+    rows[TODAY - timedelta(days=1)] = DayRow(
+        day=TODAY - timedelta(days=1),
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.WORK: 30 * 60.0},
+        first_work_session_start="08:00",
+    )
     sc = compute_scorecard(rows, today=TODAY)
     assert sc.week.late_start_days == 1
     # The average spans both work days with a session: Friday lag 60, Thursday
@@ -204,12 +212,18 @@ def test_month_normalises_by_work_days() -> None:
 def test_month_family_floor() -> None:
     # 120 family minutes over the month meets the floor; 60 does not.
     row = _row(TODAY, minutes=0, cat=TimeLogCategory.FAMILY)
-    row = DayRow(day=TODAY, minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 120 * 60.0})
+    row = DayRow(
+        day=TODAY,
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 120 * 60.0},
+    )
     sc = compute_scorecard(_single(row), today=TODAY)
     assert sc.month.family_minutes == pytest.approx(120.0)
     assert sc.month.family_level == "met"
 
-    row2 = DayRow(day=TODAY, minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 60 * 60.0})
+    row2 = DayRow(
+        day=TODAY,
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 60 * 60.0},
+    )
     sc2 = compute_scorecard(_single(row2), today=TODAY)
     assert sc2.month.family_level == "missed"
 

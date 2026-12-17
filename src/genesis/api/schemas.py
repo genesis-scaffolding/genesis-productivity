@@ -32,7 +32,7 @@ from typing import Annotated, Any, ClassVar
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 from ..category.enums import TimeLogCategory
-from ..entities import ProjectStatus, TaskStatus
+from ..entities import ProjectStatus, TaskStatus, TimeLogMode, TimeLogStatus
 from ..journal.facade import EntryType
 from ..profile import ProfileTarget
 from .patch import PatchBody
@@ -618,16 +618,11 @@ class JournalPeriodOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class TimeLogMode(StrEnum):
-    COUNTDOWN = "countdown"
-    COUNTUP = "countup"
-
-
-class TimeLogStatus(StrEnum):
-    NEEDS_ACTION = "needs-action"
-    IN_PROGRESS = "in-progress"
-    COMPLETED = "completed"
-    CANCELED = "canceled"
+# The wire enums are the entity enums: StrEnum subclasses compare by
+# value, so the domain's TimeLogMode / TimeLogStatus serialize to the
+# same wire strings and no second declaration is kept here (two
+# distinct enum classes with the same name are not interchangeable in
+# type checking).
 
 
 class TimeLogEntryOut(BaseModel):
@@ -811,13 +806,15 @@ class KpisOut(BaseModel):
     session_count: int
     avg_minutes: float
     tasks_touched: int
-    minutes_by_category: dict[TimeLogCategory, float]
+    #: Minutes per category, keyed by the category's wire string.
+    minutes_by_category: dict[str, float]
 
 
 class DailyPointOut(BaseModel):
     day: datetime.date
     minutes: float
-    minutes_by_category: dict[TimeLogCategory, float]
+    #: Minutes per category, keyed by the category's wire string.
+    minutes_by_category: dict[str, float]
 
 
 class ByTaskOut(BaseModel):

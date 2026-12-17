@@ -147,9 +147,7 @@ def _row_to_dict(row: DayRow) -> dict:
         "session_count": row.session_count,
         "countdown_session_count": row.countdown_session_count,
         "countup_session_count": row.countup_session_count,
-        "minutes_by_category": {
-            cat.value: row.minutes_by_category.get(cat, 0.0) for cat in TimeLogCategory
-        },
+        "minutes_by_category": {cat.value: row.minutes_by_category.get(cat, 0.0) for cat in TimeLogCategory},
         "on_window_seconds": row.on_window_seconds,
         "off_window_seconds": row.off_window_seconds,
         "first_work_session_start": row.first_work_session_start,
@@ -446,9 +444,7 @@ def _roll_row(day: date, entries: list[TimeLogEntry], tasks: list[Task], etag: s
         if t.status not in (TaskStatus.COMPLETED, TaskStatus.CANCELED)
         and (t.created is None or to_local(t.created).date() <= day)
     ]
-    open_ages = sorted(
-        (day - to_local(t.created).date()).days for t in open_tasks if t.created is not None
-    )
+    open_ages = sorted((day - to_local(t.created).date()).days for t in open_tasks if t.created is not None)
 
     return DayRow(
         day=day,
@@ -572,12 +568,7 @@ def days_for_window(
     cursor = start
     while cursor < end:
         row = load_row(data_dir, cursor)
-        if (
-            cursor == now_day
-            or row is None
-            or row.dirty
-            or row.collection_etag != current_etag
-        ):
+        if cursor == now_day or row is None or row.dirty or row.collection_etag != current_etag:
             stale.append(cursor)
         else:
             result[cursor] = row

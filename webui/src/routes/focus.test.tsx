@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActiveSession } from "@/api/types";
 import { ToastProvider } from "@/providers/toast-provider";
@@ -116,6 +116,21 @@ function stubFetch(sessions: ActiveSession[] = [], fields: unknown[] = []) {
   vi.stubGlobal("fetch", fetchMock);
   return calls;
 }
+
+beforeEach(() => {
+  // jsdom does not implement `HTMLMediaElement.play()`, and the
+  // overlay asks for the music as soon as it is up (ADR-048).
+  Object.defineProperty(HTMLMediaElement.prototype, "play", {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => Promise.resolve()),
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, "pause", {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -548,5 +563,77 @@ describe("the overlay's background", () => {
       expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
     });
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+/** A music field of the configuration document (ADR-048). */
+function musicField(path: string, value: string) {
+  return {
+    path,
+    section: "focus",
+    key: path.replace("focus.", ""),
+    label: "Focus music",
+    type: "music",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+    options: [
+      { value: "/music/focus-flow.mp3", label: "Focus Flow" },
+      { value: "/music/night-hum.mp3", label: "Night Hum" },
+    ],
+  };
+}
+
+/**
+ * The overlay's music.
+ *
+ * The track the account has chosen, read from the configuration
+ * document, and gone with the overlay (ADR-048).
+ */
+describe("the overlay's music", () => {
+  it("plays the track the document reports", async () => {
+    stubFetch([RUNNING_SESSION], [musicField("focus.music_track", "/music/night-hum.mp3")]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    const audio = document.querySelector("audio");
+    expect(audio?.getAttribute("src")).toBe("/music/night-hum.mp3");
+    expect(audio?.loop).toBe(true);
+  });
+
+  it("is silent when the document reports no track", async () => {
+    stubFetch([RUNNING_SESSION], [musicField("focus.music_track", "")]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(document.querySelector("audio")).toBeNull();
+  });
+
+  it("is gone when the overlay is", async () => {
+    const user = userEvent.setup();
+    stubFetch([RUNNING_SESSION], [musicField("focus.music_track", "/music/night-hum.mp3")]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(document.querySelector("audio")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Close the fullscreen view" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
+    });
+    expect(document.querySelector("audio")).toBeNull();
   });
 });

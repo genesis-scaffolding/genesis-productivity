@@ -7,6 +7,7 @@ import {
   countdownProgress,
   elapsedSeconds,
   focusBackgroundUrl,
+  focusMusicTrack,
   formatClock,
   minutesToNextMilestone,
   remainingSeconds,
@@ -172,5 +173,43 @@ describe("the focus background", () => {
     expect(focusBackgroundUrl({}, "work")).toBe("");
     expect(focusBackgroundUrl({ "focus.background_url": "" }, "work")).toBe("");
     expect(focusBackgroundUrl({ "focus.background_work": "" }, "work")).toBe("");
+  });
+});
+
+/**
+ * The music of a focus session.
+ *
+ * The account's choice, read from the configuration document the way
+ * the background is (ADR-048). There is no built-in default: an
+ * account that has chosen no track has silence.
+ */
+describe("the focus music", () => {
+  const OPTIONS = [
+    { value: "/music/focus-flow.mp3", label: "Focus Flow" },
+    { value: "/music/deep-rain.mp3", label: "Deep Rain" },
+    { value: "/music/night-hum.mp3", label: "Night Hum" },
+  ];
+
+  it("returns the track and the name the catalogue gives it", () => {
+    const values = { "focus.music_track": "/music/night-hum.mp3" };
+
+    expect(focusMusicTrack(values, OPTIONS)).toEqual({
+      url: "/music/night-hum.mp3",
+      label: "Night Hum",
+    });
+  });
+
+  it("is silent when the account has chosen no track", () => {
+    expect(focusMusicTrack({}, OPTIONS)).toEqual({ url: "", label: "" });
+    expect(focusMusicTrack({ "focus.music_track": "" }, OPTIONS)).toEqual({ url: "", label: "" });
+  });
+
+  it("keeps a track the catalogue does not know as its own label", () => {
+    const values = { "focus.music_track": "https://example.com/track.mp3" };
+
+    expect(focusMusicTrack(values, OPTIONS)).toEqual({
+      url: "https://example.com/track.mp3",
+      label: "https://example.com/track.mp3",
+    });
   });
 });

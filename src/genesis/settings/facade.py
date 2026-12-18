@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..assets import BUILTIN_BACKGROUNDS, BUILTIN_CATEGORY_BACKGROUNDS
+from ..assets import BUILTIN_BACKGROUNDS, BUILTIN_CATEGORY_BACKGROUNDS, BUILTIN_MUSIC
 from ..category.enums import TimeLogCategory
 from ..configs import (
     DEFAULT_MATERIALIZED_FUTURE_COUNT,
@@ -49,11 +49,21 @@ from ..onboarding.state import (
     resolve_decision,
     section_from_decision,
 )
-from .validation import validate_focus_background_url, validate_ntfy_topic, validate_ntfy_url
+from .validation import (
+    validate_focus_background_url,
+    validate_focus_music_track,
+    validate_ntfy_topic,
+    validate_ntfy_url,
+)
 
 RECURRENCE_COUNT_ENV_VAR = "GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT"
 
 FOCUS_BACKGROUND_URL_ENV_VAR = "GENESIS__FOCUS__BACKGROUND_URL"
+
+FOCUS_MUSIC_TRACK_ENV_VAR = "GENESIS__FOCUS__MUSIC_TRACK"
+
+FOCUS_MUSIC_TRACK_KEY = "music_track"
+"""The key of the music track in the ``focus`` section."""
 
 FOCUS_BACKGROUND_KEY = "background_url"
 """The key of the default background in the ``focus`` section."""
@@ -128,6 +138,11 @@ BACKGROUND_OPTIONS: tuple[ConfigOption, ...] = tuple(
 )
 """The choices a background field offers: the app's own images."""
 
+MUSIC_OPTIONS: tuple[ConfigOption, ...] = tuple(
+    ConfigOption(value=option.value, label=option.label) for option in BUILTIN_MUSIC
+)
+"""The choices a music field offers: the app's own tracks (ADR-048)."""
+
 
 @dataclass(frozen=True)
 class ConfigField:
@@ -138,7 +153,8 @@ class ConfigField:
         section: The section the field belongs to, e.g. ``ntfy``.
         key: The key inside the section, e.g. ``url``.
         label: The human-readable name of the field.
-        type: ``string``, ``integer``, ``boolean`` or ``background``.
+        type: ``string``, ``integer``, ``boolean``, ``background``
+            or ``music``.
         value: The effective value: what the app uses right now,
             after the layers are resolved.
         stored: The value in the user's configuration file, or
@@ -154,7 +170,7 @@ class ConfigField:
             the settings page's generic field. Empty when the field
             needs no help.
         options: The choices the field offers, for a field of type
-            ``background``. Empty for every other field.
+            ``background`` or ``music``. Empty for every other field.
     """
 
     path: str
@@ -298,6 +314,18 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
             "Leave it unset for the gradient. A custom image is best about 2560px wide, "
             "roughly 2x the screen."
         ),
+    },
+    # The music the fullscreen focus overlay loops while it is up
+    # (ADR-048). There is no built-in default track: an unset track
+    # means silence, and the account opts in.
+    "focus.music_track": {
+        "section": "focus",
+        "key": FOCUS_MUSIC_TRACK_KEY,
+        "label": "Focus music",
+        "type": "music",
+        "env_var": FOCUS_MUSIC_TRACK_ENV_VAR,
+        "clearable": True,
+        "help": ("The music the fullscreen focus overlay loops while it is up. Leave it unset for silence."),
     },
 }
 
@@ -528,6 +556,7 @@ class SettingsFacade:
         default_topic = default_ntfy_topic(self.user)
         count_value, count_source = self._recurrence_count(stored_recurrence)
         background_url, background_source = self._focus_background(stored_focus)
+        music_track, music_source = self._focus_music_track(stored_focus)
 
         values: dict[str, ConfigField] = {
             "ntfy.url": ConfigField(
@@ -666,6 +695,20 @@ class SettingsFacade:
                 help=str(_FIELD_SPECS["focus.background_url"]["help"]),
                 options=BACKGROUND_OPTIONS,
             ),
+            "focus.music_track": ConfigField(
+                path="focus.music_track",
+                section="focus",
+                key=FOCUS_MUSIC_TRACK_KEY,
+                label="Focus music",
+                type="music",
+                value=music_track,
+                stored=stored_focus.get(FOCUS_MUSIC_TRACK_KEY),
+                source=music_source,
+                env_var=FOCUS_MUSIC_TRACK_ENV_VAR,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.music_track"]["help"]),
+                options=MUSIC_OPTIONS,
+            ),
         }
         # The category backgrounds, one field each, generated from the
         # enum of categories (ADR-045).
@@ -715,6 +758,25 @@ class SettingsFacade:
             url = stored_focus[FOCUS_BACKGROUND_KEY]
             if isinstance(url, str) and url != "":
                 return url, ConfigSource.YAML
+        return "", ConfigSource.DEFAULT
+
+    @staticmethod
+    def _focus_music_track(stored_focus: Mapping[str, Any]) -> tuple[str, ConfigSource]:
+        """Return the music track and the layer it came from.
+
+        The layers are environment -> YAML -> nothing (ADR-048).
+        There is no built-in default track: an unset track means
+        silence, and the account opts in. An empty value in a layer
+        counts as unset, the rule every other field of the document
+        follows.
+        """
+        env_track = os.environ.get(FOCUS_MUSIC_TRACK_ENV_VAR)
+        if env_track is not None and env_track != "":
+            return env_track, ConfigSource.ENVIRONMENT
+        if FOCUS_MUSIC_TRACK_KEY in stored_focus:
+            track = stored_focus[FOCUS_MUSIC_TRACK_KEY]
+            if isinstance(track, str) and track != "":
+                return track, ConfigSource.YAML
         return "", ConfigSource.DEFAULT
 
     @staticmethod
@@ -842,6 +904,10 @@ class SettingsFacade:
             if not isinstance(value, str):
                 raise ConfigFieldError(f"{path} must be a string")
             return _validated(validate_focus_background_url, value)
+        if kind == "music":
+            if not isinstance(value, str):
+                raise ConfigFieldError(f"{path} must be a string")
+            return _validated(validate_focus_music_track, value)
         if kind == "integer":
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ConfigFieldError(f"{path} must be an integer")

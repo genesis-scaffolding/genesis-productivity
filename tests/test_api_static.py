@@ -18,6 +18,7 @@ from genesis.api.static import (
     API_PREFIXES,
     CONTENT_SECURITY_POLICY,
     register_backgrounds,
+    register_music,
     register_spa,
 )
 
@@ -198,6 +199,83 @@ def test_the_real_app_carries_the_policy_on_a_background() -> None:
 
     assert response.status_code == 404
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+
+
+# ---------------------------------------------------------------------------
+# The music mount (ADR-048)
+# ---------------------------------------------------------------------------
+
+
+def test_the_music_mount_serves_a_track(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own tracks are a static resource of the app's own."""
+    music = tmp_path / "music"
+    music.mkdir()
+    (music / "night-hum.mp3").write_bytes(b"ID3\x03\x00\x00\x00")
+    monkeypatch.setenv("GENESIS_MUSIC_DIR", str(music))
+
+    app = FastAPI()
+    register_music(app)
+    client = TestClient(app)
+
+    response = client.get("/music/night-hum.mp3")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("audio/mpeg")
+
+
+def test_the_music_mount_is_not_shadowed_by_the_spa(dist: Path) -> None:
+    """The mount comes first, so the SPA's catch-all never answers for it."""
+    app = FastAPI()
+    register_music(app)
+    register_spa(app, dist_dir=dist)
+    client = TestClient(app)
+
+    response = client.get("/music/nope.mp3")
+
+    assert response.status_code == 404
+    assert "shell" not in response.text
+
+
+def test_a_missing_music_directory_answers_404(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deployment without the tracks answers 404, not a 500.
+
+    A missing track is a silent overlay, not a page error.
+    """
+    monkeypatch.setenv("GENESIS_MUSIC_DIR", str(tmp_path / "not-there"))
+
+    app = FastAPI()
+    register_music(app)
+    client = TestClient(app)
+
+    response = client.get("/music/night-hum.mp3")
+
+    assert response.status_code == 404
+
+
+def test_the_policy_rides_on_a_music_response(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every response the app serves carries the policy, the track too."""
+    music = tmp_path / "music"
+    music.mkdir()
+    (music / "night-hum.mp3").write_bytes(b"ID3\x03\x00\x00\x00")
+    monkeypatch.setenv("GENESIS_MUSIC_DIR", str(music))
+
+    with TestClient(create_app()) as client:
+        response = client.get("/music/night-hum.mp3")
+
+    assert response.status_code == 200
+    assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+
+
+def test_the_policy_keeps_the_media_of_the_apps_own_origin() -> None:
+    """The bundled tracks need no relaxation of the policy.
+
+    There is no ``media-src``, so ``default-src 'self'`` governs
+    the media: a track of the app's own origin loads and a remote one
+    does not. A relaxation is a deliberate act, and this pins it.
+    """
+    assert "media-src" not in CONTENT_SECURITY_POLICY
+    default_src = CONTENT_SECURITY_POLICY.split("default-src")[1].split(";")[0]
+    assert default_src.strip() == "'self'"
 
 
 def test_the_spa_routes_do_not_collide_with_the_api_paths() -> None:

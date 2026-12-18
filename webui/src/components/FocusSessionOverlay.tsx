@@ -9,12 +9,17 @@ import { formatClock, sessionLabel, sessionSeconds } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
 
 import { FocusOverlayBackground } from "./FocusOverlayBackground";
+import { FocusMusic } from "./FocusMusic";
 
 export interface FocusSessionOverlayProps {
   /** The session the overlay shows: the most recent one, the pill's rule. */
   session: ActiveSession;
   /** The image URL from the user's configuration, or empty for the gradient. */
   imageUrl: string;
+  /** The track URL from the user's configuration, or empty for silence. */
+  musicUrl: string;
+  /** The name of the track, for the button and the media session. */
+  musicLabel: string;
   /** The overlay is closed. Both exits do this: it clears the page's `?fullscreen` parameter. */
   onClose: () => void;
   /** The session was stopped from the overlay, for the page's completion prompt. */
@@ -25,10 +30,12 @@ export interface FocusSessionOverlayProps {
  * The fullscreen focus session overlay.
  *
  * The striking view of the running session: only the clock, the task
- * label and the stop button, on a surface the user can paint. It is
- * the view behind the focus page's `?fullscreen` parameter (ADR-044):
- * the page renders it when the parameter is present and a session is
- * running, and renders nothing otherwise.
+ * label, the stop button and the music button, on a surface the
+ * user can paint. It is the view behind the focus page's
+ * `?fullscreen` parameter (ADR-044): the page renders it when the
+ * parameter is present and a session is running, and renders nothing
+ * otherwise. The music button is ADR-048's fourth thing, and the
+ * music it owns plays for exactly as long as the overlay is up.
  *
  * **The clock runs on the same arithmetic as the card and the pill.**
  * The server's poll says what is running; `useTicker(1_000)` counts
@@ -55,7 +62,14 @@ export interface FocusSessionOverlayProps {
  * does (ADR-039). The stop button and the cross sit off the edges by
  * the safe area insets, the pattern the mobile bars use.
  */
-export function FocusSessionOverlay({ session, imageUrl, onClose, onStopped }: FocusSessionOverlayProps) {
+export function FocusSessionOverlay({
+  session,
+  imageUrl,
+  musicUrl,
+  musicLabel,
+  onClose,
+  onStopped,
+}: FocusSessionOverlayProps) {
   const now = useTicker(1_000);
   const stop = useStopFocusSession();
   const toast = useToast();
@@ -138,6 +152,18 @@ export function FocusSessionOverlay({ session, imageUrl, onClose, onStopped }: F
         >
           {stop.isPending ? "Stopping..." : "Stop session"}
         </Button>
+      </div>
+
+      {/* The music: the bottom left, above the stop button's row so the
+          two controls never collide on a narrow screen, off the
+          screen's edge by the safe area. The component owns the audio
+          element, so the music plays for exactly as long as the
+          overlay is up (ADR-048). */}
+      <div
+        className="absolute left-4 z-10"
+        style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
+      >
+        <FocusMusic url={musicUrl} label={musicLabel} />
       </div>
     </div>
   );

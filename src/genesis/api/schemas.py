@@ -1336,8 +1336,8 @@ class ContactListOut(BaseModel):
 class ConfigOptionOut(BaseModel):
     """One choice of a field.
 
-    A field of type ``background`` carries the app's own images as
-    its choices; every other field carries none.
+    A field of type ``background`` or ``music`` carries the app's own
+    images or tracks as its choices; every other field carries none.
     """
 
     value: str
@@ -1350,6 +1350,10 @@ class ConfigFieldOut(BaseModel):
     The document is a flat list of these, so the settings page can
     render itself generically and a new field needs no new frontend
     code.
+
+    The ``type`` is one of ``string``, ``integer``, ``boolean``,
+    ``background`` or ``music`` (ADR-048). A field of type
+    ``background`` or ``music`` carries its choices in ``options``.
     """
 
     path: str

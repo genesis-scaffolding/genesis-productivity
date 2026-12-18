@@ -52,6 +52,7 @@ function task(
     created: null,
     modified: null,
     recurrence: null,
+  tags: [],
   };
 }
 
@@ -616,7 +617,7 @@ describe("the task table's columns", () => {
   it("keeps a choice the human made", () => {
     window.localStorage.setItem(
       "genesis.tasks.columns",
-      JSON.stringify({ v: 2, columns: ["title", "status"] }),
+      JSON.stringify({ v: 3, columns: ["title", "status"] }),
     );
     renderTable([TASKS["t-1"] as TaskOut]);
 

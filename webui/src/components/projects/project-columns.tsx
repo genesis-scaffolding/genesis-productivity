@@ -4,7 +4,7 @@ import type { ProjectOut } from "@/api/types";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Column } from "@/components/table/DataTable";
 import { dueLabel, formatDayLabel } from "@/lib/format";
-import { splitProjectName } from "@/lib/project";
+import { projectPills, splitProjectName } from "@/lib/project";
 import { PROJECT_STATUSES, statusLabel, statusTone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -63,14 +63,18 @@ export function buildProjectColumns(options: ProjectColumnOptions = {}): Array<C
       cardHeading: true,
       cardHref: openHref ? (project) => openHref(project) : undefined,
       render: (project) => {
-        const { prefix, label } = splitProjectName(project.name);
+        const { label } = splitProjectName(project.name);
+        const pills = projectPills(project);
         return (
           <span className="flex min-w-0 items-center gap-1" title={project.name}>
-            {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
-                {prefix}
+            {pills.map((pill) => (
+              <span
+                key={pill}
+                className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted"
+              >
+                {pill}
               </span>
-            ) : null}
+            ))}
             {openHref ? (
               <Link
                 to={openHref(project)}
@@ -87,14 +91,18 @@ export function buildProjectColumns(options: ProjectColumnOptions = {}): Array<C
       // The card has the whole width for the name, so it wraps there
       // instead of being cut off.
       cardRender: (project) => {
-        const { prefix, label } = splitProjectName(project.name);
+        const { label } = splitProjectName(project.name);
+        const pills = projectPills(project);
         return (
           <span className="flex min-w-0 flex-wrap items-center gap-1">
-            {prefix ? (
-              <span className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted">
-                {prefix}
+            {pills.map((pill) => (
+              <span
+                key={pill}
+                className="shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted"
+              >
+                {pill}
               </span>
-            ) : null}
+            ))}
             <span className="min-w-0 break-words font-medium whitespace-normal text-ink">{label}</span>
           </span>
         );

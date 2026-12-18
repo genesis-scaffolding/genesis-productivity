@@ -62,7 +62,7 @@ const PREVIOUS_DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
 ];
 
 /** The version of the stored format. The old one was a bare array. */
-const COLUMN_STORAGE_VERSION = 2;
+const COLUMN_STORAGE_VERSION = 3;
 
 /** True when two column sets hold the same ids. */
 function sameColumns(left: TaskColumnId[], right: TaskColumnId[]): boolean {

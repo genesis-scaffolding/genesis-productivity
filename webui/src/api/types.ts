@@ -265,6 +265,14 @@ export interface TaskOut {
   created: string | null;
   modified: string | null;
   recurrence: TaskRecurrence | null;
+  /**
+   * The free-form tags of the task (ADR-048).
+   *
+   * The system owns no vocabulary: a tag is a string the writers
+   * chose. The backlog-state select of the SPA reads and writes the
+   * state tag of the containing project, and nothing else does.
+   */
+  tags: string[];
 }
 
 /** One project. `GET /api/v1/productivity/projects/{uid}`. */
@@ -277,7 +285,61 @@ export interface ProjectOut {
   deadline: string | null;
   created: string | null;
   modified: string | null;
+  /**
+   * The free-form tags of the project (ADR-048).
+   *
+   * The legacy name prefix (`[genesis] ...`) stays a display
+   * fallback for projects that were never migrated.
+   */
+  tags: string[];
+  /**
+   * The optional backlog designation of the project (ADR-048).
+   *
+   * `null` on an ordinary project. The object is passive: no
+   * transition rules live here; the SPA only renders the states.
+   */
+  backlog: BacklogOut | null;
 }
+
+/** The optional backlog designation of a project (ADR-048). */
+export interface BacklogOut {
+  /** The free-form kind of backlog, e.g. `se`. */
+  type: string;
+  /** The allowed states (phases), free-form. */
+  states: string[];
+}
+
+/**
+ * One activity event of a task or a project (ADR-048).
+ *
+ * The log is append-only: there is no update and no delete. The
+ * lifecycle kinds (`created`, `status_changed`) are recorded by the
+ * system; `progress` and `note` are appended through the API.
+ */
+export interface ActivityEvent {
+  uid: string;
+  kind: ActivityEventKind;
+  text: string;
+  task_id: string | null;
+  project_id: string | null;
+  occurred_at: string;
+  created: string | null;
+}
+
+/** The kinds of an activity event (ADR-048). */
+export type ActivityEventKind = "created" | "status_changed" | "progress" | "note";
+
+/** The kinds a caller may append. The lifecycle kinds are the system's. */
+export type AppendableActivityEventKind = "progress" | "note";
+
+/** The body of the activity event append endpoints. */
+export interface ActivityEventCreateBody {
+  text: string;
+  kind?: AppendableActivityEventKind;
+}
+
+/** The collection envelope of one entity's activity events. */
+export type ActivityEventListOut = CollectionPage<ActivityEvent>;
 
 /**
  * One project, with its task counts and its progress.
@@ -299,6 +361,10 @@ export interface ProjectSummaryOut {
   canceled_tasks: number;
   /** The share of the tasks that are completed, from 0.0 to 1.0. */
   progress: number;
+  /** The free-form tags of the project (ADR-048). */
+  tags: string[];
+  /** The optional backlog designation of the project (ADR-048). */
+  backlog: BacklogOut | null;
 }
 
 /** The body of `POST /api/v1/productivity/projects`. */
@@ -308,6 +374,10 @@ export interface ProjectCreateBody {
   status?: ProjectStatus;
   start_date?: string | null;
   deadline?: string | null;
+  /** The free-form tags of the project (ADR-048). */
+  tags?: string[];
+  /** The optional backlog designation of the project (ADR-048). */
+  backlog?: BacklogOut | null;
 }
 
 /**
@@ -322,6 +392,10 @@ export interface ProjectUpdateBody {
   status?: ProjectStatus | null;
   start_date?: string | null;
   deadline?: string | null;
+  /** The free-form tags of the project. An empty list clears them. */
+  tags?: string[];
+  /** The optional backlog designation. An explicit `null` clears it. */
+  backlog?: BacklogOut | null;
 }
 
 /** One journal entry. `GET /api/v1/productivity/journals/{uid}`. */
@@ -480,6 +554,8 @@ export interface TaskCreateBody {
     materialized_future_count?: number | null;
     end_date?: string | null;
   } | null;
+  /** The free-form tags of the task (ADR-048). */
+  tags?: string[];
 }
 
 /**
@@ -498,6 +574,13 @@ export interface TaskUpdateBody {
   duration_minutes?: number | null;
   priority?: number | null;
   project_id?: string | null;
+  /**
+   * The free-form tags of the task, whole-list replace (ADR-048).
+   *
+   * An empty list clears the tags; `null` is not a clear, the way
+   * every replaceable field behaves: send the list you want.
+   */
+  tags?: string[];
 }
 
 /**

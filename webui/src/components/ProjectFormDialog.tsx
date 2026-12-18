@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ApiError } from "@/api/client";
 import { useCreateProject, useUpdateProject } from "@/api/mutations";
 import type { ProjectOut, ProjectStatus } from "@/api/types";
+import { TagsInput } from "@/components/TagsInput";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,9 +54,17 @@ function ProjectFormBody({
 
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
+  const [tags, setTags] = useState<string[]>(project?.tags ?? []);
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? "needs-action");
   const [startDate, setStartDate] = useState(project?.start_date ?? "");
   const [deadline, setDeadline] = useState(project?.deadline ?? "");
+  // The backlog designation (ADR-048). The checkbox is the switch:
+  // unticked, the designation is off and the payload sends an
+  // explicit null (the API's clear rule). Ticked, the type and the
+  // allowed states become editable.
+  const [isBacklog, setIsBacklog] = useState(project?.backlog !== null && project?.backlog !== undefined);
+  const [backlogType, setBacklogType] = useState(project?.backlog?.type ?? "");
+  const [backlogStates, setBacklogStates] = useState<string[]>(project?.backlog?.states ?? []);
 
   const busy = createProject.isPending || updateProject.isPending;
 
@@ -67,6 +76,13 @@ function ProjectFormBody({
     }
 
     try {
+      // The backlog designation: an explicit null clears it (the
+      // API's convention), a designation carries the type and the
+      // allowed states. An unticked checkbox is an explicit null.
+      const backlog = isBacklog
+        ? { type: backlogType.trim(), states: backlogStates }
+        : null;
+
       if (project) {
         // The patch convention: an absent key is not patched, an
         // explicit `null` clears the field (ADR-038).
@@ -75,9 +91,11 @@ function ProjectFormBody({
           body: {
             name: name.trim(),
             description: description.trim() === "" ? null : description.trim(),
+            tags,
             status,
             start_date: startDate === "" ? null : startDate,
             deadline: deadline === "" ? null : deadline,
+            backlog,
           },
         });
         toast.push(`Updated: ${saved.name}`, "success");
@@ -86,9 +104,11 @@ function ProjectFormBody({
         const created = await createProject.mutateAsync({
           name: name.trim(),
           description: description.trim() === "" ? null : description.trim(),
+          tags,
           status,
           start_date: startDate === "" ? null : startDate,
           deadline: deadline === "" ? null : deadline,
+          backlog,
         });
         toast.push(`Created: ${created.name}`, "success");
         onSaved?.(created);
@@ -119,6 +139,51 @@ function ProjectFormBody({
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="project-form-tags">Tags</Label>
+        <TagsInput
+          id="project-form-tags"
+          tags={tags}
+          onChange={setTags}
+          placeholder="Add a tag, press Enter…"
+          ariaLabel="Add a tag"
+        />
+      </div>
+
+      <div className="space-y-3 rounded-[var(--radius-sm)] border border-line bg-panel-muted/40 p-3">
+        <label className="flex min-h-8 items-center gap-2 text-body">
+          <input
+            type="checkbox"
+            checked={isBacklog}
+            onChange={(event) => setIsBacklog(event.target.checked)}
+          />
+          This project is a backlog.
+        </label>
+        {isBacklog ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="project-form-backlog-type">Backlog type</Label>
+              <Input
+                id="project-form-backlog-type"
+                value={backlogType}
+                placeholder="e.g. se"
+                onChange={(event) => setBacklogType(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="project-form-backlog-states">Allowed states</Label>
+              <TagsInput
+                id="project-form-backlog-states"
+                tags={backlogStates}
+                onChange={setBacklogStates}
+                placeholder="Add a state, press Enter…"
+                ariaLabel="Add a state"
+              />
+            </div>
+          </>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

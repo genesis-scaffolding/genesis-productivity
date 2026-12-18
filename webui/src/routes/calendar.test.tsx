@@ -64,6 +64,7 @@ const TASKS = [
     created: null,
     modified: null,
     recurrence: null,
+  tags: [],
   },
   {
     // A task of another day: the way back of a task names the day it

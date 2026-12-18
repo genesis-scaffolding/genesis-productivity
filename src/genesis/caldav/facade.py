@@ -12,8 +12,9 @@ from datetime import datetime
 from typing import Any, Literal
 
 from ..category.enums import TimeLogCategory
-from . import events, objects, projects, recurrence, tasks, time_log, xp_events
+from . import activity, events, objects, projects, recurrence, tasks, time_log, xp_events
 from .constants import (
+    ACTIVITY_COLLECTION,
     EVENTS_COLLECTION,
     PROJECTS_COLLECTION,
     RECURRENCES_COLLECTION,
@@ -39,6 +40,7 @@ class CalDAVFacade:
     TIME_LOG_COLLECTION: str = TIME_LOG_COLLECTION
     XP_EVENTS_COLLECTION: str = XP_EVENTS_COLLECTION
     RECURRENCES_COLLECTION: str = RECURRENCES_COLLECTION
+    ACTIVITY_COLLECTION: str = ACTIVITY_COLLECTION
 
     def __init__(
         self,
@@ -119,10 +121,12 @@ class CalDAVFacade:
         self,
         status=None,
         search: str | None = None,
+        tag: str | None = None,
+        is_backlog: bool | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ):
-        return projects.list_projects(self, status, search, sort_by, sort_order)
+        return projects.list_projects(self, status, search, tag, is_backlog, sort_by, sort_order)
 
     def update_project(self, uid: str, data):
         return projects.update_project(self, uid, data)
@@ -150,6 +154,7 @@ class CalDAVFacade:
         completed_at_start: datetime | None = None,
         completed_at_end: datetime | None = None,
         series_uid: str | None = None,
+        tag: str | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ):
@@ -163,6 +168,7 @@ class CalDAVFacade:
             completed_at_start,
             completed_at_end,
             series_uid,
+            tag,
             sort_by,
             sort_order,
         )
@@ -385,3 +391,35 @@ class CalDAVFacade:
 
     def delete_xp_event(self, uid: str) -> bool:
         return xp_events.delete_xp_event(self, uid)
+
+    # -------------------------------------------------------------------------
+    # Activity event delegations (ADR-048)
+    # -------------------------------------------------------------------------
+
+    def create_activity_event(self, data):
+        return activity.create_activity_event(self, data)
+
+    def get_activity_event(self, uid: str):
+        return activity.get_activity_event(self, uid)
+
+    def list_activity_events(
+        self,
+        *,
+        task_id: str | None = None,
+        project_id: str | None = None,
+        kind=None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        sort_by: list[str] | None = None,
+        sort_order: str = "desc",
+    ):
+        return activity.list_activity_events(
+            self,
+            task_id=task_id,
+            project_id=project_id,
+            kind=kind,
+            since=since,
+            until=until,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )

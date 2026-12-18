@@ -28,6 +28,9 @@ import icalendar
 
 from ..category.enums import TimeLogCategory
 from ..entities import (
+    ActivityEvent,
+    ActivityEventKind,
+    BacklogSpec,
     Event,
     EventStatus,
     Project,
@@ -131,6 +134,27 @@ def now_utc() -> datetime:
     return datetime.now(UTC)
 
 
+def tags_to_ical(tags: list[str]) -> str:
+    """Join a tag list into one comma-separated X-TAGS value.
+
+    Each tag is trimmed; empty tags are dropped. A tag that itself
+    contains a comma is not representable: tags are free-form short
+    strings and the comma is the encoding's separator (ADR-048).
+    """
+    return ",".join(tag.strip() for tag in tags if tag.strip())
+
+
+def tags_from_ical(value: object) -> list[str]:
+    """Split one comma-separated X-TAGS value into a tag list.
+
+    Empty and whitespace-only entries are dropped.
+    """
+    text = to_str(value)
+    if not text:
+        return []
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
 # -----------------------------------------------------------------------------
 # Calendar document round trip (ADR-036)
 # -----------------------------------------------------------------------------
@@ -176,6 +200,13 @@ def calendar_to_ical(calendar: icalendar.Calendar) -> str:
 
 def project_from_ical(component: icalendar.Component) -> Project:
     """Build a Project entity from a VTODO ical component."""
+    backlog_type = to_str(component.get("x-backlog-type"))
+    backlog = None
+    if backlog_type:
+        backlog = BacklogSpec(
+            type=backlog_type,
+            states=tags_from_ical(component.get("x-backlog-states")),
+        )
     return Project(
         uid=to_str(component.get("uid")) or "",
         name=to_str(component.get("summary")) or "",
@@ -185,6 +216,8 @@ def project_from_ical(component: icalendar.Component) -> Project:
         status=ProjectStatus(to_str(component.get("status")) or ProjectStatus.NEEDS_ACTION.value),
         created=to_datetime(component.get("created")),
         modified=to_datetime(component.get("last-modified")),
+        tags=tags_from_ical(component.get("x-tags")),
+        backlog=backlog,
     )
 
 
@@ -201,6 +234,11 @@ def project_to_ical(project: Project) -> icalendar.Component:
     if project.deadline:
         component.add("due", project.deadline)
     component.add("status", project.status.value)
+    if project.tags:
+        component.add("x-tags", tags_to_ical(project.tags))
+    if project.backlog is not None:
+        component.add("x-backlog-type", project.backlog.type)
+        component.add("x-backlog-states", tags_to_ical(project.backlog.states))
     if project.created:
         component.add("created", project.created)
     if project.modified:
@@ -232,6 +270,7 @@ def task_from_ical(component: icalendar.Component) -> Task:
         recurrence_series_uid=to_str(component.get("x-recurrence-series-id")) or None,
         recurrence_occurrence=to_date(component.get("x-recurrence-occurrence")),
         recurrence_index=to_int(component.get("x-recurrence-index")),
+        tags=tags_from_ical(component.get("x-tags")),
     )
 
 
@@ -268,6 +307,8 @@ def task_to_ical(task: Task) -> icalendar.Component:
         component.add("x-recurrence-occurrence", task.recurrence_occurrence)
     if task.recurrence_index is not None:
         component.add("x-recurrence-index", task.recurrence_index)
+    if task.tags:
+        component.add("x-tags", tags_to_ical(task.tags))
     return component
 
 
@@ -604,6 +645,92 @@ def xp_event_to_ical(event: XpEvent) -> icalendar.Component:
         component.add("created", event.created)
     if event.modified:
         component.add("last-modified", event.modified)
+    return component
+
+
+# -----------------------------------------------------------------------------
+# ActivityEvent (ADR-048)
+# -----------------------------------------------------------------------------
+
+
+def _occurred_at_from_ical(component: icalendar.Component) -> datetime | None:
+    """Return the event's moment at full precision, or None.
+
+    ``X-OCCURRED-AT`` carries the ISO 8601 moment with its
+    microseconds; ``DTSTART`` carries the same moment at the second
+    precision iCalendar stores. The full-precision property wins, and
+    ``DTSTART`` is the fallback for an event written without it.
+    """
+    text = to_str(component.get("x-occurred-at"))
+    if text:
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            if parsed.tzinfo is None:
+                return parsed.replace(tzinfo=UTC)
+            return parsed.astimezone(UTC)
+    return to_datetime(component.get("dtstart"))
+
+
+def activity_event_from_ical(component: icalendar.Component) -> ActivityEvent:
+    """Build an ActivityEvent entity from a VEVENT ical component.
+
+    Required: UID, X-KIND, and a moment (``X-OCCURRED-AT``, else
+    DTSTART). ``text`` falls back to an empty string rather than
+    failing the round trip, the way the XP event's reason does.
+    """
+    uid = to_str(component.get("uid"))
+    kind_str = to_str(component.get("x-kind"))
+    occurred_at = _occurred_at_from_ical(component)
+    if uid is None:
+        raise ValueError("activity_event VEVENT missing UID")
+    if kind_str is None:
+        raise ValueError(f"activity_event VEVENT {uid} is missing X-KIND")
+    if occurred_at is None:
+        raise ValueError(f"activity_event VEVENT {uid} is missing DTSTART")
+    try:
+        kind = ActivityEventKind(kind_str)
+    except ValueError as e:
+        raise ValueError(f"activity_event VEVENT {uid} has invalid X-KIND {kind_str!r}") from e
+    return ActivityEvent(
+        uid=uid,
+        kind=kind,
+        text=to_str(component.get("x-text")) or "",
+        task_id=to_str(component.get("x-task-id")) or None,
+        project_id=to_str(component.get("x-project-id")) or None,
+        occurred_at=occurred_at,
+        created=to_datetime(component.get("created")),
+    )
+
+
+def activity_event_to_ical(event: ActivityEvent) -> icalendar.Component:
+    """Build a VEVENT ical component from an ActivityEvent.
+
+    DTSTART carries the ``occurred_at`` timestamp, at the second
+    precision iCalendar stores; ``X-OCCURRED-AT`` carries the same
+    moment at full precision, so the log's order survives the round
+    trip (ADR-048). SUMMARY is the text so the event is
+    human-readable in a CalDAV viewer. DTEND repeats DTSTART: the
+    event is instantaneous, and the XP event pair does the same.
+    """
+    component = icalendar.Event()
+    component.add("uid", event.uid)
+    component.add("summary", event.text)
+    component.add("dtstart", event.occurred_at)
+    component.add("dtend", event.occurred_at)
+    component.add("x-occurred-at", event.occurred_at.isoformat())
+    component.add("x-kind", event.kind.value)
+    if event.text:
+        component.add("x-text", event.text)
+    if event.task_id:
+        component.add("x-task-id", event.task_id)
+    if event.project_id:
+        component.add("x-project-id", event.project_id)
+    component.add("dtstamp", event.occurred_at)
+    if event.created:
+        component.add("created", event.created)
     return component
 
 

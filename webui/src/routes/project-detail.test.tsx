@@ -36,6 +36,8 @@ const SUMMARY = {
   completed_tasks: 1,
   canceled_tasks: 0,
   progress: 0.25,
+  tags: [],
+  backlog: null,
 };
 
 const TASK = {
@@ -53,6 +55,7 @@ const TASK = {
   created: "2026-09-01T00:00:00.000Z",
   modified: "2026-09-01T00:00:00.000Z",
   recurrence: null,
+    tags: [],
 };
 
 function stubFetch() {
@@ -68,6 +71,9 @@ function stubFetch() {
     }
     if (url.startsWith("/api/v1/productivity/tasks")) {
       return jsonResponse({ items: [TASK], total: 1, offset: 0, limit: 50 });
+    }
+    if (url.includes("/events")) {
+      return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
     }
     return jsonResponse({ detail: "Not Found" }, 404);
   });

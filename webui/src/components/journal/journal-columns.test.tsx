@@ -23,6 +23,8 @@ const PROJECTS: ProjectOut[] = [
     deadline: null,
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   },
 ];
 

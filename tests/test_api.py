@@ -1597,3 +1597,662 @@ def test_the_project_summary_of_an_unknown_project_is_a_404(api_server: TestClie
     )
 
     assert response.status_code == 404, response.text
+
+
+# ---------------------------------------------------------------------------
+# Tags, backlog and activity events (ADR-047)
+# ---------------------------------------------------------------------------
+
+
+def _create_task(client: TestClient, token: str, **fields: object) -> dict[str, object]:
+    response = client.post("/api/v1/productivity/tasks", json={"title": "A task", **fields}, headers=_auth(token))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _task_uid(client: TestClient, token: str, **fields: object) -> str:
+    return str(_create_task(client, token, **fields)["uid"])
+
+
+def _create_project(client: TestClient, token: str, **fields: object) -> dict[str, object]:
+    response = client.post("/api/v1/productivity/projects", json={"name": "A project", **fields}, headers=_auth(token))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_post_task_records_a_created_event(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Recorded")
+
+    events = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    assert events.status_code == 200
+    body = events.json()
+    assert body["total"] == 1
+    created = [e for e in body["items"] if e["kind"] == "created"]
+    assert len(created) == 1
+    assert created[0]["task_id"] == task["uid"]
+
+
+def test_status_transition_records_status_changed(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Moving")
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"status": "in-progress"},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 200
+
+    events = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    kinds = [e["kind"] for e in events.json()["items"]]
+    assert "created" in kinds
+    assert "status_changed" in kinds
+
+
+def test_append_and_read_a_task_event(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Appendable")
+
+    appended = api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "Wrote the migration", "kind": "progress"},
+        headers=_auth(token),
+    )
+    assert appended.status_code == 201, appended.text
+    body = appended.json()
+    assert body["kind"] == "progress"
+    assert body["text"] == "Wrote the migration"
+    assert body["task_id"] == task["uid"]
+
+    listed = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    assert listed.status_code == 200
+    assert any(e["uid"] == body["uid"] for e in listed.json()["items"])
+
+
+def test_append_event_to_missing_task_is_404(api_server: TestClient) -> None:
+    token = _login(api_server)
+    response = api_server.post(
+        "/api/v1/productivity/tasks/t-nope123/events",
+        json={"text": "hello"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 404
+
+
+def test_append_event_with_empty_text_is_422(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Empty")
+    response = api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": ""},
+        headers=_auth(token),
+    )
+    assert response.status_code == 422
+
+
+def test_append_event_with_lifecycle_kind_is_422(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Lifecycle")
+    response = api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "sneaky", "kind": "created"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 422
+
+
+def test_project_events_round_trip(api_server: TestClient) -> None:
+    token = _login(api_server)
+    project = _create_project(api_server, token, name="With events")
+
+    appended = api_server.post(
+        f"/api/v1/productivity/projects/{project['uid']}/events",
+        json={"text": "Kicked off", "kind": "note"},
+        headers=_auth(token),
+    )
+    assert appended.status_code == 201, appended.text
+    assert appended.json()["project_id"] == project["uid"]
+
+    listed = api_server.get(
+        f"/api/v1/productivity/projects/{project['uid']}/events",
+        headers=_auth(token),
+    )
+    assert listed.status_code == 200
+    kinds = [e["kind"] for e in listed.json()["items"]]
+    assert "created" in kinds
+    assert "note" in kinds
+
+
+def test_list_tasks_filters_by_tag(api_server: TestClient) -> None:
+    token = _login(api_server)
+    _create_task(api_server, token, title="Tagged", tags=["se", "ready"])
+    _create_task(api_server, token, title="Untagged")
+
+    response = api_server.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [t["title"] for t in items] == ["Tagged"]
+    assert items[0]["tags"] == ["se", "ready"]
+
+
+def test_recurrent_task_keeps_its_tags(api_server: TestClient) -> None:
+    """A recurrent creation keeps its tags on the first occurrence.
+
+    The recurrence engine builds the first occurrence from the series
+    template, and the template owns no tags (ADR-033), so the tags
+    ride on the write that applies the status (ADR-047).
+    """
+    token = _login(api_server)
+    created = _create_task(
+        api_server,
+        token,
+        title="Recurring tagged",
+        tags=["se", "ready"],
+        assigned_date="2026-11-21",
+        recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+    )
+    assert created["tags"] == ["se", "ready"]
+
+    fetched = api_server.get(f"/api/v1/productivity/tasks/{created['uid']}", headers=_auth(token))
+    assert fetched.status_code == 200
+    assert fetched.json()["tags"] == ["se", "ready"]
+
+    listing = api_server.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert listing.status_code == 200
+    assert [t["uid"] for t in listing.json()["items"]] == [created["uid"]]
+
+
+def test_a_tag_with_a_comma_is_rejected(api_server: TestClient) -> None:
+    """The comma separates the tags in the storage encoding, so a tag
+    that carries one is refused instead of being split in two
+    (ADR-047)."""
+    token = _login(api_server)
+
+    created = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Bad tag", "tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert created.status_code == 422
+    assert "comma" in created.text
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/tasks/{_create_task(api_server, token, title='Patchable')['uid']}",
+        json={"tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 422
+    assert "comma" in patched.text
+
+    project = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "Bad tag", "tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert project.status_code == 422
+    assert "comma" in project.text
+
+
+def test_a_backlog_state_with_a_comma_is_rejected(api_server: TestClient) -> None:
+    """The backlog states ride in the same comma-separated encoding,
+    so a state that carries a comma is refused (ADR-047)."""
+    token = _login(api_server)
+
+    created = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "SE backlog", "backlog": {"type": "se", "states": ["ready,doing"]}},
+        headers=_auth(token),
+    )
+    assert created.status_code == 422
+    assert "comma" in created.text
+
+
+def test_list_projects_filters_by_is_backlog(api_server: TestClient) -> None:
+    token = _login(api_server)
+    _create_project(
+        api_server,
+        token,
+        name="SE backlog",
+        backlog={"type": "se", "states": ["ready", "doing"]},
+    )
+    _create_project(api_server, token, name="Ordinary")
+
+    response = api_server.get("/api/v1/productivity/projects?is_backlog=true", headers=_auth(token))
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [p["name"] for p in items] == ["SE backlog"]
+    assert items[0]["backlog"] == {"type": "se", "states": ["ready", "doing"]}
+
+
+def test_patch_tags_on_task_and_project(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Patchable")
+    project = _create_project(api_server, token, name="Patchable project")
+
+    patched_task = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"tags": ["in-review"]},
+        headers=_auth(token),
+    )
+    assert patched_task.status_code == 200
+    assert patched_task.json()["tags"] == ["in-review"]
+
+    cleared_task = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"tags": []},
+        headers=_auth(token),
+    )
+    assert cleared_task.json()["tags"] == []
+
+    patched_project = api_server.patch(
+        f"/api/v1/productivity/projects/{project['uid']}",
+        json={"tags": ["backlog"]},
+        headers=_auth(token),
+    )
+    assert patched_project.status_code == 200
+    assert patched_project.json()["tags"] == ["backlog"]
+
+
+def test_null_backlog_clears_the_designation(api_server: TestClient) -> None:
+    token = _login(api_server)
+    project = _create_project(
+        api_server,
+        token,
+        name="Temporary backlog",
+        backlog={"type": "se", "states": []},
+    )
+
+    cleared = api_server.patch(
+        f"/api/v1/productivity/projects/{project['uid']}",
+        json={"backlog": None},
+        headers=_auth(token),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["backlog"] is None
+
+
+# ---------------------------------------------------------------------------
+# Integration: tags and activity events against a real Radicale
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_tag_filter_round_trips_through_real_radicale(api_server_real: TestClient) -> None:
+    """The X-TAGS contains push-filter and the client-side exact match
+    work against a real server, including components that carry no
+    X-TAGS property at all."""
+    token = _login(api_server_real)
+
+    tagged = _create_task(api_server_real, token, title="Tagged task", tags=["se", "ready"])
+    untagged = _create_task(api_server_real, token, title="Untagged task")
+
+    listing = api_server_real.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert listing.status_code == 200, listing.text
+    titles = [t["title"] for t in listing.json()["items"]]
+    assert "Tagged task" in titles
+    assert "Untagged task" not in titles
+
+    fetched = api_server_real.get(
+        f"/api/v1/productivity/tasks/{tagged['uid']}",
+        headers=_auth(token),
+    )
+    assert fetched.status_code == 200
+    assert fetched.json()["tags"] == ["se", "ready"]
+
+    assert untagged["uid"]
+
+
+@pytest.mark.integration
+def test_recurrent_task_keeps_its_tags_through_real_radicale(api_server_real: TestClient) -> None:
+    """The tags of a recurrent creation land on the first occurrence
+    and the tag filter finds it, against a real server (ADR-047)."""
+    token = _login(api_server_real)
+
+    created = _create_task(
+        api_server_real,
+        token,
+        title="Recurring tagged",
+        tags=["se", "ready"],
+        assigned_date="2026-11-21",
+        recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+    )
+    assert created["tags"] == ["se", "ready"]
+
+    fetched = api_server_real.get(
+        f"/api/v1/productivity/tasks/{created['uid']}",
+        headers=_auth(token),
+    )
+    assert fetched.status_code == 200
+    assert fetched.json()["tags"] == ["se", "ready"]
+
+    listing = api_server_real.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert listing.status_code == 200, listing.text
+    assert created["uid"] in [t["uid"] for t in listing.json()["items"]]
+
+
+@pytest.mark.integration
+def test_activity_events_round_trip_through_real_radicale(api_server_real: TestClient) -> None:
+    """The activity collection is MKCALENDARed lazily, the created
+    event is recorded, and a manual append reads back. Ordering is
+    pinned by giving the two events explicit, distinct timestamps.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+    token = _login(api_server_real)
+
+    task = _create_task(api_server_real, token, title="Recorded task")
+    task_uid = str(task["uid"])
+
+    # Append manual events with explicit timestamps ahead of the
+    # created event (which is recorded at the wall clock), so the
+    # newest-first order of the log is pinned.
+    from genesis.core.facade import Facade
+
+    real_facade = Facade("default")
+    base = datetime.now(UTC) + timedelta(minutes=1)
+    real_facade.caldav.create_activity_event(
+        ActivityEventCreate(
+            kind=ActivityEventKind.NOTE,
+            text="Decision made",
+            task_id=task_uid,
+            occurred_at=base,
+        )
+    )
+    real_facade.caldav.create_activity_event(
+        ActivityEventCreate(
+            kind=ActivityEventKind.NOTE,
+            text="A later note",
+            task_id=task_uid,
+            occurred_at=base + timedelta(minutes=1),
+        )
+    )
+
+    listed = api_server_real.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert len(items) == 3
+    # Newest first: the two notes, then the automatic created record.
+    assert [e["kind"] for e in items] == ["note", "note", "created"]
+    assert [e["text"] for e in items] == [
+        "A later note",
+        "Decision made",
+        "Task created: Recorded task",
+    ]
+
+
+@pytest.mark.integration
+def test_the_events_of_one_second_keep_their_order(api_server_real: TestClient) -> None:
+    """The log's order survives the server's second precision.
+
+    iCalendar stores DTSTART at second precision, so two events of
+    the same second tie on it. The moment rides at full precision
+    too, and the order is built on that (ADR-047).
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from genesis.core.facade import Facade
+    from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+    token = _login(api_server_real)
+    task = _create_task(api_server_real, token, title="Ordered task")
+    task_uid = str(task["uid"])
+
+    real_facade = Facade("default")
+    base = datetime.now(UTC) + timedelta(minutes=2)
+    real_facade.caldav.create_activity_event(
+        ActivityEventCreate(
+            kind=ActivityEventKind.NOTE,
+            text="First of the pair",
+            task_id=task_uid,
+            occurred_at=base,
+        )
+    )
+    real_facade.caldav.create_activity_event(
+        ActivityEventCreate(
+            kind=ActivityEventKind.NOTE,
+            text="Second of the pair",
+            task_id=task_uid,
+            occurred_at=base + timedelta(milliseconds=1),
+        )
+    )
+
+    listed = api_server_real.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    assert listed.status_code == 200, listed.text
+    texts = [e["text"] for e in listed.json()["items"]]
+    # The two events share their second: the order is the one they
+    # were recorded in, not the one their uids happen to have.
+    assert texts.index("Second of the pair") < texts.index("First of the pair")
+
+
+# ---------------------------------------------------------------------------
+# The creation is not a transition (ADR-047)
+# ---------------------------------------------------------------------------
+
+
+def _events_of(client: TestClient, token: str, uid: str, kind: str = "tasks") -> list[dict]:
+    response = client.get(f"/api/v1/productivity/{kind}/{uid}/events", headers=_auth(token))
+    assert response.status_code == 200, response.text
+    return list(response.json()["items"])
+
+
+def _xp_events(client: TestClient, token: str) -> list[dict]:
+    response = client.get("/api/v1/game/character/xp-events", headers=_auth(token))
+    assert response.status_code == 200, response.text
+    return list(response.json()["items"])
+
+
+def test_a_task_created_completed_earns_no_xp(api_server: TestClient) -> None:
+    """The creation is not a completion: it earns no XP.
+
+    The XP belongs to the transition of a task that exists (ADR-040,
+    ADR-047).
+    """
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Born done", status="completed")
+
+    assert task["status"] == "completed"
+    assert _xp_events(api_server, token) == []
+
+
+def test_a_task_created_with_a_status_records_only_the_creation(api_server: TestClient) -> None:
+    """The log records what happened: a creation, not a transition."""
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Born in progress", status="in-progress")
+
+    kinds = [e["kind"] for e in _events_of(api_server, token, str(task["uid"]))]
+    assert kinds == ["created"]
+
+
+def test_the_recurrent_create_path_records_the_same_events(api_server: TestClient) -> None:
+    """The recurrence path behaves like the plain one."""
+    token = _login(api_server)
+    created = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={
+            "title": "Rent",
+            "assigned_date": "2026-11-21",
+            "status": "in-progress",
+            "recurrence": {"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+        },
+        headers=_auth(token),
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["status"] == "in-progress"
+
+    kinds = [e["kind"] for e in _events_of(api_server, token, str(body["uid"]))]
+    assert kinds == ["created"]
+    assert _xp_events(api_server, token) == []
+
+
+def test_a_project_created_with_a_status_records_only_the_creation(api_server: TestClient) -> None:
+    token = _login(api_server)
+    project = _create_project(api_server, token, name="Born done", status="completed")
+
+    assert project["status"] == "completed"
+    kinds = [e["kind"] for e in _events_of(api_server, token, str(project["uid"]), kind="projects")]
+    assert kinds == ["created"]
+
+
+def test_the_completion_of_an_existing_task_earns_xp(api_server: TestClient) -> None:
+    """The XP stays where it belongs: on the transition."""
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Finished later")
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/tasks/{task['uid']}",
+        json={"status": "completed"},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 200, patched.text
+
+    events = _xp_events(api_server, token)
+    assert len(events) == 1
+
+
+def test_the_completed_project_cascade_records_the_task_transitions(api_server: TestClient) -> None:
+    """The cascade is part of the write, so the tasks get their event."""
+    token = _login(api_server)
+    project = _create_project(api_server, token, name="Closed")
+    task = _create_task(api_server, token, title="Doomed", project_id=project["uid"])
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/projects/{project['uid']}",
+        json={"status": "completed"},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 200, patched.text
+
+    kinds = [e["kind"] for e in _events_of(api_server, token, str(task["uid"]))]
+    assert kinds == ["status_changed", "created"]
+
+
+def test_starting_a_session_records_the_task_transition(api_server: TestClient) -> None:
+    """The task the session is aligned to moves to IN_PROGRESS, and
+    the log says so."""
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Worked on")
+
+    started = api_server.post(
+        "/api/v1/productivity/time_log",
+        json={"label": "deep work", "mode": "countup", "task_id": task["uid"]},
+        headers=_auth(token),
+    )
+    assert started.status_code == 201, started.text
+
+    kinds = [e["kind"] for e in _events_of(api_server, token, str(task["uid"]))]
+    assert kinds == ["status_changed", "created"]
+
+
+# ---------------------------------------------------------------------------
+# The event body and the event list (ADR-047, ADR-038)
+# ---------------------------------------------------------------------------
+
+
+def test_an_event_with_whitespace_text_is_422(api_server: TestClient) -> None:
+    """A record of nothing is no record."""
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Blank")
+
+    response = api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "   "},
+        headers=_auth(token),
+    )
+    assert response.status_code == 422
+
+
+def test_an_event_text_is_trimmed(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Trimmed")
+
+    response = api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "  wrote the migration  "},
+        headers=_auth(token),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["text"] == "wrote the migration"
+
+
+def test_the_event_list_filters_by_text(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Searchable")
+    api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "wrote the migration"},
+        headers=_auth(token),
+    )
+    api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "read the ADR"},
+        headers=_auth(token),
+    )
+
+    response = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events?q=migration",
+        headers=_auth(token),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 1
+    assert body["items"][0]["text"] == "wrote the migration"
+
+
+def test_the_event_list_sorts_by_the_requested_field(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Sortable")
+    api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "second"},
+        headers=_auth(token),
+    )
+    api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "first"},
+        headers=_auth(token),
+    )
+
+    response = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events?sort=text:asc",
+        headers=_auth(token),
+    )
+    assert response.status_code == 200, response.text
+    texts = [e["text"] for e in response.json()["items"]]
+    assert texts == sorted(texts)
+
+
+def test_the_event_list_is_newest_first_by_default(api_server: TestClient) -> None:
+    token = _login(api_server)
+    task = _create_task(api_server, token, title="Ordered")
+    api_server.post(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        json={"text": "later"},
+        headers=_auth(token),
+    )
+
+    response = api_server.get(
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        headers=_auth(token),
+    )
+    assert response.status_code == 200, response.text
+    texts = [e["text"] for e in response.json()["items"]]
+    assert texts == ["later", "Task created: Ordered"]

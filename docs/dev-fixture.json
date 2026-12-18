@@ -33,14 +33,30 @@
       "name": "[genesis] Genesis Productivity",
       "description": "The productivity system itself: the SPA, the API, the CLI.",
       "start": "-30d",
-      "deadline": "+90d"
+      "deadline": "+90d",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "iem",
       "name": "[iem] IEM Review Pipeline",
       "description": "A project whose name is long enough to be truncated in the table's project column, which is where a layout breaks first.",
       "start": "-14d",
-      "deadline": "+60d"
+      "deadline": "+60d",
+      "tags": [
+        "backlog"
+      ],
+      "backlog": {
+        "type": "se",
+        "states": [
+          "idea",
+          "ready",
+          "doing",
+          "in-review",
+          "done"
+        ]
+      }
     },
     {
       "key": "personal",
@@ -69,7 +85,10 @@
       "deadline": "+14d",
       "priority": 8,
       "project": "genesis",
-      "description": "A title long enough to be truncated in the table and to wrap on a card."
+      "description": "A title long enough to be truncated in the table and to wrap on a card.",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "no-dates",
@@ -87,7 +106,10 @@
       "deadline": "-3d",
       "priority": 9,
       "project": "genesis",
-      "description": "Assigned in the past and already late."
+      "description": "Assigned in the past and already late.",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "assigned-past",
@@ -97,7 +119,10 @@
       "deadline": "+30d",
       "priority": 4,
       "project": "genesis",
-      "description": "The row the dashboard's active assignments are made of."
+      "description": "The row the dashboard's active assignments are made of.",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "scheduled",
@@ -108,7 +133,10 @@
       "duration_minutes": 90,
       "priority": 6,
       "project": "genesis",
-      "description": "A scheduled start and a duration: the scheduled column is the widest one."
+      "description": "A scheduled start and a duration: the scheduled column is the widest one.",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "markdown",
@@ -118,7 +146,10 @@
       "deadline": "+7d",
       "priority": 3,
       "project": "iem",
-      "description": "## A heading\n\nSome **bold** text and a [link](https://example.com).\n\n- a list item\n- another one"
+      "description": "## A heading\n\nSome **bold** text and a [link](https://example.com).\n\n- a list item\n- another one",
+      "tags": [
+        "state:doing"
+      ]
     },
     {
       "key": "long-project",
@@ -127,7 +158,10 @@
       "assigned": "today",
       "deadline": "+21d",
       "priority": 5,
-      "project": "iem"
+      "project": "iem",
+      "tags": [
+        "state:idea"
+      ]
     },
     {
       "key": "done",
@@ -136,7 +170,10 @@
       "assigned": "-5d",
       "deadline": "-1d",
       "priority": 2,
-      "project": "genesis"
+      "project": "genesis",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "cancelled",
@@ -145,7 +182,10 @@
       "assigned": "-4d",
       "deadline": "+2d",
       "priority": 1,
-      "project": "genesis"
+      "project": "genesis",
+      "tags": [
+        "personal-system"
+      ]
     },
     {
       "key": "in-progress",

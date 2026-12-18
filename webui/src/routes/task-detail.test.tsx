@@ -31,6 +31,21 @@ const TASK = {
   created: "2026-09-01T00:00:00.000Z",
   modified: "2026-09-01T00:00:00.000Z",
   recurrence: null,
+  tags: [],
+};
+
+/** A project that carries a backlog designation (ADR-048). */
+const BACKLOG_PROJECT = {
+  uid: "p-1",
+  name: "SE backlog",
+  description: null,
+  status: "needs-action",
+  start_date: null,
+  deadline: null,
+  created: "2026-09-01T00:00:00.000Z",
+  modified: "2026-09-01T00:00:00.000Z",
+  tags: ["se"],
+  backlog: { type: "se", states: ["idea", "doing"] },
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -259,6 +274,79 @@ describe("the task detail", () => {
     // day.
     const back = screen.getByRole("link", { name: /Back to the calendar/ });
     expect(back).toHaveAttribute("href", "/calendar?week=2026-12-14&day=2026-12-17");
+  });
+
+  it("shows the task's tags as a fact of the task", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/productivity/tasks/t-1") {
+          return jsonResponse({ ...TASK, tags: ["se", "state:doing"] });
+        }
+        if (url.startsWith("/api/v1/productivity/journals")) {
+          return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+        }
+        if (url.startsWith("/api/v1/productivity/projects")) {
+          return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
+        }
+        if (url.includes("/events")) {
+          return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+        }
+        return jsonResponse({ detail: "Not Found" }, 404);
+      }),
+    );
+
+    renderDetail("/tasks/t-1");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The tags are a row of the facts, the way they are on the
+    // project.
+    expect(screen.getByText("Tags")).toBeInTheDocument();
+    expect(screen.getByText("se")).toBeInTheDocument();
+    expect(screen.getByText("state:doing")).toBeInTheDocument();
+  });
+
+  it("writes a state of your own as a tag", async () => {
+    const patches: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "PATCH") {
+          patches.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return jsonResponse({ ...TASK, project_id: "p-1", tags: ["state:writing"] });
+        }
+        if (url === "/api/v1/productivity/tasks/t-1") {
+          return jsonResponse({ ...TASK, project_id: "p-1" });
+        }
+        if (url.startsWith("/api/v1/productivity/journals")) {
+          return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+        }
+        if (url.startsWith("/api/v1/productivity/projects")) {
+          return jsonResponse({ items: [BACKLOG_PROJECT], total: 1, offset: 0, limit: 500 });
+        }
+        if (url.includes("/events")) {
+          return jsonResponse({ items: [], total: 0, offset: 0, limit: 50 });
+        }
+        return jsonResponse({ detail: "Not Found" }, 404);
+      }),
+    );
+
+    renderDetail("/tasks/t-1");
+
+    // The free entry of the backlog-state select: a state the
+    // project does not name.
+    const input = await screen.findByLabelText("A state of your own");
+    await userEvent.type(input, "writing{enter}");
+
+    await waitFor(() => {
+      expect(patches.length).toBe(1);
+    });
+    expect(patches[0]?.tags).toEqual(["state:writing"]);
   });
 
   it("says so when the task does not exist", async () => {

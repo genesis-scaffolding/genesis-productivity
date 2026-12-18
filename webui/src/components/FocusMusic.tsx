@@ -44,18 +44,38 @@ function isRefusal(error: unknown): boolean {
 }
 
 /**
+ * The state a failed playback leaves the button in.
+ *
+ * Three answers:
+ *
+ * - `NotAllowedError` is the autoplay policy's refusal: the button
+ *   offers to start the music, and that tap is the gesture;
+ * - `AbortError` is the browser's answer when a `pause()` interrupts
+ *   a playback that has not started yet: a deliberate pause is not a
+ *   failure, so the button says the music is off;
+ * - anything else is a failure, and the button says so.
+ */
+function stateForError(error: unknown): MusicState {
+  if (isRefusal(error)) return "blocked";
+  if (error instanceof Error && error.name === "AbortError") return "off";
+  return "failed";
+}
+
+/**
  * The music of the overlay, and the button that says what it is doing.
  *
  * The overlay asks for playback as soon as it is up. A refusal is a
  * state, not a fault: the button offers to start the music, and that
  * click is the gesture the browser's policy wants.
  *
- * The Media Session API is used where the browser has it: the track's
- * name as the metadata, the play and pause handlers wired to the
- * element, and the playback state kept in step. That is what puts
- * the track on the lock screen and on the platform's media keys. The
- * handlers are removed when the overlay goes, so the lock screen
- * never shows a track the app is not playing.
+ * The Media Session API is used where the browser has it, and only
+ * where there is a track to show: the track's name as the metadata,
+ * the play and pause handlers wired to the element, and the playback
+ * state kept in step. That is what puts the track on the lock screen
+ * and on the platform's media keys. The handlers are removed when the
+ * overlay goes, so the lock screen never shows a track the app is
+ * not playing, and an account that has chosen no track leaves the
+ * media session alone entirely.
  */
 export function FocusMusic({ url, label }: FocusMusicProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -67,14 +87,12 @@ export function FocusMusic({ url, label }: FocusMusicProps) {
     try {
       const started = audio.play();
       if (started && typeof started.then === "function") {
-        started
-          .then(() => setState("playing"))
-          .catch((error: unknown) => setState(isRefusal(error) ? "blocked" : "failed"));
+        started.then(() => setState("playing")).catch((error: unknown) => setState(stateForError(error)));
         return;
       }
       setState("playing");
     } catch (error) {
-      setState(isRefusal(error) ? "blocked" : "failed");
+      setState(stateForError(error));
     }
   }, []);
 
@@ -102,7 +120,13 @@ export function FocusMusic({ url, label }: FocusMusicProps) {
   // The media session, where the browser has one. The playback state
   // follows the element, and the handlers are removed with the
   // overlay.
+  //
+  // There is no track, there is no media session: an account that has
+  // chosen nothing must not put a track on the lock screen. The
+  // session is left exactly as it was found.
   useEffect(() => {
+    if (!url) return;
+
     const mediaSession = typeof navigator === "undefined" ? undefined : navigator.mediaSession;
     if (!mediaSession) return;
 
@@ -143,7 +167,7 @@ export function FocusMusic({ url, label }: FocusMusicProps) {
         // The browser does not take the playback state.
       }
     };
-  }, [state, label, play, pause]);
+  }, [url, state, label, play, pause]);
 
   const text = STATE_TEXT[state];
 

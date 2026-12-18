@@ -117,6 +117,38 @@ describe("the focus music", () => {
     expect(plays).toBe(0);
   });
 
+  it("leaves the media session alone when there is no track", async () => {
+    const session = {
+      metadata: null as MediaMetadata | null,
+      playbackState: "none" as MediaSessionPlaybackState,
+      setActionHandler: vi.fn(),
+    };
+    vi.stubGlobal("navigator", { mediaSession: session });
+
+    render(<FocusMusic url="" label="" />);
+
+    await waitFor(() => expect(screen.getByLabelText("Music off")).toBeInTheDocument());
+
+    // No track, no track on the lock screen: the media session is
+    // exactly as the browser left it.
+    expect(session.metadata).toBeNull();
+    expect(session.playbackState).toBe("none");
+    expect(session.setActionHandler).not.toHaveBeenCalled();
+  });
+
+  it("does not show a failure when a deliberate pause aborts the playback", async () => {
+    const aborted = new Error("aborted");
+    aborted.name = "AbortError";
+    playResult = Promise.reject(aborted);
+
+    render(<FocusMusic url="/music/night-hum.mp3" label="Night Hum" />);
+
+    // The browser's answer when a pause interrupts a pending play is
+    // not a failure: the button says the music is off.
+    expect(await screen.findByLabelText("Music off")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Music failed")).toBeNull();
+  });
+
   it("keeps the media session's playback state in step with the element", async () => {
     const handlers = new Map<string, (() => void) | null>();
     const session = {

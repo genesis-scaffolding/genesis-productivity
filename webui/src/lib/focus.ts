@@ -235,3 +235,50 @@ export function focusBackgroundUrl(values: Record<string, unknown>, category: st
   if (typeof fallback === "string" && fallback !== "") return fallback;
   return "";
 }
+
+/**
+ * One choice of the music catalogue.
+ *
+ * The shape of the API's `ConfigOption`, declared here because
+ * `lib/` is a leaf and may not import the API layer.
+ */
+export interface MusicChoice {
+  value: string;
+  label: string;
+}
+
+/**
+ * The music track of a focus session.
+ *
+ * The track is a reference, the app's own path or a remote URL, and
+ * the label is the name the catalogue gives it.
+ */
+export interface FocusMusic {
+  /** The URL of the track. Empty when the account has chosen none. */
+  url: string;
+  /** The name of the track. Empty when the account has chosen none. */
+  label: string;
+}
+
+/**
+ * The music track the fullscreen overlay plays.
+ *
+ * The account's choice, read from the configuration document the way
+ * the background is (ADR-048). There is no built-in default: an
+ * account that has chosen no track has silence, and the overlay is
+ * silent.
+ *
+ * A stored value that is not one of the catalogue's tracks keeps its
+ * own value as its label: a remote track has no name in the
+ * catalogue, and the reference says which one it is.
+ */
+export function focusMusicTrack(
+  values: Record<string, unknown>,
+  options: ReadonlyArray<MusicChoice>,
+): FocusMusic {
+  const stored = values["focus.music_track"];
+  const url = typeof stored === "string" ? stored : "";
+  if (url === "") return { url: "", label: "" };
+  const choice = options.find((option) => option.value === url);
+  return { url, label: choice ? choice.label : url };
+}

@@ -28,13 +28,14 @@ export interface SessionLoginBody {
 export type ConfigSource = "environment" | "yaml" | "default";
 
 /** The type of a configuration field. */
-export type ConfigFieldType = "string" | "integer" | "boolean" | "background";
+export type ConfigFieldType = "string" | "integer" | "boolean" | "background" | "music";
 
 /**
  * One choice of a field.
  *
  * A field of type `background` carries the app's own images as its
- * choices; every other field carries none.
+ * choices, and a field of type `music` the app's own tracks
+ * (ADR-048); every other field carries none.
  */
 export interface ConfigOption {
   value: string;
@@ -63,7 +64,7 @@ export interface ConfigField {
   readonly: boolean;
   /** One line of help for the field, rendered under it. */
   help?: string;
-  /** The choices of a `background` field. Empty for every other field. */
+  /** The choices of a `background` or `music` field. Empty for every other field. */
   options?: ConfigOption[];
 }
 

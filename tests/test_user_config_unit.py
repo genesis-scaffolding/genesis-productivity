@@ -40,6 +40,7 @@ def facade(config_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     monkeypatch.delenv("GENESIS__NTFY__TOPIC", raising=False)
     monkeypatch.delenv("GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT", raising=False)
     monkeypatch.delenv("GENESIS__FOCUS__BACKGROUND_URL", raising=False)
+    monkeypatch.delenv("GENESIS__FOCUS__MUSIC_TRACK", raising=False)
     # The legacy onboarding state file lives under the state home.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     return SettingsFacade(Configs(yaml_path=config_path))
@@ -68,6 +69,7 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.current_step",
         "onboarding.attempts",
         "focus.background_url",
+        "focus.music_track",
         "focus.background_work",
         "focus.background_learning",
         "focus.background_workout",
@@ -483,6 +485,105 @@ def test_an_invalid_focus_background_url_is_rejected(facade: SettingsFacade, con
 def test_an_invalid_category_background_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
     with pytest.raises(ConfigFieldError):
         facade.patch_config({"focus": {"background_work": "not a url"}})
+    assert "focus" not in _raw(config_path)
+
+
+# ---------------------------------------------------------------------------
+# The focus music (ADR-048)
+# ---------------------------------------------------------------------------
+
+
+def test_the_focus_music_track_defaults_to_silence(facade: SettingsFacade) -> None:
+    """There is no built-in default track: an unset track is silence."""
+    field = facade.user_config().field("focus.music_track")
+    assert field is not None
+    assert field.type == "music"
+    assert field.value == ""
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.env_var == "GENESIS__FOCUS__MUSIC_TRACK"
+    assert field.clearable is True
+
+
+def test_the_focus_music_field_offers_the_built_in_tracks(facade: SettingsFacade) -> None:
+    """A music field is a choice: the catalogue travels with it."""
+    field = facade.user_config().field("focus.music_track")
+    assert field is not None
+    assert [option.value for option in field.options] == [
+        "/music/focus-flow.mp3",
+        "/music/deep-rain.mp3",
+        "/music/night-hum.mp3",
+    ]
+    assert [option.label for option in field.options] == [
+        "Focus Flow",
+        "Deep Rain",
+        "Night Hum",
+    ]
+
+
+def test_the_focus_music_track_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"focus": {"music_track": "/music/night-hum.mp3"}})
+    assert _raw(config_path)["focus"]["music_track"] == "/music/night-hum.mp3"
+
+    document = facade.patch_config({"focus": {"music_track": None}})
+    assert "music_track" not in _raw(config_path)["focus"]
+    field = document.field("focus.music_track")
+    assert field is not None
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_a_stored_focus_music_track_reports_the_yaml_layer(facade: SettingsFacade, config_path: Path) -> None:
+    config_path.write_text(yaml.safe_dump({"focus": {"music_track": "/music/deep-rain.mp3"}}))
+
+    field = facade.user_config().field("focus.music_track")
+    assert field is not None
+    assert field.value == "/music/deep-rain.mp3"
+    assert field.stored == "/music/deep-rain.mp3"
+    assert field.source is ConfigSource.YAML
+
+
+def test_an_empty_focus_music_track_counts_as_unset(facade: SettingsFacade, config_path: Path) -> None:
+    """An empty value in a layer is unset: the account has no track."""
+    config_path.write_text(yaml.safe_dump({"focus": {"music_track": ""}}))
+
+    field = facade.user_config().field("focus.music_track")
+    assert field is not None
+    assert field.value == ""
+    assert field.stored == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_the_focus_music_track_environment_override(
+    facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path.write_text(yaml.safe_dump({"focus": {"music_track": "/music/deep-rain.mp3"}}))
+    monkeypatch.setenv("GENESIS__FOCUS__MUSIC_TRACK", "/music/focus-flow.mp3")
+
+    field = facade.user_config().field("focus.music_track")
+    assert field is not None
+    assert field.value == "/music/focus-flow.mp3"
+    assert field.stored == "/music/deep-rain.mp3"
+    assert field.source is ConfigSource.ENVIRONMENT
+
+
+def test_a_remote_focus_music_track_is_accepted(facade: SettingsFacade, config_path: Path) -> None:
+    """The value shape accepts a URL, so a later source needs no new shape."""
+    facade.patch_config({"focus": {"music_track": "https://example.com/night-hum.mp3"}})
+
+    assert _raw(config_path)["focus"]["music_track"] == "https://example.com/night-hum.mp3"
+
+
+def test_an_invalid_focus_music_track_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    for bad in (
+        "not a url",
+        "ftp://p3/track.mp3",
+        "https://no-whitespace.example/a b.mp3",
+        "//elsewhere.example/track.mp3",
+        "/music/../../etc/passwd",
+    ):
+        with pytest.raises(ConfigFieldError):
+            facade.patch_config({"focus": {"music_track": bad}})
     assert "focus" not in _raw(config_path)
 
 

@@ -34,7 +34,7 @@ const TASK = {
   tags: [],
 };
 
-/** A project that carries a backlog designation (ADR-047). */
+/** A project that carries a backlog designation (ADR-048). */
 const BACKLOG_PROJECT = {
   uid: "p-1",
   name: "SE backlog",

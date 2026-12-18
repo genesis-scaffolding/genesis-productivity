@@ -100,7 +100,7 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
     {
       id: "activity",
       title: "Activity",
-      // The activity log (ADR-047): the project's own record of
+      // The activity log (ADR-048): the project's own record of
       // progress, newest first, with an append box.
       content: <ActivityTimeline projectId={project.uid} />,
     },

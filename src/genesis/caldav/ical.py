@@ -139,7 +139,7 @@ def tags_to_ical(tags: list[str]) -> str:
 
     Each tag is trimmed; empty tags are dropped. A tag that itself
     contains a comma is not representable: tags are free-form short
-    strings and the comma is the encoding's separator (ADR-047).
+    strings and the comma is the encoding's separator (ADR-048).
     """
     return ",".join(tag.strip() for tag in tags if tag.strip())
 
@@ -649,7 +649,7 @@ def xp_event_to_ical(event: XpEvent) -> icalendar.Component:
 
 
 # -----------------------------------------------------------------------------
-# ActivityEvent (ADR-047)
+# ActivityEvent (ADR-048)
 # -----------------------------------------------------------------------------
 
 
@@ -711,7 +711,7 @@ def activity_event_to_ical(event: ActivityEvent) -> icalendar.Component:
     DTSTART carries the ``occurred_at`` timestamp, at the second
     precision iCalendar stores; ``X-OCCURRED-AT`` carries the same
     moment at full precision, so the log's order survives the round
-    trip (ADR-047). SUMMARY is the text so the event is
+    trip (ADR-048). SUMMARY is the text so the event is
     human-readable in a CalDAV viewer. DTEND repeats DTSTART: the
     event is instantaneous, and the XP event pair does the same.
     """

@@ -331,7 +331,7 @@ export function useTask(uid: string | undefined) {
 }
 
 /**
- * The activity events of one task (ADR-047).
+ * The activity events of one task (ADR-048).
  *
  * The log changes when the task's status changes (the write records
  * a `status_changed` event) and when a record is appended. Every
@@ -348,7 +348,7 @@ export function useTaskEvents(uid: string | undefined) {
 }
 
 /**
- * The activity events of one project (ADR-047).
+ * The activity events of one project (ADR-048).
  *
  * The log changes when the project's status changes (the write
  * records a `status_changed` event) and when a record is appended.

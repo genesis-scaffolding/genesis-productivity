@@ -3,7 +3,7 @@
 An activity event is a VEVENT stored in the activity collection. They
 are immutable facts about what happened to a task or a project:
 creation, status transitions, and caller-appended progress or notes.
-See ADR-047; the pattern mirrors the XP events of ADR-026.
+See ADR-048; the pattern mirrors the XP events of ADR-026.
 
 Events are append-only: there is no update and no delete. Reads
 support server-side filters by ``X-TASK-ID``, ``X-PROJECT-ID`` and

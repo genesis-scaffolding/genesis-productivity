@@ -508,7 +508,7 @@ export function useUpdateProject() {
 }
 
 /**
- * Append one activity event to a task (ADR-047).
+ * Append one activity event to a task (ADR-048).
  *
  * The log is append-only, so this is the only write the event cache
  * ever sees: on success the task's event query is invalidated and
@@ -527,7 +527,7 @@ export function useAppendTaskEvent() {
 }
 
 /**
- * Append one activity event to a project (ADR-047).
+ * Append one activity event to a project (ADR-048).
  *
  * The project's event query is invalidated and refetches on success.
  */

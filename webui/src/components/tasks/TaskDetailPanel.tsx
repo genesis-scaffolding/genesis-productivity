@@ -93,7 +93,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const assigned = assignedLabel(task.assigned_date);
   const due = dueLabel(task.hard_deadline);
 
-  // The backlog-state select (ADR-047). The designation lives on
+  // The backlog-state select (ADR-048). The designation lives on
   // the project; the task's state is one of its tags. The section is
   // shown only when the containing project carries a designation.
   const backlog = project?.backlog ?? null;
@@ -173,7 +173,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const sections: DetailSection[] = [];
 
   // The backlog-state select, shown only when the containing project
-  // carries a designation (ADR-047). The choice writes one of the
+  // carries a designation (ADR-048). The choice writes one of the
   // task's tags; the system owns no vocabulary and no rules.
   if (backlog) {
     const stateOptions = [...backlog.states];
@@ -295,7 +295,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
     ),
   });
 
-  // The activity log (ADR-047): the automatic lifecycle records and
+  // The activity log (ADR-048): the automatic lifecycle records and
   // the manual progress notes, newest first, with an append box.
   sections.push({
     id: "activity",

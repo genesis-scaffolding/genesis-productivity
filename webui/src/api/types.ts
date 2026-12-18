@@ -266,7 +266,7 @@ export interface TaskOut {
   modified: string | null;
   recurrence: TaskRecurrence | null;
   /**
-   * The free-form tags of the task (ADR-047).
+   * The free-form tags of the task (ADR-048).
    *
    * The system owns no vocabulary: a tag is a string the writers
    * chose. The backlog-state select of the SPA reads and writes the
@@ -286,14 +286,14 @@ export interface ProjectOut {
   created: string | null;
   modified: string | null;
   /**
-   * The free-form tags of the project (ADR-047).
+   * The free-form tags of the project (ADR-048).
    *
    * The legacy name prefix (`[genesis] ...`) stays a display
    * fallback for projects that were never migrated.
    */
   tags: string[];
   /**
-   * The optional backlog designation of the project (ADR-047).
+   * The optional backlog designation of the project (ADR-048).
    *
    * `null` on an ordinary project. The object is passive: no
    * transition rules live here; the SPA only renders the states.
@@ -301,7 +301,7 @@ export interface ProjectOut {
   backlog: BacklogOut | null;
 }
 
-/** The optional backlog designation of a project (ADR-047). */
+/** The optional backlog designation of a project (ADR-048). */
 export interface BacklogOut {
   /** The free-form kind of backlog, e.g. `se`. */
   type: string;
@@ -310,7 +310,7 @@ export interface BacklogOut {
 }
 
 /**
- * One activity event of a task or a project (ADR-047).
+ * One activity event of a task or a project (ADR-048).
  *
  * The log is append-only: there is no update and no delete. The
  * lifecycle kinds (`created`, `status_changed`) are recorded by the
@@ -326,7 +326,7 @@ export interface ActivityEvent {
   created: string | null;
 }
 
-/** The kinds of an activity event (ADR-047). */
+/** The kinds of an activity event (ADR-048). */
 export type ActivityEventKind = "created" | "status_changed" | "progress" | "note";
 
 /** The kinds a caller may append. The lifecycle kinds are the system's. */
@@ -361,9 +361,9 @@ export interface ProjectSummaryOut {
   canceled_tasks: number;
   /** The share of the tasks that are completed, from 0.0 to 1.0. */
   progress: number;
-  /** The free-form tags of the project (ADR-047). */
+  /** The free-form tags of the project (ADR-048). */
   tags: string[];
-  /** The optional backlog designation of the project (ADR-047). */
+  /** The optional backlog designation of the project (ADR-048). */
   backlog: BacklogOut | null;
 }
 
@@ -374,9 +374,9 @@ export interface ProjectCreateBody {
   status?: ProjectStatus;
   start_date?: string | null;
   deadline?: string | null;
-  /** The free-form tags of the project (ADR-047). */
+  /** The free-form tags of the project (ADR-048). */
   tags?: string[];
-  /** The optional backlog designation of the project (ADR-047). */
+  /** The optional backlog designation of the project (ADR-048). */
   backlog?: BacklogOut | null;
 }
 
@@ -554,7 +554,7 @@ export interface TaskCreateBody {
     materialized_future_count?: number | null;
     end_date?: string | null;
   } | null;
-  /** The free-form tags of the task (ADR-047). */
+  /** The free-form tags of the task (ADR-048). */
   tags?: string[];
 }
 
@@ -575,7 +575,7 @@ export interface TaskUpdateBody {
   priority?: number | null;
   project_id?: string | null;
   /**
-   * The free-form tags of the task, whole-list replace (ADR-047).
+   * The free-form tags of the task, whole-list replace (ADR-048).
    *
    * An empty list clears the tags; `null` is not a clear, the way
    * every replaceable field behaves: send the list you want.

@@ -4,7 +4,7 @@ The fixed top-level collections each user has under their CalDAV
 principal. See ADR-012; ``XP_EVENTS_COLLECTION`` is added by ADR-026
 (the life-gamification module), ``RECURRENCES_COLLECTION`` by ADR-033
 (materialized recurrent task series), and ``ACTIVITY_COLLECTION`` by
-ADR-047 (the activity event log).
+ADR-048 (the activity event log).
 """
 
 PROJECTS_COLLECTION = "projects"

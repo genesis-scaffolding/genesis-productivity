@@ -61,7 +61,7 @@ PATCH_DESCRIPTION = (
 
 
 # ---------------------------------------------------------------------------
-# Tag and backlog-state validation (ADR-047)
+# Tag and backlog-state validation (ADR-048)
 # ---------------------------------------------------------------------------
 
 
@@ -170,7 +170,7 @@ JournalWireType = EntryType
 
 
 class BacklogIn(BaseModel):
-    """The backlog designation of a project (ADR-047).
+    """The backlog designation of a project (ADR-048).
 
     ``type`` is the free-form kind of backlog; ``states`` are the
     allowed states (phases). The object is passive: no transition
@@ -624,7 +624,7 @@ class TaskBatchDeleteOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Activity events (ADR-047)
+# Activity events (ADR-048)
 # ---------------------------------------------------------------------------
 
 

@@ -1,7 +1,7 @@
 /**
  * The project's name and its pills.
  *
- * A project may carry tags (ADR-047): free-form strings the writers
+ * A project may carry tags (ADR-048): free-form strings the writers
  * chose, shown as pills. When it has no tags, the legacy name prefix
  * (`[genesis] Genesis Productivity`) stays the display fallback, so
  * an un-migrated project still reads the way it did.

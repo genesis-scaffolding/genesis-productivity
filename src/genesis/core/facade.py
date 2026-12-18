@@ -393,7 +393,7 @@ class Facade:
         applied as part of the creation and not as a second write the
         caller makes: the task was never in another state, so the
         log records the creation and not a status transition, and the
-        creation earns no XP (ADR-047).
+        creation earns no XP (ADR-048).
         """
         task = self.caldav.create_task(data)
         if status is not None and status != TaskStatus.NEEDS_ACTION:
@@ -414,7 +414,7 @@ class Facade:
         ``status`` is the status the new project starts in, applied
         as part of the creation: the project was never in another
         state, so the log records the creation and not a status
-        transition (ADR-047).
+        transition (ADR-048).
         """
         project = self.caldav.create_project(data)
         if status is not None and status != ProjectStatus.NEEDS_ACTION:
@@ -480,7 +480,7 @@ class Facade:
         Exactly one of ``task_id`` / ``project_id`` must be supplied,
         and the entity it names must exist (``ValueError`` otherwise).
         This is the entry point an agent uses instead of appending
-        bullets to a description (ADR-047).
+        bullets to a description (ADR-048).
 
         The text is trimmed: a record that is only whitespace is no
         record (``ValueError``).
@@ -565,14 +565,14 @@ class Facade:
         is applied as part of the creation, the way
         :meth:`create_task` applies it: the log records the creation
         and not a status transition, and the creation earns no XP
-        (ADR-047).
+        (ADR-048).
 
         The tags of the creation land on the current occurrence, the
         one the creation returns. The recurrence engine builds that
         occurrence from the series template, and the template owns no
         tags (ADR-033), so the tags would be dropped without the
         write below. They ride on the same write as the status: one
-        write, one occurrence (ADR-047).
+        write, one occurrence (ADR-048).
         """
         from ..entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
 
@@ -593,7 +593,7 @@ class Facade:
         # The tags are occurrence-owned, so they go on the current
         # occurrence. The series template owns no tags, so the later
         # occurrences of the series carry the series' own tags and
-        # not the first occurrence's (ADR-047).
+        # not the first occurrence's (ADR-048).
         if status is not None and status != TaskStatus.NEEDS_ACTION:
             write = TaskUpdate(status=status, tags=list(data.tags))
         elif data.tags:
@@ -649,7 +649,7 @@ class Facade:
 
         The XP is for the transition, not for the write: a task that
         was already completed does not earn it again, and a task that
-        was created completed never earned it at all (ADR-047).
+        was created completed never earned it at all (ADR-048).
 
         The domain's ``ValueError`` (a write the recurrence series
         owns) propagates: the caller maps it to a 409.
@@ -788,7 +788,7 @@ class Facade:
 
         # Flip aligned task to IN_PROGRESS (mirrors the focus page).
         # The write goes through the domain method, so the task's log
-        # records the transition (ADR-047).
+        # records the transition (ADR-048).
         task = None
         if task_id is not None:
             task = self.caldav.get_task(task_id)

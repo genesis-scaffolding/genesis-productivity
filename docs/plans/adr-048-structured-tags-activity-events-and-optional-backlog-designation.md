@@ -1,7 +1,7 @@
 # Plan for t-6ji11b: support task-as-backlog-item mode better
 
 Branch: `se/t-6ji11b-backlog-mode` (worktree of genesis-productivity).
-ADR: `docs/adr/adr-047-structured-tags-activity-events-and-optional-backlog-designation.md`.
+ADR: `docs/adr/adr-048-structured-tags-activity-events-and-optional-backlog-designation.md`.
 
 ## Goal
 
@@ -220,7 +220,7 @@ before and after, drive interactions, reset, shut down.
   (project, new backlogState), `webui/src/components/` (projects,
   tasks detail panel), `webui/src/routes/` (task-detail,
   project-detail)
-- `docs/adr/adr-047-*.md` (new), `docs/dev-fixture.json`
+- `docs/adr/adr-048-*.md` (new), `docs/dev-fixture.json`
 - No change to: the legacy Streamlit surface (frozen), backup, auth,
   the recurrence layer.
 

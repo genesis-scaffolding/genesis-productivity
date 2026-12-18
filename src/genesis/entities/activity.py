@@ -4,7 +4,7 @@ An activity event is a VEVENT stored in the activity collection. It
 records one fact about a task or a project: its creation, a status
 transition, or a progress/note entry appended by a caller. Events are
 immutable facts ("at T, X happened to E"), with no lifecycle, following
-the XP events pattern (ADR-026) and ADR-047.
+the XP events pattern (ADR-026) and ADR-048.
 
 All datetime fields hold tz-aware UTC datetimes per the project
 convention documented in ``genesis.tz``. Naive input is coerced to

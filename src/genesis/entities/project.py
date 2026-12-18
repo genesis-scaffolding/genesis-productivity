@@ -20,7 +20,7 @@ class ProjectStatus(StrEnum):
 
 
 class BacklogSpec(BaseModel):
-    """The optional backlog designation of a project (ADR-047).
+    """The optional backlog designation of a project (ADR-048).
 
     A passive object: it declares what kind of backlog a project is
     and which states its items may carry. No transition rules, no
@@ -53,7 +53,7 @@ class Project(BaseModel):
         created: When the project was created.
         modified: When the project was last modified.
         tags: Free-form list of short strings. No vocabulary is owned
-            by the system (ADR-047).
+            by the system (ADR-048).
         backlog: The optional backlog designation. None leaves the
             project an ordinary project.
     """

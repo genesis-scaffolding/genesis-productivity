@@ -1,4 +1,4 @@
-# 047. Structured tags, an activity event log, and an optional backlog designation
+# 048. Structured tags, an activity event log, and an optional backlog designation
 
 ## Context
 

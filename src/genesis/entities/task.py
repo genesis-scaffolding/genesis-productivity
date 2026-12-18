@@ -60,7 +60,7 @@ class Task(BaseModel):
         recurrence_index: The zero-based occurrence number within the
             series, or None for an ordinary task.
         tags: Free-form list of short strings. No vocabulary is owned
-            by the system (ADR-047).
+            by the system (ADR-048).
     """
 
     uid: str

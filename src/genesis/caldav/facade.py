@@ -393,7 +393,7 @@ class CalDAVFacade:
         return xp_events.delete_xp_event(self, uid)
 
     # -------------------------------------------------------------------------
-    # Activity event delegations (ADR-047)
+    # Activity event delegations (ADR-048)
     # -------------------------------------------------------------------------
 
     def create_activity_event(self, data):

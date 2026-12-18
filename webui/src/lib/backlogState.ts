@@ -1,5 +1,5 @@
 /**
- * The backlog-state tag of a task (ADR-047).
+ * The backlog-state tag of a task (ADR-048).
  *
  * The backlog designation lives on the project, as a passive
  * `BacklogSpec`: a type and the allowed states. The workflow

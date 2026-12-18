@@ -470,7 +470,7 @@ def create_project(
         ),
         # The status is part of the creation: the project was never
         # in another state, so its log records the creation and not
-        # a status transition (ADR-047).
+        # a status transition (ADR-048).
         status=wire_to_project_status(body.status),
     )
     return _project_to_wire(project)
@@ -752,7 +752,7 @@ def create_task(
     if body.recurrence is not None:
         return _create_recurrent_task(facade, body, data)
     # The facade is the domain method for a task creation: it records
-    # the created activity event alongside the write (ADR-040, ADR-047).
+    # the created activity event alongside the write (ADR-040, ADR-048).
     task = facade.create_task(data, status=wire_to_task_status(body.status))
     return _task_to_wire(task)
 
@@ -764,7 +764,7 @@ def _create_recurrent_task(facade: Facade, body: TaskCreateIn, data: TaskCreate)
     count wins, otherwise the per-user global default applies
     (ADR-033). The facade records the ``created`` activity event for
     the current occurrence, the same event a plain creation gets, and
-    applies the requested status as part of the creation (ADR-047).
+    applies the requested status as part of the creation (ADR-048).
     """
     recurrence = body.recurrence
     assert recurrence is not None
@@ -983,7 +983,7 @@ def update_task(
 
 
 # ---------------------------------------------------------------------------
-# Activity events (ADR-047)
+# Activity events (ADR-048)
 # ---------------------------------------------------------------------------
 
 

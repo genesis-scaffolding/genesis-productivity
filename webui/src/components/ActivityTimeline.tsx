@@ -11,7 +11,7 @@ import { useToast } from "@/providers/toast-provider";
 import { formatDateTime } from "@/lib/format";
 
 /**
- * The activity timeline of a task or a project (ADR-047).
+ * The activity timeline of a task or a project (ADR-048).
  *
  * The log is append-only: the events are rendered newest first, with
  * a kind badge, the text and the time, and a one-line box appends a

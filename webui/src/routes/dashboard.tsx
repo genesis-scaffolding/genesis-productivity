@@ -500,7 +500,7 @@ export function Dashboard() {
             label: "Projects",
             value: activeProjects,
             caption: "in progress",
-            loading: projectsQuery.isPending,
+            loading: activeProjects === undefined,
             to: "/projects?status=in-progress",
           },
         ]}

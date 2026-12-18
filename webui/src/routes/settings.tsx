@@ -118,9 +118,12 @@ export function Settings() {
                   /* The name is not known yet: the page does not
                      write a placeholder of its own (ADR-046). */
                   <TextSkeleton lines={1} className="h-4 w-40" />
-                ) : (
-                  `Signed in as ${session.data?.username ?? ""}.`
-                )}
+                ) : session.data?.username ? (
+                  /* The sentence is only said when the name is
+                     known: a sentence with a hole in it reads as a
+                     broken sentence. */
+                  `Signed in as ${session.data.username}.`
+                ) : null}
               </CardDescription>
             </CardHeader>
             <CardContent>

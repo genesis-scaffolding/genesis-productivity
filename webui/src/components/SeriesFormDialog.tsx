@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { TextSkeleton } from "@/components/LoadingStates";
 import { useToast } from "@/providers/toast-provider";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { cn } from "@/lib/utils";
@@ -268,7 +269,7 @@ export function SeriesFormDialog({ open, onOpenChange, series }: SeriesFormDialo
           </DialogDescription>
         </DialogHeader>
 
-        {seriesQuery.isPending ? <p className="text-body text-ink-muted">Loading the series...</p> : null}
+        {seriesQuery.isPending ? <TextSkeleton lines={2} /> : null}
 
         {seriesQuery.data ? (
           <SeriesFormBody

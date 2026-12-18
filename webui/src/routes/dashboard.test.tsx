@@ -96,6 +96,8 @@ interface Windows {
   completed?: TaskOut[];
   /** The number of rows completed today. */
   completedTotal?: number;
+  /** The projects query fails. */
+  projectsFail?: boolean;
 }
 
 function stubFetch(windows: Windows = {}) {
@@ -145,6 +147,7 @@ function stubFetch(windows: Windows = {}) {
       return jsonResponse({ items, total: assignmentsTotal, offset: 0, limit: 50 });
     }
     if (url.startsWith("/api/v1/productivity/projects")) {
+      if (windows.projectsFail) return jsonResponse({ detail: "boom" }, 500);
       return jsonResponse({ items: [], total: 2, offset: 0, limit: 1 });
     }
     return jsonResponse({ detail: "Not Found" }, 404);
@@ -433,6 +436,22 @@ describe("the dashboard", () => {
     expect(position("Early one")).toBeGreaterThanOrEqual(0);
     expect(position("Early one")).toBeLessThan(position("Done in between"));
     expect(position("Done in between")).toBeLessThan(position("Late one"));
+  });
+
+  it("draws the projects figure as a placeholder when its query fails", async () => {
+    // The count of the projects is not known: the figure says so
+    // with a placeholder. It must not read as a blank value next to
+    // three numbers (ADR-046).
+    stubFetch({ projectsFail: true });
+    const view = renderDashboard();
+
+    await waitFor(() => {
+      expect(cardValue("Assignments")).toBe("3");
+    });
+    expect(cardValue("Projects")).toBeUndefined();
+    // The other three figures have their numbers, and the fourth one
+    // is the only placeholder.
+    expect(view.container.querySelectorAll("[data-placeholder='stat-value']")).toHaveLength(1);
   });
 
   it("asks the API for the active projects with the status filter", async () => {

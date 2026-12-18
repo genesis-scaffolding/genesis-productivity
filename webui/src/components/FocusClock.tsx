@@ -83,15 +83,12 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
   // the pill there is the compact one.
   const onFocusPage = location.pathname === "/focus";
 
-  // The running session is not known yet. The clock does not decide
-  // that nothing is running: it draws the shape of the pill it is
-  // about to draw (ADR-046).
-  if (running.isPending) {
-    return <ClockPlaceholder wide={wide} onlyWhenRunning={onlyWhenRunning} />;
-  }
-
   if (sessions.length === 0) {
     if (onlyWhenRunning) return null;
+    // The running session is not known yet. The clock does not draw
+    // the button that says "nothing is running": it draws the shape
+    // of the button it is about to draw (ADR-046).
+    if (running.isPending) return <StartButtonPlaceholder />;
     return <StartFocusButton />;
   }
 
@@ -112,28 +109,22 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
 }
 
 /**
- * The placeholder of the clock.
+ * The placeholder of the start button.
  *
- * The running session is not known yet, so the clock draws the shape
- * of the pill it is about to draw instead of deciding that nothing
- * is running (ADR-046).
+ * The running session is not known yet, so the clock does not draw
+ * the button that says "nothing is running": it draws the shape of
+ * the button it is about to draw (ADR-046).
+ *
+ * The shape is the vendored primitive and not one of the named shapes
+ * of `LoadingStates`: the start button is the only place that draws
+ * it, and a name for one caller is not a shared vocabulary.
  */
-function ClockPlaceholder({ wide, onlyWhenRunning }: { wide: boolean; onlyWhenRunning: boolean }) {
-  if (!onlyWhenRunning) {
-    // The shape of the start button it stands in for.
-    return (
-      <Skeleton
-        aria-busy="true"
-        aria-label="Loading"
-        className="size-11 rounded-full lg:size-9"
-      />
-    );
-  }
+function StartButtonPlaceholder() {
   return (
     <Skeleton
       aria-busy="true"
       aria-label="Loading"
-      className={cn("max-w-full rounded-full", wide ? "h-9 w-80" : "h-11 w-20")}
+      className="size-11 rounded-full lg:size-9"
     />
   );
 }

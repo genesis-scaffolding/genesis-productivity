@@ -12,6 +12,7 @@ import type {
   TaskOut,
   TaskStatus,
 } from "@/api/types";
+import { ProjectPicker } from "@/components/tasks/ProjectPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -355,20 +356,13 @@ export function TaskForm({
       <FieldGroup title="The project">
         <div className="space-y-1.5">
           <Label htmlFor="task-form-project">Project</Label>
-          <select
+          <ProjectPicker
             id="task-form-project"
-            className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+            projects={allProjects}
             value={projectId}
+            onChange={setProjectId}
             disabled={isRecurrent}
-            onChange={(event) => setProjectId(event.target.value)}
-          >
-            <option value="">(none)</option>
-            {allProjects.map((project) => (
-              <option key={project.uid} value={project.uid}>
-                {project.name}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       </FieldGroup>
 

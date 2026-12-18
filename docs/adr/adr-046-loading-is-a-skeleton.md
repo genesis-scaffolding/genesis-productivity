@@ -92,6 +92,11 @@ ADR-043 put the detail's pending state into one shared component:
 The names are about the shape, not about the screen: the same shape is
 the same placeholder on every page.
 
+A shape that one screen needs and no other does is drawn with the
+vendored primitive where it is used, and not named in the shared file:
+a name for one caller is not a shared vocabulary. The character
+page's meter and the focus clock's start button are the two of them.
+
 ### 3. The contracts that carry "not known yet"
 
 Two contracts change, and they change together, because they are the
@@ -133,7 +138,9 @@ the remaining screens one by one.
 
 ## Status
 
-Proposed
+Accepted (Gen approved the plan and its implementation on 2026-12-18;
+this ADR merges with the PR that carries the implementation, task
+t-1rui1h). The plan is `docs/plans/adr-046-loading-is-a-skeleton.md`.
 
 ## Consequences
 

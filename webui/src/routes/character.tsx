@@ -95,7 +95,13 @@ export function Character() {
                   {curve.isPending ? (
                     /* The XP curve is on its way. An empty curve makes
                        every band read as full, so the meter would say
-                       100% for a level it knows nothing about. */
+                       100% for a level it knows nothing about.
+
+                       The shape is the vendored primitive and not one
+                       of the named shapes of `LoadingStates`: the
+                       character page is the only place that draws a
+                       meter, and a name for one caller is not a
+                       shared vocabulary. */
                     <Skeleton
                       aria-busy="true"
                       aria-label="Loading"

@@ -179,9 +179,11 @@ Neutral:
   `?tab=backup` values fall back to the first tab.
 - The backup panel keeps its two cards. They are the groups of the
   Data tab now.
-- The background picker stays as it is unless the focus tab is
-  compacted; the eleven background fields are the longest group on
-  the page.
+- The background picker was compacted as the plan said: the custom
+  URL is asked for only when the user is in custom mode, the choice
+  carries a small thumbnail beside it, and the ten category
+  backgrounds sit in a grid of tiles from `lg`. The focus tab is
+  still the longest one on the page.
 
 ## References
 

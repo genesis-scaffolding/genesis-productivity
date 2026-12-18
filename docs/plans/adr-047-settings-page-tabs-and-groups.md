@@ -34,7 +34,7 @@ backup panel come from the page itself.
 | the page | Run setup again (under the onboarding section today) | - |
 | document, section `ntfy` | ntfy server URL, ntfy topic | 2 |
 | document, section `recurrence` | Future occurrences kept per series | 1 |
-| document, section `game` | Game layer | 1 |
+| document, section `game` | Game | 1 |
 | document, section `onboarding` | Onboarding completed, skipped, started at, completed at, current step (read only), attempts (read only) | 6 |
 | document, section `focus` | Background: Default, plus one background per session category (work, learning, workout, family, personal, housework, break, sleep, play, other) | 11 |
 | the backup panel | Download backup, Restore from backup | - |
@@ -49,7 +49,7 @@ the first one.
 |---|---|---|---|
 | General | `general` | Appearance | the theme toggle (device-local) |
 | | | Account | the signed-in user, the Sign out button |
-| | | Game layer | `game.enabled` |
+| | | Game | `game.enabled` |
 | Notifications | `notifications` | ntfy server | `ntfy.url`, `ntfy.topic` |
 | Focus | `focus` | Default background | `focus.background_url` |
 | | | Category backgrounds | the ten `focus.background_<category>` fields |

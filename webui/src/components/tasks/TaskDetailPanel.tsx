@@ -18,6 +18,7 @@ import { Markdown } from "@/components/Markdown";
 import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -75,6 +76,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<string | null>(null);
   const [writingEntry, setWritingEntry] = useState(false);
+  const [freeState, setFreeState] = useState("");
 
   const projects = projectsQuery.data?.items ?? [];
   const entries = journalsQuery.data?.items ?? [];
@@ -121,6 +123,23 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       id: "status",
       label: "Status",
       value: <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>,
+    },
+    {
+      id: "tags",
+      label: "Tags",
+      value:
+        task.tags.length === 0 ? null : (
+          <span className="flex flex-wrap gap-1">
+            {task.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label text-ink-muted"
+              >
+                {tag}
+              </span>
+            ))}
+          </span>
+        ),
     },
     { id: "project", label: "Project", value: project?.name ?? null },
     { id: "priority", label: "Priority", value: <PriorityMark priority={task.priority} /> },
@@ -183,8 +202,26 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
               </option>
             ))}
           </select>
+          {/* The free entry: a state the project does not name. */}
+          <Input
+            aria-label="A state of your own"
+            placeholder="or type a state"
+            className="max-w-[12rem]"
+            value={freeState}
+            disabled={updateTask.isPending}
+            onChange={(event) => setFreeState(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              const state = freeState.trim();
+              if (!state) return;
+              chooseBacklogState(state);
+              setFreeState("");
+            }}
+          />
           <p className="text-body text-ink-muted">
-            The state is written as a tag of this task. The vocabulary belongs to the project.
+            The state is written as a tag of this task. The vocabulary belongs to the project, and a
+            state of your own is written the same way.
           </p>
         </div>
       ),

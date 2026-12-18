@@ -40,7 +40,7 @@ const CREATED: TaskOut = {
   created: null,
   modified: null,
   recurrence: null,
-      tags: [],
+    tags: [],
 };
 
 const WEEK = queryKeys.events.week("2026-12-14");

@@ -31,6 +31,14 @@ from ..configs import (
     resolve_ntfy_layers,
 )
 from ..dav.server import ServerManager
+from ..entities import (
+    ActivityEventCreate,
+    ActivityEventKind,
+    ProjectStatus,
+    ProjectUpdate,
+    TaskStatus,
+    TaskUpdate,
+)
 from ..notify import messages
 
 if TYPE_CHECKING:
@@ -38,7 +46,6 @@ if TYPE_CHECKING:
     from ..caldav.facade import CalDAVFacade
     from ..carddav.facade import CardDAVFacade
     from ..category.enums import TimeLogCategory
-    from ..entities import TaskUpdate
     from ..focus_scheduler.scheduler import FocusScheduler
     from ..game.facade import GameClassificationError, GameDisabled, GameFacade
     from ..journal.facade import JournalFacade
@@ -374,15 +381,23 @@ class Facade:
     # Recurrent tasks (ADR-033)
     # -------------------------------------------------------------------------
 
-    def create_task(self, data):
+    def create_task(self, data, *, status: TaskStatus | None = None):
         """Create a task and record its ``created`` activity event.
 
         The domain method for a task creation. The activity event
         rides along with it (ADR-040): the write happens first, the
         event second, and a failing event is logged but never rolls
         back the task.
+
+        ``status`` is the status the new task starts in. It is
+        applied as part of the creation and not as a second write the
+        caller makes: the task was never in another state, so the
+        log records the creation and not a status transition, and the
+        creation earns no XP (ADR-047).
         """
         task = self.caldav.create_task(data)
+        if status is not None and status != TaskStatus.NEEDS_ACTION:
+            task = self.caldav.update_task(task.uid, TaskUpdate(status=status)) or task
         self._record_activity_safely(
             kind="created",
             text=f"Task created: {task.title}",
@@ -390,13 +405,20 @@ class Facade:
         )
         return task
 
-    def create_project(self, data):
+    def create_project(self, data, *, status: ProjectStatus | None = None):
         """Create a project and record its ``created`` activity event.
 
         The domain method for a project creation, the same move
         :meth:`create_task` made for tasks (ADR-040).
+
+        ``status`` is the status the new project starts in, applied
+        as part of the creation: the project was never in another
+        state, so the log records the creation and not a status
+        transition (ADR-047).
         """
         project = self.caldav.create_project(data)
+        if status is not None and status != ProjectStatus.NEEDS_ACTION:
+            project = self.caldav.update_project(project.uid, ProjectUpdate(status=status)) or project
         self._record_activity_safely(
             kind="created",
             text=f"Project created: {project.name}",
@@ -412,8 +434,16 @@ class Facade:
         with it (ADR-040): the write happens first, the event second,
         and a failing event is logged but never rolls back the
         project.
+
+        A project that goes to COMPLETED or CANCELED cascades to its
+        open tasks (ADR-022). The cascade is part of the write, so
+        the tasks it moves get their own ``status_changed`` events.
         """
         existing = self.caldav.get_project(uid)
+        cascading = update.status in (ProjectStatus.COMPLETED, ProjectStatus.CANCELED)
+        # The tasks' statuses before the write, so the cascade can be
+        # told apart from the tasks the write left alone.
+        before = {t.uid: t.status for t in self.caldav.list_tasks(project_id=uid)} if cascading else {}
         project = self.caldav.update_project(uid, update)
         if (
             project is not None
@@ -426,6 +456,15 @@ class Facade:
                 text=f"Status changed: {existing.status.value} -> {project.status.value}",
                 project_id=project.uid,
             )
+        if cascading:
+            for task in self.caldav.list_tasks(project_id=uid):
+                previous = before.get(task.uid)
+                if previous is not None and previous != task.status:
+                    self._record_activity_safely(
+                        kind="status_changed",
+                        text=f"Status changed: {previous.value} -> {task.status.value}",
+                        task_id=task.uid,
+                    )
         return project
 
     def record_activity(
@@ -442,9 +481,13 @@ class Facade:
         and the entity it names must exist (``ValueError`` otherwise).
         This is the entry point an agent uses instead of appending
         bullets to a description (ADR-047).
-        """
-        from ..entities import ActivityEventCreate, ActivityEventKind
 
+        The text is trimmed: a record that is only whitespace is no
+        record (``ValueError``).
+        """
+        text = text.strip()
+        if not text:
+            raise ValueError("text cannot be empty")
         provided = [name for name, val in (("task_id", task_id), ("project_id", project_id)) if val is not None]
         if len(provided) != 1:
             raise ValueError(f"exactly one of task_id, project_id is required (got: {provided or 'none'})")
@@ -478,8 +521,6 @@ class Facade:
         rolls back the write it records. The warning log is the
         mitigation.
         """
-        from ..entities import ActivityEventCreate, ActivityEventKind
-
         try:
             self.caldav.create_activity_event(
                 ActivityEventCreate(
@@ -501,6 +542,7 @@ class Facade:
         anchor: str,
         materialized_future_count: int | None = None,
         end_date=None,
+        status: TaskStatus | None = None,
     ):
         """Create a recurrent task and its series (ADR-033).
 
@@ -518,6 +560,12 @@ class Facade:
         occurrence, the same event :meth:`create_task` records: the
         recurrence engine owns the occurrence creation, so the event
         rides here rather than inside it (ADR-040).
+
+        ``status`` is the status the current occurrence starts in. It
+        is applied as part of the creation, the way
+        :meth:`create_task` applies it: the log records the creation
+        and not a status transition, and the creation earns no XP
+        (ADR-047).
         """
         from ..entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
 
@@ -535,6 +583,10 @@ class Facade:
             materialized_future_count=count,
             end_date=end_date,
         )
+        if status is not None and status != TaskStatus.NEEDS_ACTION:
+            updated = self.caldav.update_task(created.task.uid, TaskUpdate(status=status))
+            if updated is not None:
+                created.task = updated
         self._record_activity_safely(
             kind="created",
             text=f"Task created: {created.task.title}",
@@ -567,8 +619,6 @@ class Facade:
         logged but does not propagate; the task is completed either
         way. Productivity writes are the source of truth.
         """
-        from ..entities import TaskStatus, TaskUpdate
-
         return self.update_task(uid, TaskUpdate(status=TaskStatus.COMPLETED))
 
     def update_task(self, uid: str, update: TaskUpdate):
@@ -580,26 +630,30 @@ class Facade:
         failure is logged but does not propagate; the task is updated
         either way.
 
+        The XP is for the transition, not for the write: a task that
+        was already completed does not earn it again, and a task that
+        was created completed never earned it at all (ADR-047).
+
         The domain's ``ValueError`` (a write the recurrence series
         owns) propagates: the caller maps it to a 409.
 
         ADR-040.
         """
-        from ..entities import TaskStatus
-
-        completing = update.status == TaskStatus.COMPLETED
         # One lookup of the task serves both side effects: the
         # completed-state exit below, and the status-transition
         # activity record.
-        existing = self.caldav.get_task(uid) if (update.status is not None or not completing) else None
-        if not completing:
+        existing = self.caldav.get_task(uid)
+        previous_status = existing.status if existing is not None else None
+        if (
+            existing is not None
+            and existing.status == TaskStatus.COMPLETED
+            and existing.completed_at is not None
+            and update.status != TaskStatus.COMPLETED
+        ):
             # A completed task that leaves the completed state drops
             # out of that day's completed count: mark that day dirty
             # before the write erases the timestamp.
-            if existing is not None and existing.status == TaskStatus.COMPLETED and existing.completed_at is not None:
-                self._mark_stats_dirty_safely(existing.completed_at)
-
-        previous_status = existing.status if existing is not None else None
+            self._mark_stats_dirty_safely(existing.completed_at)
 
         updated = self.caldav.update_task(uid, update)
         if (
@@ -613,7 +667,12 @@ class Facade:
                 text=f"Status changed: {previous_status.value} -> {updated.status.value}",
                 task_id=uid,
             )
-        if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
+        if (
+            updated is not None
+            and update.status == TaskStatus.COMPLETED
+            and previous_status != TaskStatus.COMPLETED
+            and updated.status == TaskStatus.COMPLETED
+        ):
             self._fire_xp_safely(
                 self.record_xp_event,
                 task_id=uid,
@@ -711,13 +770,13 @@ class Facade:
         )
 
         # Flip aligned task to IN_PROGRESS (mirrors the focus page).
+        # The write goes through the domain method, so the task's log
+        # records the transition (ADR-047).
         task = None
         if task_id is not None:
-            from ..entities import TaskStatus, TaskUpdate
-
             task = self.caldav.get_task(task_id)
             if task is not None and task.status != TaskStatus.IN_PROGRESS:
-                self.caldav.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
+                task = self.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS)) or task
 
         self._notify_safely(
             lambda: messages.session_started(entry, task_title=task.title if task is not None else None)

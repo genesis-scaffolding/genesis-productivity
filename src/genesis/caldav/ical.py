@@ -653,16 +653,37 @@ def xp_event_to_ical(event: XpEvent) -> icalendar.Component:
 # -----------------------------------------------------------------------------
 
 
+def _occurred_at_from_ical(component: icalendar.Component) -> datetime | None:
+    """Return the event's moment at full precision, or None.
+
+    ``X-OCCURRED-AT`` carries the ISO 8601 moment with its
+    microseconds; ``DTSTART`` carries the same moment at the second
+    precision iCalendar stores. The full-precision property wins, and
+    ``DTSTART`` is the fallback for an event written without it.
+    """
+    text = to_str(component.get("x-occurred-at"))
+    if text:
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            if parsed.tzinfo is None:
+                return parsed.replace(tzinfo=UTC)
+            return parsed.astimezone(UTC)
+    return to_datetime(component.get("dtstart"))
+
+
 def activity_event_from_ical(component: icalendar.Component) -> ActivityEvent:
     """Build an ActivityEvent entity from a VEVENT ical component.
 
-    Required: UID, X-KIND, DTSTART. ``text`` falls back to an empty
-    string rather than failing the round trip, the way the XP event's
-    reason does.
+    Required: UID, X-KIND, and a moment (``X-OCCURRED-AT``, else
+    DTSTART). ``text`` falls back to an empty string rather than
+    failing the round trip, the way the XP event's reason does.
     """
     uid = to_str(component.get("uid"))
     kind_str = to_str(component.get("x-kind"))
-    occurred_at = to_datetime(component.get("dtstart"))
+    occurred_at = _occurred_at_from_ical(component)
     if uid is None:
         raise ValueError("activity_event VEVENT missing UID")
     if kind_str is None:
@@ -687,15 +708,19 @@ def activity_event_from_ical(component: icalendar.Component) -> ActivityEvent:
 def activity_event_to_ical(event: ActivityEvent) -> icalendar.Component:
     """Build a VEVENT ical component from an ActivityEvent.
 
-    DTSTART carries the ``occurred_at`` timestamp. SUMMARY is the text
-    so the event is human-readable in a CalDAV viewer. No DTEND:
-    events are instantaneous. Mirrors the XP event pair.
+    DTSTART carries the ``occurred_at`` timestamp, at the second
+    precision iCalendar stores; ``X-OCCURRED-AT`` carries the same
+    moment at full precision, so the log's order survives the round
+    trip (ADR-047). SUMMARY is the text so the event is
+    human-readable in a CalDAV viewer. DTEND repeats DTSTART: the
+    event is instantaneous, and the XP event pair does the same.
     """
     component = icalendar.Event()
     component.add("uid", event.uid)
     component.add("summary", event.text)
     component.add("dtstart", event.occurred_at)
     component.add("dtend", event.occurred_at)
+    component.add("x-occurred-at", event.occurred_at.isoformat())
     component.add("x-kind", event.kind.value)
     if event.text:
         component.add("x-text", event.text)

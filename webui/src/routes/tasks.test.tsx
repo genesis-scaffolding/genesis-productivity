@@ -40,7 +40,7 @@ const TASK = {
   created: "2026-09-01T00:00:00.000Z",
   modified: "2026-09-01T00:00:00.000Z",
   recurrence: null,
-      tags: [],
+  tags: [],
 };
 
 /** The viewport is the desktop one: the media query matches. */

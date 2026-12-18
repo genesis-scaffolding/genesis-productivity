@@ -276,7 +276,7 @@ export function useUpdateTask() {
         patchTaskInCache(queryClient, variables.uid, context.previous);
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _error, variables) => {
       // Whether it answered or was refused, the cache settles on
       // what the server holds: the task's lists and detail refetch.
       // (A refused patch is already reverted in `onError`; the
@@ -285,6 +285,11 @@ export function useUpdateTask() {
       // The appointment follows the task, so the event list settles
       // on what the server holds too.
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      // A status change records an activity event, so the task's log
+      // follows the write. The other patches leave the log alone.
+      if (variables.body.status !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(variables.uid) });
+      }
     },
   });
 }
@@ -327,9 +332,16 @@ export function useBatchUpdateTasks() {
   return useMutation({
     mutationFn: (body: { items: Array<TaskUpdateBody & { uid: string }> }) =>
       apiSend<TaskBatchUpdateOut>("/productivity/tasks/batch", "PATCH", body),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      // A status change records an activity event, so the logs of the
+      // tasks that changed status follow the write.
+      for (const item of variables.items) {
+        if (item.status !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(item.uid) });
+        }
+      }
     },
   });
 }
@@ -482,10 +494,15 @@ export function useUpdateProject() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: ProjectUpdateBody }) =>
       apiSend<ProjectOut>(`/productivity/projects/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (project) => {
+    onSuccess: (project, variables) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.summary(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      // A status change records an activity event, so the project's
+      // log follows the write. The other patches leave it alone.
+      if (variables.body.status !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activity.project(variables.uid) });
+      }
     },
   });
 }
@@ -504,7 +521,7 @@ export function useAppendTaskEvent() {
     mutationFn: ({ uid, body }: { uid: string; body: ActivityEventCreateBody }) =>
       apiSend<ActivityEvent>(`/productivity/tasks/${encodeURIComponent(uid)}/events`, "POST", body),
     onSuccess: (_event, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.events(variables.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(variables.uid) });
     },
   });
 }
@@ -521,7 +538,7 @@ export function useAppendProjectEvent() {
     mutationFn: ({ uid, body }: { uid: string; body: ActivityEventCreateBody }) =>
       apiSend<ActivityEvent>(`/productivity/projects/${encodeURIComponent(uid)}/events`, "POST", body),
     onSuccess: (_event, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.events(variables.uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activity.project(variables.uid) });
     },
   });
 }
@@ -552,8 +569,13 @@ export function useStartFocusSession() {
   return useMutation({
     mutationFn: (body: FocusSessionStartBody) =>
       apiSend<TimeLogEntryOut>("/productivity/time_log", "POST", body),
-    onSuccess: () => {
+    onSuccess: (_entry, variables) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+      // The session flips its task to IN_PROGRESS, and that write
+      // records an activity event, so the task's log follows it.
+      if (variables.task_id) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(variables.task_id) });
+      }
     },
   });
 }

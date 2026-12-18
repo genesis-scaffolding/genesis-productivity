@@ -32,14 +32,20 @@ export const queryKeys = {
     all: ["tasks"] as const,
     list: (query: unknown) => ["tasks", "list", query] as const,
     detail: (uid: string) => ["tasks", "detail", uid] as const,
-    events: (uid: string) => ["tasks", "detail", uid, "events"] as const,
   },
   projects: {
     all: ["projects"] as const,
     list: (query: unknown) => ["projects", "list", query] as const,
     detail: (uid: string) => ["projects", "detail", uid] as const,
     summary: (uid: string) => ["projects", "summary", uid] as const,
-    events: (uid: string) => ["projects", "detail", uid, "events"] as const,
+  },
+  // The activity logs live under their own root: a write on a task
+  // does not change its log, so the log is not invalidated by every
+  // patch of the task. The writes that do change it name it.
+  activity: {
+    all: ["activity"] as const,
+    task: (uid: string) => ["activity", "tasks", uid] as const,
+    project: (uid: string) => ["activity", "projects", uid] as const,
   },
   journals: {
     all: ["journals"] as const,

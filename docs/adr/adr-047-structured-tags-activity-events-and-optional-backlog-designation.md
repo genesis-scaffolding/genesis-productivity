@@ -92,14 +92,37 @@ the event, per ADR-040:
   facade-level wrappers, the same move the task write already made)
   record `created` and `status_changed` for projects.
 
+The creation is not a transition. A task or a project created with
+an explicit status was never in another state, so the log records
+the creation and nothing else: the status is applied as part of the
+creation, inside the domain method, and the create-then-update pair
+never writes a `status_changed` event. The creation earns no XP
+either: XP belongs to the transition of a task that exists, and the
+completion of a task that was born completed is not a transition.
+Both create paths behave the same: the plain one and the recurrence
+one.
+
 Manual recording is an explicit API operation, not a side effect:
 `POST /api/v1/productivity/tasks/{uid}/events` and
 `POST /api/v1/productivity/projects/{uid}/events`, body
 `{ "text": "...", "kind": "progress" | "note" }`. This is the call an
-agent makes instead of appending bullets to a description. Reads are
+agent makes instead of appending bullets to a description. The body
+carries only the two kinds a caller writes; the lifecycle kinds are
+the system's, and the schema says so. The text is trimmed, and a
+text that is empty once trimmed is a 422. Reads are
 `GET /api/v1/productivity/tasks/{uid}/events` and
 `GET /api/v1/productivity/projects/{uid}/events`, paged and filtered
-by `kind`, collection envelope per ADR-038.
+by `kind`, collection envelope per ADR-038. The two read endpoints
+are collection endpoints like any other: they take `q`, `sort`,
+`limit` and `offset`, and they state the convention.
+
+The log is ordered by the moment the event happened. iCalendar
+stores `DTSTART` at second precision, so the moment rides twice: the
+`DTSTART` of the VEVENT (the second-precision twin, and the property
+the range filters read) and an `X-OCCURRED-AT` property that carries
+the full precision. The order is built on the full-precision one, so
+two events recorded in the same second keep the order they were
+recorded in.
 
 The event log is not workflow-aware. It records what happened to a
 task or a project; it has no notion of phases, transitions allowed,
@@ -126,16 +149,37 @@ No validation connects a task's tags to a project's `backlog.states`.
 The link exists only in the SPA: on a task whose project has a
 backlog spec, the detail panel offers a "backlog state" select whose
 options are the project's states; choosing one sets or removes the
-matching tag on the task. Under the hood it is one free-form tag, and
-any client may set any tag at any time. The server stays general; the
-workflow semantics live in the presentation layer, which is exactly
-where the constraint wants them.
+matching tag on the task. The select also takes a state of the
+reader's own: the vocabulary belongs to the project, but a free entry
+is written the same way, as one free-form tag. Under the hood it is
+one free-form tag, and any client may set any tag at any time. The
+server stays general; the workflow semantics live in the presentation
+layer, which is exactly where the constraint wants them.
 
 The legacy name-prefix pill (`splitProjectName`) stays as a display
 fallback for projects that carry no structured tags, so existing data
 keeps rendering; the SPA prefers `project.tags` when present. No
 migration script: every new field is optional and absent properties
 parse to the empty state.
+
+### 4. What the log does not cover
+
+The log covers the writes the domain owns:
+
+- a task or a project creation records `created`;
+- a task or a project status change records `status_changed`;
+- the cascade of a completed or canceled project onto its open tasks
+  (ADR-022) records the `status_changed` of every task it moved;
+- a focus session that flips its task to IN_PROGRESS records the
+  `status_changed` of that task.
+
+Two cases are accepted exceptions:
+
+- The legacy Streamlit surface writes some of its changes through
+  the caldav layer directly and records no events for them. The
+  surface is frozen; those records are not in the log.
+- A task that is deleted takes its log with it: the log of a task
+  that no longer exists is not readable.
 
 ### Rejected alternatives
 
@@ -152,6 +196,9 @@ parse to the empty state.
 - Storing activity events as journal entries. Journal is markdown,
   per-day, and not queryable by entity; the event log needs
   per-entity, filtered, immutable reads.
+- Creating a task and then writing its status as a second write.
+  Rejected: it writes a transition that never happened, and it earns
+  XP for a creation. The status is part of the creation.
 
 ## Status
 
@@ -180,9 +227,12 @@ Negative:
   and a backlog-state tag can be set on a task whose project is not a
   backlog. Accepted: the vocabulary belongs to the consumer, and the
   UI only offers the project's states.
-- The legacy Streamlit surface calls the caldav layer directly and so
-  records no events. It is frozen and retired; this is accepted, not
-  fixed.
+- The legacy Streamlit surface calls the caldav layer directly for
+  some of its writes and so records no events for them. It is frozen
+  and retired; this is accepted, not fixed.
+- A task created completed earns no XP, and a task that was already
+  completed earns none again. The XP belongs to the transition, which
+  is where the reward was always meant to sit.
 
 Neutral:
 

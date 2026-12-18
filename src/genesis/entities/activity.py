@@ -47,7 +47,9 @@ class ActivityEvent(BaseModel):
         project_id: FK to Project.uid when the event is about a
             project, else None.
         occurred_at: When the event happened, tz-aware UTC.
-        created: When the event was persisted.
+        created: When the event was persisted. Optional, the way
+            ``XpEvent.created`` is: the stamp is the storage layer's,
+            and an event read back without one keeps None.
     """
 
     uid: str

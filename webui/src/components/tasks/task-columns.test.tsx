@@ -40,7 +40,7 @@ const TASK: TaskOut = {
   created: null,
   modified: null,
   recurrence: null,
-      tags: [],
+    tags: [],
 };
 
 /**

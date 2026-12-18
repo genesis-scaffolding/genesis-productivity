@@ -66,6 +66,7 @@ from ..auth import current_subject
 from ..facades import _facade as _shared_facade
 from ..facades import _facade_cache_clear as _clear_facade_cache
 from ..query import (
+    ACTIVITY_EVENT_SORT_FIELDS,
     EVENT_SORT_FIELDS,
     JOURNAL_SORT_FIELDS,
     PROJECT_SORT_FIELDS,
@@ -272,6 +273,33 @@ def _activity_event_to_wire(event) -> ActivityEventOut:
     )
 
 
+def _activity_event_items(
+    facade: Facade,
+    *,
+    task_id: str | None = None,
+    project_id: str | None = None,
+    kinds: list[str] | None = None,
+    q: str | None = None,
+    sort: tuple[SortLevel, ...] = (),
+) -> list[ActivityEventOut]:
+    """Build the rows of one activity event list.
+
+    The log of one entity, filtered by kind and by free text, in the
+    requested order. The default order is newest first: the log is
+    append-only, and the newest record is the one the reader wants
+    to see (ADR-038, convention Q).
+    """
+    events = facade.caldav.list_activity_events(task_id=task_id, project_id=project_id)
+    if kinds:
+        events = [e for e in events if e.kind.value in kinds]
+    if q:
+        needle = q.lower()
+        events = [e for e in events if needle in e.text.lower()]
+    items = [_activity_event_to_wire(e) for e in events]
+    levels = sort or (SortLevel(field="occurred_at", direction=SortDirection.DESC),)
+    return sort_items(items, levels)
+
+
 def _task_recurrence_to_wire(task, series) -> TaskRecurrenceOut | None:
     """Build the recurrence metadata of one task occurrence.
 
@@ -439,14 +467,12 @@ def create_project(
             deadline=body.deadline,
             tags=list(body.tags) if body.tags is not None else [],
             backlog=BacklogSpec(type=body.backlog.type, states=list(body.backlog.states)) if body.backlog else None,
-        )
+        ),
+        # The status is part of the creation: the project was never
+        # in another state, so its log records the creation and not
+        # a status transition (ADR-047).
+        status=wire_to_project_status(body.status),
     )
-    # Status is only settable via update on the entity side.
-    if body.status != Status.NEEDS_ACTION:
-        project = facade.update_project(
-            project.uid,
-            ProjectUpdate(status=wire_to_project_status(body.status)),
-        )
     return _project_to_wire(project)
 
 
@@ -727,12 +753,7 @@ def create_task(
         return _create_recurrent_task(facade, body, data)
     # The facade is the domain method for a task creation: it records
     # the created activity event alongside the write (ADR-040, ADR-047).
-    task = facade.create_task(data)
-    if body.status != Status.NEEDS_ACTION:
-        task = facade.update_task(
-            task.uid,
-            TaskUpdate(status=wire_to_task_status(body.status)),
-        )
+    task = facade.create_task(data, status=wire_to_task_status(body.status))
     return _task_to_wire(task)
 
 
@@ -742,7 +763,8 @@ def _create_recurrent_task(facade: Facade, body: TaskCreateIn, data: TaskCreate)
     The core facade resolves the materialized horizon: an explicit
     count wins, otherwise the per-user global default applies
     (ADR-033). The facade records the ``created`` activity event for
-    the current occurrence, the same event a plain creation gets.
+    the current occurrence, the same event a plain creation gets, and
+    applies the requested status as part of the creation (ADR-047).
     """
     recurrence = body.recurrence
     assert recurrence is not None
@@ -754,15 +776,12 @@ def _create_recurrent_task(facade: Facade, body: TaskCreateIn, data: TaskCreate)
             anchor=recurrence.anchor.value,
             materialized_future_count=recurrence.materialized_future_count,
             end_date=recurrence.end_date,
+            status=wire_to_task_status(body.status),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     task = created.task
-    if body.status != Status.NEEDS_ACTION:
-        task = facade.caldav.update_task(
-            task.uid,
-            TaskUpdate(status=wire_to_task_status(body.status)),
-        )
+    if task.status != TaskStatus.NEEDS_ACTION:
         return _task_to_wire(task, facade.caldav.get_series(created.series.uid))
     return _task_to_wire(task, created.series)
 
@@ -974,12 +993,12 @@ def update_task(
     description=(
         "List the activity events of one task.\n\n"
         "Events are append-only: there is no update and no delete. "
-        "Filter by `kind` (repeatable). The response is the collection "
-        "envelope (`items`, `total`, `offset`, `limit`), paged and "
-        "sorted newest first.\n\n"
+        "Filter by `kind` (repeatable). The default order is newest "
+        "first.\n\n"
         "The automatic lifecycle records (created, status_changed) ride "
         "along with the writes that own them; progress and note records "
-        "are appended through the POST endpoint."
+        "are appended through the POST endpoint.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
     ),
 )
 def list_task_events(
@@ -988,16 +1007,19 @@ def list_task_events(
     params: Annotated[CollectionParams, Depends(collection_params)],
     kind: Annotated[list[ActivityEventKindWire] | None, Query()] = None,
 ) -> ActivityEventListOut:
-    """List the activity events of one task, newest first."""
+    """List the activity events of one task. The collection convention (ADR-038) applies."""
     facade = _facade(subject)
     if facade.caldav.get_task(uid) is None:
         raise HTTPException(status_code=404, detail="Task not found")
-    kinds = [k.value for k in kind] if kind else None
-    events = facade.caldav.list_activity_events(task_id=uid)
-    if kinds:
-        events = [e for e in events if e.kind.value in kinds]
-    items = [_activity_event_to_wire(e) for e in events]
-    page, total, offset, limit = paginate(items, params.offset, params.limit)
+    query = resolve_collection(params, allowed_sort_fields=ACTIVITY_EVENT_SORT_FIELDS)
+    items = _activity_event_items(
+        facade,
+        task_id=uid,
+        kinds=[k.value for k in kind] if kind else None,
+        q=query.q,
+        sort=query.sort,
+    )
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
     return ActivityEventListOut(items=page, total=total, offset=offset, limit=limit)
 
 
@@ -1020,10 +1042,12 @@ def create_task_event(
 ) -> ActivityEventOut:
     """Append one activity event to a task."""
     facade = _facade(subject)
+    if facade.caldav.get_task(uid) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
     try:
         event = facade.record_activity(task_id=uid, text=body.text, kind=body.kind.value)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _activity_event_to_wire(event)
 
 
@@ -1033,9 +1057,9 @@ def create_task_event(
     description=(
         "List the activity events of one project.\n\n"
         "Events are append-only: there is no update and no delete. "
-        "Filter by `kind` (repeatable). The response is the collection "
-        "envelope (`items`, `total`, `offset`, `limit`), paged and "
-        "sorted newest first."
+        "Filter by `kind` (repeatable). The default order is newest "
+        "first.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
     ),
 )
 def list_project_events(
@@ -1044,16 +1068,19 @@ def list_project_events(
     params: Annotated[CollectionParams, Depends(collection_params)],
     kind: Annotated[list[ActivityEventKindWire] | None, Query()] = None,
 ) -> ActivityEventListOut:
-    """List the activity events of one project, newest first."""
+    """List the activity events of one project. The collection convention (ADR-038) applies."""
     facade = _facade(subject)
     if facade.caldav.get_project(uid) is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    kinds = [k.value for k in kind] if kind else None
-    events = facade.caldav.list_activity_events(project_id=uid)
-    if kinds:
-        events = [e for e in events if e.kind.value in kinds]
-    items = [_activity_event_to_wire(e) for e in events]
-    page, total, offset, limit = paginate(items, params.offset, params.limit)
+    query = resolve_collection(params, allowed_sort_fields=ACTIVITY_EVENT_SORT_FIELDS)
+    items = _activity_event_items(
+        facade,
+        project_id=uid,
+        kinds=[k.value for k in kind] if kind else None,
+        q=query.q,
+        sort=query.sort,
+    )
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
     return ActivityEventListOut(items=page, total=total, offset=offset, limit=limit)
 
 
@@ -1075,10 +1102,12 @@ def create_project_event(
 ) -> ActivityEventOut:
     """Append one activity event to a project."""
     facade = _facade(subject)
+    if facade.caldav.get_project(uid) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
     try:
         event = facade.record_activity(project_id=uid, text=body.text, kind=body.kind.value)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _activity_event_to_wire(event)
 
 

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 from caldav.lib.error import NotFoundError
+from icalendar import Component
 
 from genesis.caldav.events import list_events
 from genesis.caldav.projects import list_projects
@@ -1433,3 +1434,72 @@ class TestActivityEvents:
         assert restored.text == event.text
         assert restored.task_id == "t-abc123"
         assert restored.occurred_at == event.occurred_at
+
+
+class TestActivityEventOrdering:
+    """The moment of an event keeps its precision through the round trip.
+
+    iCalendar stores DTSTART at second precision, so the log's order
+    cannot be built on it alone: two events recorded in the same
+    second would tie. The full-precision property is what the order
+    is built on (ADR-047).
+    """
+
+    def test_the_microseconds_survive_the_ical_round_trip(self) -> None:
+        import icalendar
+
+        from genesis.caldav.ical import activity_event_from_ical, activity_event_to_ical
+        from genesis.entities import ActivityEvent, ActivityEventKind
+
+        event = ActivityEvent(
+            uid="a-abc123",
+            kind=ActivityEventKind.PROGRESS,
+            text="a note",
+            task_id="t-abc123",
+            occurred_at=datetime(2026, 9, 9, 21, 55, 4, 123456, tzinfo=UTC),
+        )
+        # The server stores the serialized text, so the round trip
+        # goes through it.
+        serialized = activity_event_to_ical(event).to_ical().decode("utf-8")
+
+        # DTSTART is the second-precision twin ...
+        assert "DTSTART:20260909T215504Z" in serialized
+        # ... and the full-precision property carries the moment.
+        assert "X-OCCURRED-AT:2026-09-09T21:55:04.123456+00:00" in serialized
+
+        reparsed = icalendar.Calendar.from_ical(serialized).walk("VEVENT")[0]
+        restored = activity_event_from_ical(reparsed)
+        assert restored.occurred_at == event.occurred_at
+        assert restored.occurred_at.microsecond == 123456
+
+    def test_the_real_module_saves_the_moment_at_full_precision(self) -> None:
+        """The real ``caldav/activity.py``, without a server.
+
+        The module talks to a calendar; a stub stands in for it, so
+        the part that is not the network is under test.
+        """
+        from genesis.caldav import activity
+        from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+        saved: list[Component] = []
+
+        class _Calendar:
+            def save_event(self, component: Component) -> None:
+                saved.append(component)
+
+        class _Facade:
+            ACTIVITY_COLLECTION = "activity"
+
+            def _get_calendar(self, name: str) -> _Calendar:
+                return _Calendar()
+
+        event = activity.create_activity_event(
+            _Facade(),  # type: ignore[arg-type]
+            ActivityEventCreate(kind=ActivityEventKind.PROGRESS, text="a note", task_id="t-abc123"),
+        )
+
+        assert len(saved) == 1
+        assert event.created is not None
+        assert event.occurred_at > event.created
+        # The saved component carries the moment at full precision.
+        assert str(saved[0]["x-occurred-at"]).startswith(event.occurred_at.strftime("%Y-%m-%dT%H:%M:%S"))

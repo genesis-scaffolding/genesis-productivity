@@ -32,7 +32,7 @@ const CREATED = {
   created: "2026-12-13T00:00:00.000Z",
   modified: "2026-12-13T00:00:00.000Z",
   recurrence: null,
-      tags: [],
+  tags: [],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

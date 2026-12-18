@@ -140,6 +140,15 @@ SERIES_SORT_FIELDS: frozenset[str] = frozenset(
         "modified",
     }
 )
+ACTIVITY_EVENT_SORT_FIELDS: frozenset[str] = frozenset(
+    {
+        "uid",
+        "kind",
+        "text",
+        "occurred_at",
+        "created",
+    }
+)
 
 # The legacy names of a field, mapped to the canonical one. The
 # extension's CLI names a task's length ``duration_minutes`` and the

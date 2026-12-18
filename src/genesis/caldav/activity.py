@@ -36,11 +36,12 @@ def create_activity_event(facade: CalDAVFacade, data: ActivityEventCreate) -> Ac
     this layer does not validate the FK (the facade entry point that
     records manual events does).
 
-    Two events recorded in the same clock reading would tie on
-    ``occurred_at`` and the newest-first order would be arbitrary,
-    so a recorded event is nudged one millisecond past ``now``:
-    the log stays strictly ordered without the caller having to
-    think about it.
+    The moment of the event is carried twice: DTSTART holds it at
+    the second precision iCalendar stores, and ``X-OCCURRED-AT``
+    holds it at full precision. The full-precision property is what
+    the order is built on, so two events recorded in the same second
+    keep the order they were recorded in. The one-millisecond nudge
+    past ``now`` keeps a recorded event strictly after its creation.
     """
     now = now_utc()
     occurred_at = data.occurred_at if data.occurred_at is not None else now + timedelta(milliseconds=1)
@@ -123,5 +124,8 @@ def list_activity_events(
                 reverse=(sort_order == "desc"),
             )
     else:
+        # Newest first. The moment carries its full precision (the
+        # X-OCCURRED-AT property), so the order is the order the
+        # events were recorded in; the uid breaks a tie.
         events.sort(key=lambda e: (e.occurred_at, e.uid), reverse=True)
     return events

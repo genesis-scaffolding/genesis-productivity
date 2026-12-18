@@ -333,12 +333,14 @@ export function useTask(uid: string | undefined) {
 /**
  * The activity events of one task (ADR-047).
  *
- * The log is append-only, so the query is only invalidated by the
- * append mutation, never by a write on the task itself.
+ * The log changes when the task's status changes (the write records
+ * a `status_changed` event) and when a record is appended. Every
+ * other write on the task leaves it alone, so the query is not
+ * invalidated by it.
  */
 export function useTaskEvents(uid: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.tasks.events(uid ?? ""),
+    queryKey: queryKeys.activity.task(uid ?? ""),
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
@@ -348,12 +350,13 @@ export function useTaskEvents(uid: string | undefined) {
 /**
  * The activity events of one project (ADR-047).
  *
- * The log is append-only, so the query is only invalidated by the
- * append mutation.
+ * The log changes when the project's status changes (the write
+ * records a `status_changed` event) and when a record is appended.
+ * Every other write on the project leaves it alone.
  */
 export function useProjectEvents(uid: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.projects.events(uid ?? ""),
+    queryKey: queryKeys.activity.project(uid ?? ""),
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),

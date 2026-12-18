@@ -597,6 +597,19 @@ class ActivityEventKindWire(StrEnum):
     NOTE = "note"
 
 
+class ActivityEventAppendKindWire(StrEnum):
+    """The kinds a caller may append.
+
+    The lifecycle kinds (``created``, ``status_changed``) are
+    recorded by the system, so the append body carries only the two
+    kinds a caller writes: a progress record and a note. The schema
+    and the runtime agree on the two.
+    """
+
+    PROGRESS = "progress"
+    NOTE = "note"
+
+
 class ActivityEventOut(BaseModel):
     """One activity event for the wire."""
 
@@ -622,25 +635,27 @@ class ActivityEventCreateIn(BaseModel):
     """Body of ``POST /api/v1/productivity/tasks/{uid}/events`` and
     ``POST /api/v1/productivity/projects/{uid}/events``.
 
-    ``text`` is the human-readable record and cannot be empty.
-    ``kind`` is limited to the caller-appended kinds
+    ``text`` is the human-readable record. It is trimmed, and a text
+    that is empty once trimmed is a 422: a record of nothing is no
+    record. ``kind`` is limited to the caller-appended kinds
     (``progress`` and ``note``); the lifecycle kinds
     (``created``, ``status_changed``) are recorded by the system,
-    not appended. An empty body is a 422 on the required ``text``.
+    not appended, so the body cannot name them.
     """
 
     text: str = Field(..., min_length=1, description="The human-readable record.")
-    kind: ActivityEventKindWire = Field(
-        default=ActivityEventKindWire.PROGRESS,
+    kind: ActivityEventAppendKindWire = Field(
+        default=ActivityEventAppendKindWire.PROGRESS,
         description="progress or note. The lifecycle kinds are recorded by the system.",
     )
 
-    @field_validator("kind", mode="before")
+    @field_validator("text")
     @classmethod
-    def _reject_lifecycle_kinds(cls, v: object) -> object:
-        if isinstance(v, str) and v in ("created", "status_changed"):
-            raise ValueError("kind is limited to progress or note; the lifecycle kinds are recorded by the system")
-        return v
+    def _trim_text(cls, v: str) -> str:
+        trimmed = v.strip()
+        if not trimmed:
+            raise ValueError("text cannot be empty")
+        return trimmed
 
 
 # ---------------------------------------------------------------------------

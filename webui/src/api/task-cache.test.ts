@@ -33,7 +33,7 @@ function task(overrides: Partial<TaskOut> = {}): TaskOut {
     created: null,
     modified: null,
     recurrence: null,
-      tags: [],
+    tags: [],
     ...overrides,
   };
 }

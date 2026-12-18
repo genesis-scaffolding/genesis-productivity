@@ -42,7 +42,7 @@ const LONG_TASK: TaskOut = {
   created: null,
   modified: null,
   recurrence: null,
-      tags: [],
+  tags: [],
 };
 
 function stubFetch() {

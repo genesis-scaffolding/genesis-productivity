@@ -55,7 +55,9 @@ def _populate(component: Component, project: Project) -> None:
     set_or_delete("x-tags", tags_to_ical(project.tags) or None)
     if project.backlog is not None:
         set_or_delete("x-backlog-type", project.backlog.type)
-        set_or_delete("x-backlog-states", tags_to_ical(project.backlog.states))
+        # The states are stored the way the tags are: an empty list
+        # is no property at all.
+        set_or_delete("x-backlog-states", tags_to_ical(project.backlog.states) or None)
     else:
         set_or_delete("x-backlog-type", None)
         set_or_delete("x-backlog-states", None)

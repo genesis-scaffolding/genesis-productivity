@@ -169,6 +169,24 @@ describe("the calendar page", () => {
     expect(call).toContain("assigned_date_end=");
   });
 
+  it("asks the API for the open tasks only, so a cancelled task stays out", async () => {
+    const calls = stubFetch();
+    renderCalendar();
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+
+    // The day shows the open work only: a cancelled task is a final
+    // state and does not belong to a day. The filter is the API's
+    // job, so it travels in the request.
+    const call = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(call).toContain("status=needs-action");
+    expect(call).toContain("status=in-progress");
+    expect(call).not.toContain("status=canceled");
+    expect(call).not.toContain("status=completed");
+  });
+
   it("shows the seven days of the week", async () => {
     stubFetch();
     stubMatchMedia(true);

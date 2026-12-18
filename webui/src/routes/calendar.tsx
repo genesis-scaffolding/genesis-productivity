@@ -48,6 +48,9 @@ const TASK_LIMIT = 200;
 /** The sort of the week's planned tasks: the day first. */
 const PLANNED_SORT: SortSpec[] = [{ field: "assigned_date", direction: "asc" }];
 
+/** The statuses a day may show: the open work only. */
+const DAY_STATUSES = ["needs-action", "in-progress"];
+
 /**
  * The calendar page.
  */
@@ -90,10 +93,14 @@ export function Calendar() {
   });
 
   // The tasks planned for the week: the ones assigned to a day of it.
+  // A day shows the open work only. A cancelled task is a final
+  // state: the work was abandoned, so it is neither the plan of the
+  // day nor a record of it.
   const plannedQuery = useTaskList({
     limit: TASK_LIMIT,
     offset: 0,
     sort: PLANNED_SORT,
+    status: DAY_STATUSES,
     assigned_date_start: range.start,
     assigned_date_end: range.end,
   });

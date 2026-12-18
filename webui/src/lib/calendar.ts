@@ -105,6 +105,16 @@ export function mondayOf(date: Date): Date {
   return monday;
 }
 
+/**
+ * The URL of one day of the calendar.
+ *
+ * The week is the Monday and the day is the day inside it, so the
+ * day is named even when the reader never picked it in the strip.
+ */
+export function calendarDayHref(week: string, day: string): string {
+  return `/calendar?week=${encodeURIComponent(week)}&day=${encodeURIComponent(day)}`;
+}
+
 /** The Monday of the week the calendar day belongs to, `YYYY-MM-DD`. */
 export function mondayIsoOf(value: string): string | null {
   const date = fromIsoDate(value);

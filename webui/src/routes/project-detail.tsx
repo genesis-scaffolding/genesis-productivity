@@ -91,7 +91,9 @@ export function ProjectDetail() {
   });
 
   const rows = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data]);
-  const total = tasksQuery.data?.total ?? 0;
+  // The count is undefined until the query answers: a zero would
+  // say "there is nothing", and the browser does not know that yet.
+  const total = tasksQuery.data?.total;
 
   const backTo = safeInternalPath(searchParams.get("returnTo"), "/projects");
 

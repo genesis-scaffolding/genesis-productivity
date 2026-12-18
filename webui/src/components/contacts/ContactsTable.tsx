@@ -18,8 +18,12 @@ export interface ContactsTableProps {
   rows: ContactOut[];
   /** The rows are loading. */
   loading?: boolean;
-  /** The number of rows that match the filters. */
-  total: number;
+  /**
+   * The number of rows that match the filters.
+   *
+   * Undefined means the count is not known yet (ADR-046).
+   */
+  total: number | undefined;
   /** The page number (1-based). */
   page: number;
   /** The page size. */

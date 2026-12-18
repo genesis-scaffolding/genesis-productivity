@@ -9,7 +9,7 @@ import { ConfigField } from "@/components/ConfigField";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/providers/toast-provider";
@@ -114,7 +114,16 @@ export function Settings() {
             <CardHeader>
               <CardTitle className="text-body font-semibold text-ink">Account</CardTitle>
               <CardDescription>
-                Signed in as {session.data?.username ?? "..."}.
+                {session.isPending ? (
+                  /* The name is not known yet: the page does not
+                     write a placeholder of its own (ADR-046). */
+                  <TextSkeleton lines={1} className="h-4 w-40" />
+                ) : session.data?.username ? (
+                  /* The sentence is only said when the name is
+                     known: a sentence with a hole in it reads as a
+                     broken sentence. */
+                  `Signed in as ${session.data.username}.`
+                ) : null}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -135,8 +144,8 @@ export function Settings() {
 
           {config.isPending ? (
             <div className="space-y-3">
-              <Skeleton className="h-32 w-full" />
-              <Skeleton className="h-32 w-full" />
+              <PanelSkeleton />
+              <PanelSkeleton />
             </div>
           ) : config.isError ? (
             <Card>

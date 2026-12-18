@@ -1,3 +1,4 @@
+import { CountSkeleton } from "@/components/LoadingStates";
 import { Button } from "@/components/ui/button";
 
 export interface TablePaginationProps {
@@ -5,8 +6,15 @@ export interface TablePaginationProps {
   page: number;
   /** The page size. */
   pageSize: number;
-  /** The number of rows that match the filters. */
-  total: number;
+  /**
+   * The number of rows that match the filters.
+   *
+   * Undefined means the count is not known yet: the pager draws a
+   * placeholder instead of a count and its buttons are off. A zero
+   * would say "there is nothing here", and the browser does not know
+   * that yet (ADR-046).
+   */
+  total: number | undefined;
   /** The number of rows on screen. It is larger than a page when the
       mobile control has loaded more. */
   shown: number;
@@ -37,32 +45,45 @@ export function TablePagination({
   onPageChange,
   onLoadMore,
 }: TablePaginationProps) {
-  const totalPages = Math.max(1, Math.ceil(total / Math.max(pageSize, 1)));
+  const totalPages = total === undefined ? undefined : Math.max(1, Math.ceil(total / Math.max(pageSize, 1)));
+  // The count is not known yet: the pager is off, because there is no
+  // page to go to and no count to show.
+  const unknown = total === undefined;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 text-body text-ink-muted">
-      <span>
-        {shown} of {total}
-      </span>
+      {unknown ? (
+        <CountSkeleton className="w-24" />
+      ) : (
+        <span>
+          {shown} of {total}
+        </span>
+      )}
       <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          disabled={page <= 1 || loading}
+          disabled={unknown || page <= 1 || loading}
           onClick={() => onPageChange(page - 1)}
         >
           Previous
         </Button>
         <span className="hidden md:inline">
-          Page {page} of {totalPages}
+          {unknown ? (
+            <CountSkeleton className="w-20" />
+          ) : (
+            <>
+              Page {page} of {totalPages}
+            </>
+          )}
         </span>
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="md:hidden"
-          disabled={loading || shown >= total}
+          disabled={unknown || loading || shown >= (total ?? 0)}
           onClick={onLoadMore}
         >
           Load more
@@ -72,7 +93,7 @@ export function TablePagination({
           variant="outline"
           size="sm"
           className="hidden md:inline-flex"
-          disabled={page >= totalPages || loading}
+          disabled={unknown || page >= (totalPages ?? 1) || loading}
           onClick={() => onPageChange(page + 1)}
         >
           Next

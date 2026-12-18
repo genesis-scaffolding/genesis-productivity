@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useJournalPeriod, useProjectList, useProjects, useTaskList, type TaskListQuery } from "@/api/queries";
 import type { CollectionPage, TaskOut } from "@/api/types";
 import { JournalEditor } from "@/components/JournalEditor";
+import { CountSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
@@ -144,7 +145,13 @@ interface DashboardSection {
   page: number;
   setPage: (page: number) => void;
   rows: CollectionPage<TaskOut> | undefined;
-  total: number;
+  /**
+   * The number of rows that match the section's window.
+   *
+   * Undefined means the answer has not arrived. A zero would say
+   * "there is nothing", and the browser does not know that yet.
+   */
+  total: number | undefined;
   loading: boolean;
 }
 
@@ -196,7 +203,7 @@ function useDashboardSection(defaultSort: SortSpec[], buildQuery: BuildQuery): D
     page,
     setPage,
     rows,
-    total: rows?.total ?? 0,
+    total: rows?.total,
     loading: open.isPending || (page === 1 && completed.isPending),
   };
 }
@@ -244,7 +251,13 @@ function TaskSection({
     <section className="space-y-3">
       <div>
         <h3 className="text-lead font-semibold text-ink">
-          {title} ({section.total})
+          {title} (
+          {section.total === undefined ? (
+            <CountSkeleton className="inline-block align-baseline" />
+          ) : (
+            section.total
+          )}
+          )
         </h3>
         <p className="text-body text-ink-muted">{description}</p>
       </div>
@@ -307,10 +320,15 @@ function DailyBriefing() {
   return (
     <section className="space-y-3">
       <h3 className="text-body font-semibold tracking-wide text-ink-muted uppercase">
-        Daily briefing — {period.data?.date ?? ""}
+        Daily briefing —{" "}
+        {period.isPending ? (
+          <CountSkeleton className="inline-block w-24 align-baseline" />
+        ) : (
+          (period.data?.date ?? "")
+        )}
       </h3>
       {period.isPending ? (
-        <p className="text-body text-ink-muted">Looking for today's briefing...</p>
+        <TextSkeleton lines={2} />
       ) : entry ? (
         <div className="space-y-2 rounded-[var(--radius)] border border-line bg-panel px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -388,13 +406,15 @@ export function Dashboard() {
 
   // The active projects: their own query, with the API's status
   // filter. Only the count is shown, so the page asks for one row.
+  // The count is undefined until the query answers: a zero would say
+  // "there is none", and the browser does not know that yet.
   const projectsQuery = useProjectList({
     limit: 1,
     offset: 0,
     sort: [{ field: "name", direction: "asc" }],
     status: ["in-progress"],
   });
-  const activeProjects = projectsQuery.data?.total ?? 0;
+  const activeProjects = projectsQuery.data?.total;
 
   // The assignments: assigned today or earlier, open or completed.
   const assignments = useDashboardSection(TASK_TABLE_DEFAULT_SORT, (sort, offset) => ({
@@ -461,22 +481,26 @@ export function Dashboard() {
             label: "Assignments",
             value: assignments.total,
             caption: "today or earlier",
+            loading: assignments.total === undefined,
             to: "/tasks?status=needs-action&status=in-progress",
           },
           {
             label: "Deadlines",
             value: deadlines.total,
             caption: "next 7 days, or overdue",
+            loading: deadlines.total === undefined,
           },
           {
             label: "Appointments",
             value: appointments.total,
             caption: "next 7 days",
+            loading: appointments.total === undefined,
           },
           {
             label: "Projects",
             value: activeProjects,
             caption: "in progress",
+            loading: activeProjects === undefined,
             to: "/projects?status=in-progress",
           },
         ]}

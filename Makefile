@@ -172,6 +172,10 @@ DEV_PORT_FILE = .dev/ports.env
 DEV_HOST ?= 0.0.0.0
 DEV_SHOTS ?= .dev/screens
 WIDTHS ?= 390,768,1024,1280,1440
+# The delay on the API's answers, in milliseconds. Zero is the normal
+# run; a number holds the answers back, so the picture is of the
+# page's loading state.
+SLOW_API_MS ?= 0
 
 export DEV_HOME DEV_API_PORT DEV_VITE_PORT DEV_DAV_PORT DEV_HOST
 
@@ -207,6 +211,7 @@ webui-shot:  ## Screenshot the dev instance (ROUTE=/tasks WIDTHS=390,1440)
 	@GENESIS_DEV_URL=http://127.0.0.1:$(DEV_VITE_PORT) \
 	 GENESIS_DEV_SHOTS=$(DEV_SHOTS) \
 	 GENESIS_DEV_WIDTHS="$(WIDTHS)" \
+	 GENESIS_DEV_SLOW_API_MS="$(SLOW_API_MS)" \
 	 GENESIS_DEV_COOKIE="$$($(MAKE) --no-print-directory dev-cookie)" \
 	 node tools/screenshot.mjs $(ROUTE)
 

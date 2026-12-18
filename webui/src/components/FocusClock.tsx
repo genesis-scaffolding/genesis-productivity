@@ -5,6 +5,7 @@ import { useStopFocusSession } from "@/api/mutations";
 import { useRunningSession } from "@/api/queries";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTicker } from "@/hooks/use-ticker";
 import { clockUrgency, formatClock, sessionLabel, sessionSeconds, type ClockUrgency } from "@/lib/focus";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,10 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
 
   if (sessions.length === 0) {
     if (onlyWhenRunning) return null;
+    // The running session is not known yet. The clock does not draw
+    // the button that says "nothing is running": it draws the shape
+    // of the button it is about to draw (ADR-046).
+    if (running.isPending) return <StartButtonPlaceholder />;
     return <StartFocusButton />;
   }
 
@@ -99,6 +104,27 @@ export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClock
       extra={sessions.length - 1}
       compact={onFocusPage}
       wide={wide}
+    />
+  );
+}
+
+/**
+ * The placeholder of the start button.
+ *
+ * The running session is not known yet, so the clock does not draw
+ * the button that says "nothing is running": it draws the shape of
+ * the button it is about to draw (ADR-046).
+ *
+ * The shape is the vendored primitive and not one of the named shapes
+ * of `LoadingStates`: the start button is the only place that draws
+ * it, and a name for one caller is not a shared vocabulary.
+ */
+function StartButtonPlaceholder() {
+  return (
+    <Skeleton
+      aria-busy="true"
+      aria-label="Loading"
+      className="size-11 rounded-full lg:size-9"
     />
   );
 }

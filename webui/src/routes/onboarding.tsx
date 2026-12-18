@@ -15,6 +15,7 @@ import {
 } from "@/api/queries";
 import { ContactFormDialog } from "@/components/ContactFormDialog";
 import { JournalEditor } from "@/components/JournalEditor";
+import { TextSkeleton } from "@/components/LoadingStates";
 import { Markdown } from "@/components/Markdown";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { OnboardingStepper } from "@/components/OnboardingStepper";
@@ -311,7 +312,9 @@ function ProfileStep({
         <Button type="button" size="sm" onClick={save} disabled={write.isPending}>
           {write.isPending ? "Saving..." : "Save"}
         </Button>
-        {!stored ? (
+        {profile.isPending ? (
+          <TextSkeleton lines={1} />
+        ) : !stored ? (
           <p className="text-label text-ink-muted">
             Your profile is still empty. Your agent will have no context about you.
           </p>
@@ -333,7 +336,9 @@ function ProjectsStep() {
         New project
       </Button>
       <ProjectFormDialog open={open} onOpenChange={setOpen} />
-      {items.length === 0 ? (
+      {projects.isPending ? (
+        <TextSkeleton lines={2} />
+      ) : items.length === 0 ? (
         <p className="text-body text-ink-muted">No projects yet.</p>
       ) : (
         <ul className="space-y-1 text-body text-ink">
@@ -358,7 +363,9 @@ function TasksStep() {
         Add task
       </Button>
       <TaskFormDialog open={open} onOpenChange={setOpen} />
-      {items.length === 0 ? (
+      {tasks.isPending ? (
+        <TextSkeleton lines={2} />
+      ) : items.length === 0 ? (
         <p className="text-body text-ink-muted">No tasks yet.</p>
       ) : (
         <ul className="space-y-1 text-body text-ink">
@@ -391,7 +398,9 @@ function JournalsStep() {
           onCancel={() => setWriting(false)}
         />
       ) : null}
-      {items.length === 0 ? (
+      {journals.isPending ? (
+        <TextSkeleton lines={2} />
+      ) : items.length === 0 ? (
         <p className="text-body text-ink-muted">No journal entries yet.</p>
       ) : (
         <ul className="space-y-1 text-body text-ink">
@@ -418,7 +427,9 @@ function ContactsStep() {
         New contact
       </Button>
       <ContactFormDialog open={open} onOpenChange={setOpen} />
-      {items.length === 0 ? (
+      {contacts.isPending ? (
+        <TextSkeleton lines={2} />
+      ) : items.length === 0 ? (
         <p className="text-body text-ink-muted">No contacts yet.</p>
       ) : (
         <ul className="space-y-1 text-body text-ink">

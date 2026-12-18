@@ -49,8 +49,12 @@ export interface ListTableProps<T> {
   page: number;
   /** The page size. */
   pageSize: number;
-  /** The number of rows that match the filters. */
-  total: number;
+  /**
+   * The number of rows that match the filters.
+   *
+   * Undefined means the count is not known yet (ADR-046).
+   */
+  total: number | undefined;
   /** The page change. */
   onPageChange: (page: number) => void;
   /** The controls the list shows above itself. */

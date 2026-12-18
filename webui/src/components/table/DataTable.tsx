@@ -7,8 +7,8 @@ import { groupRows, type Grouping } from "@/lib/grouping";
 import type { ViewMode } from "@/lib/view-mode";
 import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
+import { CardSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -315,8 +315,13 @@ export interface DataTableProps<T> {
   page: number;
   /** The page size. */
   pageSize: number;
-  /** The number of rows that match the filters. */
-  total: number;
+  /**
+   * The number of rows that match the filters.
+   *
+   * Undefined means the count is not known yet: the pager draws a
+   * placeholder instead of a count (ADR-046).
+   */
+  total: number | undefined;
   /** The page change. */
   onPageChange: (page: number) => void;
   /** The table offers the selection checkboxes. */
@@ -464,6 +469,14 @@ const CARD_GRID: Record<number, string> = {
   2: "grid-cols-1 md:grid-cols-2",
   3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
 };
+
+/**
+ * The number of card placeholders the card view draws while it waits.
+ *
+ * Six fills two rows of three, three rows of two or six rows of one,
+ * so the grid has no hole in it whatever the cards per row is.
+ */
+const CARD_PLACEHOLDERS = 6;
 
 /**
  * The narrowest the table may be, in pixels.
@@ -1072,7 +1085,7 @@ export function DataTable<T>({
                       className={CELL_CLIP}
                       colSpan={columns.length + (completeStrip || selectable ? 1 : 0)}
                     >
-                      <Skeleton className="h-5 w-full" />
+                      <TextSkeleton lines={1} className="h-5" />
                     </TableCell>
                   </TableRow>
                 ))
@@ -1267,6 +1280,14 @@ export function DataTable<T>({
                   {group.rows.map((row) => renderCard(row))}
                 </div>
               </section>
+            ))}
+          </div>
+        ) : loading ? (
+          /* A list that has not arrived is not an empty list: the
+             card view draws the cards that are on their way. */
+          <div className={cn("grid gap-2", CARD_GRID[cardsPerRow])} role="list">
+            {Array.from({ length: CARD_PLACEHOLDERS }, (_, index) => (
+              <CardSkeleton key={`card-skeleton-${index}`} />
             ))}
           </div>
         ) : (

@@ -6,7 +6,7 @@ import { DayCard } from "@/components/DayCard";
 import { PageHeader } from "@/components/PageHeader";
 import { WeekNavigation } from "@/components/WeekNavigation";
 import { WeekStrip } from "@/components/WeekStrip";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PanelSkeleton } from "@/components/LoadingStates";
 import { useMediaQuery, MD_UP } from "@/hooks/use-media-query";
 import {
   currentMondayIso,
@@ -147,7 +147,7 @@ export function Calendar() {
       </div>
 
       {loading ? (
-        <Skeleton className="h-40 w-full" />
+        <PanelSkeleton className="h-40" />
       ) : wide ? (
         <div className="space-y-3">
           {days.map((day) => (

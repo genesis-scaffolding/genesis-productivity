@@ -96,6 +96,8 @@ interface Windows {
   completed?: TaskOut[];
   /** The number of rows completed today. */
   completedTotal?: number;
+  /** The projects query fails. */
+  projectsFail?: boolean;
 }
 
 function stubFetch(windows: Windows = {}) {
@@ -145,6 +147,7 @@ function stubFetch(windows: Windows = {}) {
       return jsonResponse({ items, total: assignmentsTotal, offset: 0, limit: 50 });
     }
     if (url.startsWith("/api/v1/productivity/projects")) {
+      if (windows.projectsFail) return jsonResponse({ detail: "boom" }, 500);
       return jsonResponse({ items: [], total: 2, offset: 0, limit: 1 });
     }
     return jsonResponse({ detail: "Not Found" }, 404);
@@ -156,6 +159,45 @@ function stubFetch(windows: Windows = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/**
+ * A fetch stub that holds its answers back.
+ *
+ * The dashboard's numbers are the answers of four queries. The test
+ * releases them when it wants the page to answer, so the loading
+ * state can be looked at (ADR-046).
+ */
+function stubHeldFetch() {
+  const calls: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    await gate;
+    if (url.startsWith("/api/v1/productivity/projects")) {
+      return jsonResponse({ items: [], total: 2, offset: 0, limit: 1 });
+    }
+    if (url.startsWith("/api/v1/productivity/tasks")) {
+      if (url.includes("completed_at_start")) {
+        return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
+      }
+      const total = url.includes("assigned_date_end")
+        ? 3
+        : url.includes("hard_deadline_end")
+          ? 5
+          : url.includes("scheduled_start_start")
+            ? 7
+            : 1;
+      return jsonResponse({ items: [TASK], total, offset: 0, limit: 50 });
+    }
+    return jsonResponse({ detail: "Not Found" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls, release };
+}
 
 /** The value of the KPI card with this label. */
 function cardValue(label: string): string | undefined {
@@ -310,6 +352,31 @@ describe("the dashboard", () => {
     expect(cardValue("Projects")).toBe("2");
   });
 
+  it("draws a placeholder, not a zero, while the numbers are on their way", async () => {
+    const { release } = stubHeldFetch();
+    const view = renderDashboard();
+
+    // The strip's four figures are placeholders while their queries
+    // are in flight. A zero would say "there is nothing here", and
+    // the browser does not know that yet.
+    await waitFor(() => {
+      expect(view.container.querySelectorAll("[data-placeholder='stat-value']")).toHaveLength(4);
+    });
+    expect(cardValue("Assignments")).toBeUndefined();
+    expect(cardValue("Deadlines")).toBeUndefined();
+    expect(cardValue("Appointments")).toBeUndefined();
+    expect(cardValue("Projects")).toBeUndefined();
+
+    // The numbers arrive afterwards, and they are the envelope's.
+    release();
+    await waitFor(() => {
+      expect(cardValue("Assignments")).toBe("3");
+    });
+    expect(cardValue("Deadlines")).toBe("5");
+    expect(cardValue("Appointments")).toBe("7");
+    expect(cardValue("Projects")).toBe("2");
+  });
+
   it("shows the work completed today, crossed out, in the section", async () => {
     // One open task in the assignments window, and one task completed
     // today. The section is the open list plus the completed-today,
@@ -369,6 +436,22 @@ describe("the dashboard", () => {
     expect(position("Early one")).toBeGreaterThanOrEqual(0);
     expect(position("Early one")).toBeLessThan(position("Done in between"));
     expect(position("Done in between")).toBeLessThan(position("Late one"));
+  });
+
+  it("draws the projects figure as a placeholder when its query fails", async () => {
+    // The count of the projects is not known: the figure says so
+    // with a placeholder. It must not read as a blank value next to
+    // three numbers (ADR-046).
+    stubFetch({ projectsFail: true });
+    const view = renderDashboard();
+
+    await waitFor(() => {
+      expect(cardValue("Assignments")).toBe("3");
+    });
+    expect(cardValue("Projects")).toBeUndefined();
+    // The other three figures have their numbers, and the fourth one
+    // is the only placeholder.
+    expect(view.container.querySelectorAll("[data-placeholder='stat-value']")).toHaveLength(1);
   });
 
   it("asks the API for the active projects with the status filter", async () => {

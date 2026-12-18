@@ -49,11 +49,23 @@ function stubFetch(sessions: Array<typeof RUNNING_SESSION>) {
   return fetchMock;
 }
 
+/**
+ * A fetch stub that never answers.
+ *
+ * The poll of the running sessions is pending, so the clock has to
+ * say that it does not know yet.
+ */
+function stubPendingFetch() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => undefined));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderClock() {
+function renderClock({ onlyWhenRunning = false }: { onlyWhenRunning?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -61,7 +73,7 @@ function renderClock() {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/tasks"]}>
         <ToastProvider>
-          <FocusClock />
+          <FocusClock onlyWhenRunning={onlyWhenRunning} />
         </ToastProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -119,5 +131,16 @@ describe("the focus clock", () => {
         fetchMock.mock.calls.some((call) => String(call[0]).includes("/productivity/time_log/active")),
       ).toBe(true);
     });
+  });
+
+  it("says nothing at all while the poll is pending", () => {
+    // The running session is not known yet. The clock draws nothing:
+    // a placeholder in the top bar would be a pill that appears on
+    // every page load and vanishes a moment later (ADR-046).
+    stubPendingFetch();
+    const view = renderClock({ onlyWhenRunning: true });
+
+    expect(view.container.querySelector("[data-slot='skeleton']")).toBeNull();
+    expect(screen.queryByLabelText("Start focus")).toBeNull();
   });
 });

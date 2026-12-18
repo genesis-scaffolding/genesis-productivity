@@ -32,10 +32,12 @@ function Harness({
   rows = ROWS,
   onSortChange,
   view,
+  loading = false,
 }: {
   rows?: Row[];
   onSortChange?: (sort: SortSpec[]) => void;
   view?: "table" | "cards";
+  loading?: boolean;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<SortSpec[]>([]);
@@ -56,6 +58,7 @@ function Harness({
       pageSize={50}
       total={rows.length}
       onPageChange={setPage}
+      loading={loading}
       selectable
       selectedIds={selected}
       onSelectionChange={setSelected}
@@ -688,6 +691,17 @@ describe("the layout branches", () => {
     expect(cardBranch).toHaveClass("grid");
     expect(cardBranch).toHaveClass("grid-cols-1");
     expect(cardBranch).toHaveClass("md:grid-cols-2");
+  });
+
+  it("draws the cards that are on their way while the rows are loading", () => {
+    // A list that has not arrived is not an empty list: the card
+    // view draws the placeholders of the cards it is about to draw
+    // (ADR-046).
+    const view = render(<Harness view="cards" loading />);
+
+    expect(view.container.querySelectorAll("[data-placeholder='card']").length).toBeGreaterThan(0);
+    // And no row is drawn: the rows have not arrived.
+    expect(screen.queryByText("One")).toBeNull();
   });
 
   it("takes the cards per row from the caller", () => {

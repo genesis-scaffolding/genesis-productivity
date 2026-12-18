@@ -4,7 +4,7 @@ import { useTask } from "@/api/queries";
 import { BackLink } from "@/components/BackLink";
 import { PageHeader } from "@/components/PageHeader";
 import { TaskForm } from "@/components/tasks/TaskForm";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { safeInternalPath } from "@/lib/navigation";
 
 /**
@@ -26,8 +26,8 @@ export function TaskEdit() {
   if (taskQuery.isPending) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full" />
+        <TextSkeleton lines={1} className="h-8 w-48" />
+        <PanelSkeleton className="h-64" />
       </div>
     );
   }

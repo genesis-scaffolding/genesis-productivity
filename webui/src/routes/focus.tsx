@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FocusSessionCard } from "@/components/FocusSessionCard";
 import { FocusSessionOverlay } from "@/components/FocusSessionOverlay";
 import { FocusStartDialog } from "@/components/FocusStartDialog";
+import { TextSkeleton } from "@/components/LoadingStates";
 import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
@@ -184,20 +185,24 @@ export function Focus() {
             label: "Sessions today",
             value: count(FOCUS_CATEGORIES),
             caption: "Work, learning and personal",
+            loading: today.isPending,
           },
           {
             label: "Tasks completed today",
             value: today.data?.tasks_completed ?? 0,
+            loading: today.isPending,
           },
           {
             label: "Focus time today",
             value: formatMinutes(focusMinutes),
             caption: "Work, learning and personal",
+            loading: today.isPending,
           },
           {
             label: "Break time today",
             value: formatMinutes(breakMinutes),
             caption: "Break, play and family",
+            loading: today.isPending,
           },
         ]}
       />
@@ -205,7 +210,7 @@ export function Focus() {
       <section className="space-y-3">
         <h3 className="text-lead font-semibold text-ink">Active sessions</h3>
         {running.isPending ? (
-          <p className="text-body text-ink-muted">Looking for the running sessions...</p>
+          <TextSkeleton lines={2} />
         ) : sessions.length === 0 ? (
           <EmptyState
             title="No active sessions"

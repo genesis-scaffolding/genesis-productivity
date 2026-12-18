@@ -13,7 +13,10 @@
 //     silent page error costs more than any layout bug;
 //   - the cookie comes from the environment, minted by the repo's own
 //     signing code (`make dev-cookie`). Nothing here knows a
-//     password.
+//     password;
+//   - the API's answers can be held back (`slowApiMs`), so the
+//     loading state of a screen can be looked at. A loading state
+//     that lasts a frame is a state nobody ever sees.
 //
 // Usage:
 //
@@ -53,6 +56,12 @@ export function devCookie() {
  * Returns the page, the context and a `problems` array: the console
  * errors and the failed requests the page produced. A caller that
  * wants to assert "the page is clean" checks `problems`.
+ *
+ * `slowApiMs` holds the API's answers back by that many
+ * milliseconds. The page then draws its loading state and the
+ * answers land later, which is the only way to look at a loading
+ * state at all: without it the state lasts a frame and the picture
+ * is always of the loaded page.
  */
 export async function openApp({
   route = "/",
@@ -63,6 +72,7 @@ export async function openApp({
   mobile = touch,
   theme = null,
   cookie = devCookie(),
+  slowApiMs = 0,
 } = {}) {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   const context = await browser.newContext({
@@ -84,6 +94,17 @@ export async function openApp({
     },
   ]);
 
+  if (slowApiMs > 0) {
+    // The delay is on the API's answers, not on the page: the SPA
+    // renders its first frame straight away and the data lands
+    // later. Every `/api` request waits its turn before it is
+    // passed on.
+    await context.route("**/api/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, slowApiMs));
+      await route.continue();
+    });
+  }
+
   const problems = [];
   const page = await context.newPage();
   page.on("console", (message) => {
@@ -99,9 +120,19 @@ export async function openApp({
     }
   });
 
-  await page.goto(baseUrl + route, { waitUntil: "networkidle" });
-  // The SPA renders after its first paint; give it a beat to settle.
-  await page.waitForTimeout(600);
+  if (slowApiMs > 0) {
+    // The picture is of the loading state, so the page must not wait
+    // for the data. It waits for the app to draw its first frame,
+    // and the answers are still on their way when the caller takes
+    // the picture.
+    await page.goto(baseUrl + route, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#root > *", { timeout: 15000 });
+    await page.waitForTimeout(400);
+  } else {
+    await page.goto(baseUrl + route, { waitUntil: "networkidle" });
+    // The SPA renders after its first paint; give it a beat to settle.
+    await page.waitForTimeout(600);
+  }
   if (theme) {
     await page.evaluate((value) => {
       document.documentElement.classList.toggle("dark", value === "dark");

@@ -4,6 +4,8 @@ import { apiFetch, apiSend } from "./client";
 import { queryKeys } from "./keys";
 import { patchTaskInCache, taskAfterPatch } from "./queries";
 import type {
+  ActivityEvent,
+  ActivityEventCreateBody,
   BackupRestoreOut,
   BackupValidateOut,
   CategoryInferBody,
@@ -484,6 +486,42 @@ export function useUpdateProject() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.summary(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    },
+  });
+}
+
+/**
+ * Append one activity event to a task (ADR-047).
+ *
+ * The log is append-only, so this is the only write the event cache
+ * ever sees: on success the task's event query is invalidated and
+ * refetches, and nothing else changes.
+ */
+export function useAppendTaskEvent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: ActivityEventCreateBody }) =>
+      apiSend<ActivityEvent>(`/productivity/tasks/${encodeURIComponent(uid)}/events`, "POST", body),
+    onSuccess: (_event, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.events(variables.uid) });
+    },
+  });
+}
+
+/**
+ * Append one activity event to a project (ADR-047).
+ *
+ * The project's event query is invalidated and refetches on success.
+ */
+export function useAppendProjectEvent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ uid, body }: { uid: string; body: ActivityEventCreateBody }) =>
+      apiSend<ActivityEvent>(`/productivity/projects/${encodeURIComponent(uid)}/events`, "POST", body),
+    onSuccess: (_event, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.events(variables.uid) });
     },
   });
 }

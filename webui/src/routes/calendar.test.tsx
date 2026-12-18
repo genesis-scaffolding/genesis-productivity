@@ -64,6 +64,7 @@ const TASKS = [
     created: null,
     modified: null,
     recurrence: null,
+      tags: [],
   },
 ];
 

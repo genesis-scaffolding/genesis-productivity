@@ -37,6 +37,8 @@ const PROJECTS: ProjectOut[] = [
     deadline: daysFromToday(3),
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   },
   {
     uid: "p-2",
@@ -47,6 +49,8 @@ const PROJECTS: ProjectOut[] = [
     deadline: null,
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   },
 ];
 

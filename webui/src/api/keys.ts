@@ -32,12 +32,14 @@ export const queryKeys = {
     all: ["tasks"] as const,
     list: (query: unknown) => ["tasks", "list", query] as const,
     detail: (uid: string) => ["tasks", "detail", uid] as const,
+    events: (uid: string) => ["tasks", "detail", uid, "events"] as const,
   },
   projects: {
     all: ["projects"] as const,
     list: (query: unknown) => ["projects", "list", query] as const,
     detail: (uid: string) => ["projects", "detail", uid] as const,
     summary: (uid: string) => ["projects", "summary", uid] as const,
+    events: (uid: string) => ["projects", "detail", uid, "events"] as const,
   },
   journals: {
     all: ["journals"] as const,

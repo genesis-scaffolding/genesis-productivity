@@ -374,6 +374,124 @@ class Facade:
     # Recurrent tasks (ADR-033)
     # -------------------------------------------------------------------------
 
+    def create_task(self, data):
+        """Create a task and record its ``created`` activity event.
+
+        The domain method for a task creation. The activity event
+        rides along with it (ADR-040): the write happens first, the
+        event second, and a failing event is logged but never rolls
+        back the task.
+        """
+        task = self.caldav.create_task(data)
+        self._record_activity_safely(
+            kind="created",
+            text=f"Task created: {task.title}",
+            task_id=task.uid,
+        )
+        return task
+
+    def create_project(self, data):
+        """Create a project and record its ``created`` activity event.
+
+        The domain method for a project creation, the same move
+        :meth:`create_task` made for tasks (ADR-040).
+        """
+        project = self.caldav.create_project(data)
+        self._record_activity_safely(
+            kind="created",
+            text=f"Project created: {project.name}",
+            project_id=project.uid,
+        )
+        return project
+
+    def update_project(self, uid: str, update):
+        """Update a project and record a ``status_changed`` event when
+        the status transitions.
+
+        The domain method for a project write. The event rides along
+        with it (ADR-040): the write happens first, the event second,
+        and a failing event is logged but never rolls back the
+        project.
+        """
+        existing = self.caldav.get_project(uid)
+        project = self.caldav.update_project(uid, update)
+        if (
+            project is not None
+            and existing is not None
+            and update.status is not None
+            and update.status != existing.status
+        ):
+            self._record_activity_safely(
+                kind="status_changed",
+                text=f"Status changed: {existing.status.value} -> {project.status.value}",
+                project_id=project.uid,
+            )
+        return project
+
+    def record_activity(
+        self,
+        *,
+        task_id: str | None = None,
+        project_id: str | None = None,
+        text: str,
+        kind: str = "progress",
+    ):
+        """Append a manual activity event (a progress or note record).
+
+        Exactly one of ``task_id`` / ``project_id`` must be supplied,
+        and the entity it names must exist (``ValueError`` otherwise).
+        This is the entry point an agent uses instead of appending
+        bullets to a description (ADR-047).
+        """
+        from ..entities import ActivityEventCreate, ActivityEventKind
+
+        provided = [name for name, val in (("task_id", task_id), ("project_id", project_id)) if val is not None]
+        if len(provided) != 1:
+            raise ValueError(f"exactly one of task_id, project_id is required (got: {provided or 'none'})")
+        if task_id is not None:
+            if self.caldav.get_task(task_id) is None:
+                raise ValueError(f"unknown task_id: {task_id}")
+        elif project_id is not None:
+            if self.caldav.get_project(project_id) is None:
+                raise ValueError(f"unknown project_id: {project_id}")
+        return self.caldav.create_activity_event(
+            ActivityEventCreate(
+                kind=ActivityEventKind(kind),
+                text=text,
+                task_id=task_id,
+                project_id=project_id,
+            )
+        )
+
+    def _record_activity_safely(
+        self,
+        *,
+        kind: str,
+        text: str,
+        task_id: str | None = None,
+        project_id: str | None = None,
+    ) -> None:
+        """Record an automatic activity event. Swallow exceptions, log them.
+
+        The side effect of a domain event (ADR-040): a failing event
+        is a silently missing log entry, not a data loss, so it never
+        rolls back the write it records. The warning log is the
+        mitigation.
+        """
+        from ..entities import ActivityEventCreate, ActivityEventKind
+
+        try:
+            self.caldav.create_activity_event(
+                ActivityEventCreate(
+                    kind=ActivityEventKind(kind),
+                    text=text,
+                    task_id=task_id,
+                    project_id=project_id,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("activity event recording failed (%s): %s", kind, exc)
+
     def create_recurrent_task(
         self,
         data,
@@ -395,6 +513,11 @@ class Facade:
 
         ``end_date`` is optional: it is the last date an occurrence of
         the series may start on. The series stops renewing after it.
+
+        The ``created`` activity event is recorded for the current
+        occurrence, the same event :meth:`create_task` records: the
+        recurrence engine owns the occurrence creation, so the event
+        rides here rather than inside it (ADR-040).
         """
         from ..entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
 
@@ -406,12 +529,18 @@ class Facade:
             interval=interval,
             anchor=RecurrenceAnchor(anchor),
         )
-        return self.caldav.create_recurrent_task(
+        created = self.caldav.create_recurrent_task(
             data,
             rule=rule,
             materialized_future_count=count,
             end_date=end_date,
         )
+        self._record_activity_safely(
+            kind="created",
+            text=f"Task created: {created.task.title}",
+            task_id=created.task.uid,
+        )
+        return created
 
     def update_series(self, series_uid: str, changes):
         """Apply a series edit (ADR-033).
@@ -459,15 +588,31 @@ class Facade:
         from ..entities import TaskStatus
 
         completing = update.status == TaskStatus.COMPLETED
+        # One lookup of the task serves both side effects: the
+        # completed-state exit below, and the status-transition
+        # activity record.
+        existing = self.caldav.get_task(uid) if (update.status is not None or not completing) else None
         if not completing:
             # A completed task that leaves the completed state drops
             # out of that day's completed count: mark that day dirty
             # before the write erases the timestamp.
-            existing = self.caldav.get_task(uid)
             if existing is not None and existing.status == TaskStatus.COMPLETED and existing.completed_at is not None:
                 self._mark_stats_dirty_safely(existing.completed_at)
 
+        previous_status = existing.status if existing is not None else None
+
         updated = self.caldav.update_task(uid, update)
+        if (
+            updated is not None
+            and previous_status is not None
+            and update.status is not None
+            and update.status != previous_status
+        ):
+            self._record_activity_safely(
+                kind="status_changed",
+                text=f"Status changed: {previous_status.value} -> {updated.status.value}",
+                task_id=uid,
+            )
         if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
             self._fire_xp_safely(
                 self.record_xp_event,

@@ -52,6 +52,7 @@ function task(
     created: null,
     modified: null,
     recurrence: null,
+      tags: [],
   };
 }
 

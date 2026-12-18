@@ -3,9 +3,10 @@ import { Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useDeleteTask, useDeleteJournal } from "@/api/mutations";
+import { useDeleteTask, useDeleteJournal, useUpdateTask } from "@/api/mutations";
 import { useJournalsForTask, useProjects, useRecurrenceSeries } from "@/api/queries";
 import type { TaskOut } from "@/api/types";
+import { ActivityTimeline } from "@/components/ActivityTimeline";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntityDetail } from "@/components/detail/EntityDetail";
@@ -36,6 +37,10 @@ import {
 } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import {
+  currentBacklogState,
+  tagsAfterStateChoice,
+} from "@/lib/backlogState";
 import { recurrenceLabel } from "./task-columns";
 
 export interface TaskDetailPanelProps {
@@ -86,6 +91,29 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const assigned = assignedLabel(task.assigned_date);
   const due = dueLabel(task.hard_deadline);
 
+  // The backlog-state select (ADR-047). The designation lives on
+  // the project; the task's state is one of its tags. The section is
+  // shown only when the containing project carries a designation.
+  const backlog = project?.backlog ?? null;
+  const updateTask = useUpdateTask();
+  const currentState = currentBacklogState(task.tags);
+  const freeEntryValue =
+    backlog && backlog.states.length > 0 && currentState && !backlog.states.includes(currentState)
+      ? currentState
+      : "";
+
+  function chooseBacklogState(state: string | null) {
+    if (!backlog) return;
+    updateTask.mutate(
+      { uid: task.uid, body: { tags: tagsAfterStateChoice(task.tags, state) } },
+      {
+        onError: (error) => {
+          toast.push(error instanceof ApiError ? error.message : "The state could not be saved.", "danger");
+        },
+      },
+    );
+  }
+
   // The facts of the task. A fact the task does not have is not a
   // fact, so it is left out of the list.
   const properties: DetailProperty[] = [
@@ -124,6 +152,44 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   ];
 
   const sections: DetailSection[] = [];
+
+  // The backlog-state select, shown only when the containing project
+  // carries a designation (ADR-047). The choice writes one of the
+  // task's tags; the system owns no vocabulary and no rules.
+  if (backlog) {
+    const stateOptions = [...backlog.states];
+    if (freeEntryValue && !stateOptions.includes(freeEntryValue)) {
+      stateOptions.unshift(freeEntryValue);
+    }
+    sections.push({
+      id: "backlog-state",
+      title: "Backlog state",
+      content: (
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            aria-label="Backlog state"
+            className="rounded-[var(--radius-sm)] border border-line bg-panel px-2 py-1 text-body text-ink"
+            value={currentState ?? ""}
+            disabled={updateTask.isPending}
+            onChange={(event) => {
+              const next = event.target.value;
+              chooseBacklogState(next === "" ? null : next);
+            }}
+          >
+            <option value="">No state</option>
+            {stateOptions.map((state) => (
+              <option key={state} value={state}>
+                {state}
+              </option>
+            ))}
+          </select>
+          <p className="text-body text-ink-muted">
+            The state is written as a tag of this task. The vocabulary belongs to the project.
+          </p>
+        </div>
+      ),
+    });
+  }
 
   if (task.recurrence) {
     sections.push({
@@ -190,6 +256,14 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
         ))}
       </ul>
     ),
+  });
+
+  // The activity log (ADR-047): the automatic lifecycle records and
+  // the manual progress notes, newest first, with an append box.
+  sections.push({
+    id: "activity",
+    title: "Activity",
+    content: <ActivityTimeline taskId={task.uid} />,
   });
 
   return (

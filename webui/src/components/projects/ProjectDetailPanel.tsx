@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ProjectSummaryOut } from "@/api/types";
+import { ActivityTimeline } from "@/components/ActivityTimeline";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { EntityDetail } from "@/components/detail/EntityDetail";
 import type { DetailProperty } from "@/components/detail/DetailProperties";
@@ -9,7 +10,7 @@ import { Markdown } from "@/components/Markdown";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { dueLabel, formatDayLabel } from "@/lib/format";
-import { splitProjectName } from "@/lib/project";
+import { projectPills, splitProjectName } from "@/lib/project";
 import { statusLabel, statusTone } from "@/lib/status";
 
 export interface ProjectDetailPanelProps {
@@ -35,7 +36,8 @@ export interface ProjectDetailPanelProps {
  */
 export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPanelProps) {
   const progressPercent = Math.round(project.progress * 100);
-  const { prefix, label: name } = splitProjectName(project.name);
+  const { label: name } = splitProjectName(project.name);
+  const pills = projectPills(project);
   const due = dueLabel(project.deadline);
 
   const properties: DetailProperty[] = [
@@ -43,6 +45,23 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
       id: "status",
       label: "Status",
       value: <StatusBadge tone={statusTone(project.status)}>{statusLabel(project.status)}</StatusBadge>,
+    },
+    {
+      id: "tags",
+      label: "Tags",
+      value:
+        pills.length === 0 ? null : (
+          <span className="flex flex-wrap gap-1">
+            {pills.map((pill) => (
+              <span
+                key={pill}
+                className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label text-ink-muted"
+              >
+                {pill}
+              </span>
+            ))}
+          </span>
+        ),
     },
     {
       id: "start",
@@ -78,17 +97,27 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
       ),
       content: tasks,
     },
+    {
+      id: "activity",
+      title: "Activity",
+      // The activity log (ADR-047): the project's own record of
+      // progress, newest first, with an append box.
+      content: <ActivityTimeline projectId={project.uid} />,
+    },
   ];
 
   return (
     <EntityDetail
       title={
         <span className="flex flex-wrap items-baseline gap-2">
-          {prefix ? (
-            <span className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label align-middle text-ink-muted">
-              {prefix}
+          {pills.map((pill) => (
+            <span
+              key={pill}
+              className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label align-middle text-ink-muted"
+            >
+              {pill}
             </span>
-          ) : null}
+          ))}
           {name}
         </span>
       }

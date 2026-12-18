@@ -40,6 +40,7 @@ const TASK: TaskOut = {
   created: null,
   modified: null,
   recurrence: null,
+      tags: [],
 };
 
 /**
@@ -483,6 +484,8 @@ describe("the project cell", () => {
     deadline: null,
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   };
 
   const PLAIN_PROJECT: ProjectOut = { ...PROJECT, uid: "p-2", name: "Genesis Agent Web" };

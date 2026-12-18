@@ -46,6 +46,7 @@ const TASK: TaskOut = {
   created: "2026-09-01T00:00:00.000Z",
   modified: "2026-09-01T00:00:00.000Z",
   recurrence: null,
+      tags: [],
 };
 
 /** The task of the assignments section. */

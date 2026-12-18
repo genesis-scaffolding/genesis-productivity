@@ -29,7 +29,7 @@ from datetime import datetime as _datetime
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
 from ..category.enums import TimeLogCategory
 from ..entities import ProjectStatus, TaskStatus, TimeLogMode, TimeLogStatus
@@ -129,12 +129,33 @@ JournalWireType = EntryType
 # ---------------------------------------------------------------------------
 
 
+class BacklogIn(BaseModel):
+    """The backlog designation of a project (ADR-047).
+
+    ``type`` is the free-form kind of backlog; ``states`` are the
+    allowed states (phases). The object is passive: no transition
+    rules and no validation against task tags live here.
+    """
+
+    type: str = Field(..., min_length=1, description="The free-form kind of backlog, e.g. 'se'.")
+    states: list[str] = Field(default_factory=list, description="The allowed states (phases), free-form.")
+
+
+class BacklogOut(BaseModel):
+    """The backlog designation of a project, on the wire."""
+
+    type: str
+    states: list[str]
+
+
 class ProjectCreateIn(BaseModel):
     name: str
     description: str | None = None
     status: Status = Status.NEEDS_ACTION
     start_date: datetime.date | None = None
     deadline: datetime.date | None = None
+    tags: list[str] | None = None
+    backlog: BacklogIn | None = None
 
 
 class ProjectUpdateIn(PatchBody):
@@ -143,6 +164,11 @@ class ProjectUpdateIn(PatchBody):
     Every field is optional. An absent field is not patched, an
     explicit ``null`` clears the field and a value sets it. The
     name and the status cannot be empty.
+
+    ``tags`` is a whole-list replace: an empty list clears the tags,
+    and an explicit ``null`` is a 422 (the field is not clearable;
+    send an empty list instead). ``backlog`` is clearable: an
+    explicit ``null`` removes the backlog designation.
     """
 
     name: str | None = None
@@ -150,8 +176,10 @@ class ProjectUpdateIn(PatchBody):
     status: Status | None = None
     start_date: datetime.date | None = None
     deadline: datetime.date | None = None
+    tags: list[str] | None = None
+    backlog: BacklogIn | None = None
 
-    clearable_fields: ClassVar[frozenset[str]] = frozenset({"description", "start_date", "deadline"})
+    clearable_fields: ClassVar[frozenset[str]] = frozenset({"description", "start_date", "deadline", "backlog"})
 
 
 class ProjectOut(BaseModel):
@@ -163,6 +191,8 @@ class ProjectOut(BaseModel):
     status: Status
     start_date: datetime.date | None
     deadline: datetime.date | None
+    tags: list[str]
+    backlog: BacklogOut | None
     created: UtcDateTime | None
     modified: UtcDateTime | None
 
@@ -188,6 +218,8 @@ class ProjectSummaryOut(BaseModel):
     status: Status
     start_date: datetime.date | None
     deadline: datetime.date | None
+    tags: list[str]
+    backlog: BacklogOut | None
     # Every task of the project, whatever its status.
     total_tasks: int
     # The tasks that are neither completed nor canceled.
@@ -423,6 +455,7 @@ class TaskCreateIn(BaseModel):
     duration_minutes: int | None = None
     priority: int | None = None
     project_id: str | None = None
+    tags: list[str] | None = None
     recurrence: RecurrenceIn | None = None
 
 
@@ -432,6 +465,10 @@ class TaskUpdateIn(PatchBody):
     Every field is optional. An absent field is not patched, an
     explicit ``null`` clears the field and a value sets it. The
     title and the status cannot be empty.
+
+    ``tags`` is a whole-list replace: an empty list clears the tags,
+    and an explicit ``null`` is a 422 (the field is not clearable;
+    send an empty list instead).
     """
 
     title: str | None = None
@@ -444,6 +481,7 @@ class TaskUpdateIn(PatchBody):
     duration_minutes: int | None = None
     priority: int | None = None
     project_id: str | None = None
+    tags: list[str] | None = None
 
     clearable_fields: ClassVar[frozenset[str]] = frozenset(
         {
@@ -475,6 +513,7 @@ class TaskOut(BaseModel):
     completed_at: UtcDateTime | None
     created: UtcDateTime | None
     modified: UtcDateTime | None
+    tags: list[str]
     recurrence: TaskRecurrenceOut | None = None
 
 
@@ -542,6 +581,66 @@ class TaskBatchDeleteOut(BaseModel):
 
     items: list[str]
     errors: list[TaskBatchErrorOut]
+
+
+# ---------------------------------------------------------------------------
+# Activity events (ADR-047)
+# ---------------------------------------------------------------------------
+
+
+class ActivityEventKindWire(StrEnum):
+    """Wire-side mirror of ``ActivityEventKind``."""
+
+    CREATED = "created"
+    STATUS_CHANGED = "status_changed"
+    PROGRESS = "progress"
+    NOTE = "note"
+
+
+class ActivityEventOut(BaseModel):
+    """One activity event for the wire."""
+
+    uid: str
+    kind: ActivityEventKindWire
+    text: str
+    task_id: str | None
+    project_id: str | None
+    occurred_at: UtcDateTime
+    created: UtcDateTime | None
+
+
+class ActivityEventListOut(BaseModel):
+    """The collection envelope of the activity event list."""
+
+    items: list[ActivityEventOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class ActivityEventCreateIn(BaseModel):
+    """Body of ``POST /api/v1/productivity/tasks/{uid}/events`` and
+    ``POST /api/v1/productivity/projects/{uid}/events``.
+
+    ``text`` is the human-readable record and cannot be empty.
+    ``kind`` is limited to the caller-appended kinds
+    (``progress`` and ``note``); the lifecycle kinds
+    (``created``, ``status_changed``) are recorded by the system,
+    not appended. An empty body is a 422 on the required ``text``.
+    """
+
+    text: str = Field(..., min_length=1, description="The human-readable record.")
+    kind: ActivityEventKindWire = Field(
+        default=ActivityEventKindWire.PROGRESS,
+        description="progress or note. The lifecycle kinds are recorded by the system.",
+    )
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _reject_lifecycle_kinds(cls, v: object) -> object:
+        if isinstance(v, str) and v in ("created", "status_changed"):
+            raise ValueError("kind is limited to progress or note; the lifecycle kinds are recorded by the system")
+        return v
 
 
 # ---------------------------------------------------------------------------

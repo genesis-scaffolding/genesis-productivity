@@ -138,8 +138,7 @@ def require_dev_home(home: Path) -> None:
     """
     if not (home / MARKER).exists():
         raise SystemExit(
-            f"{home} is not a dev home (no {MARKER} in it). "
-            "Use --home .dev/home, or run `make dev-reset`."
+            f"{home} is not a dev home (no {MARKER} in it). Use --home .dev/home, or run `make dev-reset`."
         )
 
 
@@ -209,6 +208,7 @@ def seed(home: Path, fixture: dict) -> None:
     from genesis.configs import resolve_config_path
     from genesis.core.facade import Facade
     from genesis.entities import (
+        BacklogSpec,
         ContactCreate,
         ProjectCreate,
         TaskCreate,
@@ -242,12 +242,15 @@ def seed(home: Path, fixture: dict) -> None:
     projects: dict[str, str] = {}
     project_names: dict[str, str] = {}
     for project in fixture.get("projects", []):
+        backlog = project.get("backlog")
         created = facade.caldav.create_project(
             ProjectCreate(
                 name=project["name"],
                 description=project.get("description"),
                 start_date=resolve_day(project.get("start"), today=today),
                 deadline=resolve_day(project.get("deadline"), today=today),
+                tags=list(project.get("tags", [])),
+                backlog=BacklogSpec(type=backlog["type"], states=list(backlog.get("states", []))) if backlog else None,
             )
         )
         projects[project["key"]] = created.uid
@@ -267,6 +270,7 @@ def seed(home: Path, fixture: dict) -> None:
                     assigned_date=resolve_day(task.get("assigned"), today=today),
                     priority=task.get("priority"),
                     project_id=project_id,
+                    tags=list(task.get("tags", [])),
                 ),
                 rule=RecurrenceRule(
                     frequency=RecurrenceFrequency(recurrence["frequency"]),
@@ -293,6 +297,7 @@ def seed(home: Path, fixture: dict) -> None:
                     scheduled_duration=task.get("duration_minutes"),
                     priority=task.get("priority"),
                     project_id=project_id,
+                    tags=list(task.get("tags", [])),
                 )
             )
         # A recurrent task returns the series and its occurrences; a

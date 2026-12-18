@@ -1,0 +1,190 @@
+# 047. Structured tags, an activity event log, and an optional backlog designation
+
+## Context
+
+Some projects in this system act as a backlog for an external workflow
+(software development, content pipelines). Today two things are encoded
+as free text:
+
+- The project's role is a manually written name prefix, "[se-backlog]".
+  The SPA parses it in `webui/src/lib/project.ts` (`splitProjectName`)
+  and renders it as a pill. An agent looking for backlog projects must
+  scan project titles for the prefix text. There is no API filter.
+- A task's position inside its workflow is a manually written prefix
+  in the task title or description, and progress is recorded by
+  appending bullet points to the task description. The appending is
+  unstructured, so every writer phrases it differently, and it adds
+  friction to every write.
+
+The desirable outcome (ticket t-6ji11b): metadata such as tags becomes
+a data structure exposed via the API for both projects and tasks;
+event logs become a data structure exposed via the API; a project can
+carry structured backlog metadata (is it a backlog, of what kind, what
+phases it allows); tasks carry free-form tags, and a "backlog state"
+in the UI is one of those tags; lifecycle events are recorded
+automatically and progress can be appended via the API.
+
+The constraint is the hard part. The data model must stay general. The
+productivity system should make workflow and backlog tracking easier
+without turning every project and task into a workflow object. A
+design that adds a `WorkflowItem` entity, a mandatory workflow state
+machine, or a project "mode" flag that changes how every consumer reads
+the entity would fail this constraint.
+
+Forces at play:
+
+- Storage is CalDAV (ADR-012): tasks and projects are VTODOs, events
+  and time logs are VEVENTs in fixed top-level collections. Custom
+  fields ride as `X-` properties (the recurrence series, ADR-033, set
+  the precedent).
+- The API is the single implementation of the domain rules (ADR-037)
+  and the patch convention is fixed (ADR-038): absent field means not
+  patched, explicit null clears a clearable field.
+- Side effects of a domain event live in the domain method that owns
+  the event (ADR-040). The XP event rides on `Facade.update_task`;
+  automatic event recording must ride the same way, or it will be
+  forgotten by the next consumer.
+- Immutable append-only records already have a storage precedent: the
+  XP events collection (ADR-026).
+- The legacy Streamlit surface is frozen; nothing may be added to it.
+
+## Decision
+
+Three additive, general changes. None of them changes how an ordinary
+task or project behaves; every new field is optional and every new
+endpoint is opt-in by the caller.
+
+### 1. Tags are a first-class field on both entities
+
+`Task` and `Project` gain `tags: list[str]`, a free-form list of
+short strings with no vocabulary owned by the system. Storage: one
+`X-TAGS` property on the VTODO, comma-separated, parsed to and from
+the list in `caldav/ical.py`. Filtering: the API accepts a repeatable
+`tag` query parameter on `GET /productivity/tasks` and
+`GET /productivity/projects`; the server pushes a `contains` filter on
+`X-TAGS` and re-checks each candidate by exact tag match client-side,
+the same push-then-verify pattern the completed-at window already uses
+in `list_tasks`.
+
+There is no tag registry, no reserved prefix, no validation beyond
+"non-empty string". A tag that happens to name a workflow phase is
+still just a tag.
+
+### 2. The activity event log is a new collection, general to every entity
+
+A new top-level collection `activity` stores one immutable VEVENT per
+recorded event, following the XP events pattern (ADR-026) exactly.
+The entity, `ActivityEvent`, holds: `uid`, `kind` (one of `created`,
+`status_changed`, `progress`, `note`), `text` (the human-readable
+record), `task_id` (nullable FK), `project_id` (nullable FK),
+`occurred_at`, `created`. Exactly one of `task_id` / `project_id` is
+set. Events are append-only; there is no update and no delete through
+the API.
+
+Automatic recording is a side effect of the domain method that owns
+the event, per ADR-040:
+
+- `Facade.create_task` (new; the API route moves onto it) records
+  `created`.
+- `Facade.update_task` records `status_changed` when the status
+  transitions, and records nothing for other field patches.
+- `Facade` project writes (`create_project` / `update_project` gain
+  facade-level wrappers, the same move the task write already made)
+  record `created` and `status_changed` for projects.
+
+Manual recording is an explicit API operation, not a side effect:
+`POST /api/v1/productivity/tasks/{uid}/events` and
+`POST /api/v1/productivity/projects/{uid}/events`, body
+`{ "text": "...", "kind": "progress" | "note" }`. This is the call an
+agent makes instead of appending bullets to a description. Reads are
+`GET /api/v1/productivity/tasks/{uid}/events` and
+`GET /api/v1/productivity/projects/{uid}/events`, paged and filtered
+by `kind`, collection envelope per ADR-038.
+
+The event log is not workflow-aware. It records what happened to a
+task or a project; it has no notion of phases, transitions allowed,
+or backlog membership.
+
+### 3. The backlog designation is an optional structured object on a project
+
+`Project` gains one optional field, `backlog: BacklogSpec | None`,
+where `BacklogSpec` holds `type: str` (free-form, e.g. "se") and
+`states: list[str]` (the allowed phases, free-form). The presence of
+the object designates the project as a backlog of that kind; its
+absence leaves the project an ordinary project. The `X-BACKLOG-TYPE`
+and `X-BACKLOG-STATES` properties carry it; `states` is stored
+comma-separated in one property, same encoding as tags.
+
+The API exposes it on `ProjectCreateIn`, `ProjectUpdateIn` (null
+clears it, ADR-038 convention) and `ProjectOut`. `GET
+/productivity/projects` gains `is_backlog: bool | None` and the
+shared `tag` filter. An agent looking for SE backlog projects queries
+`/projects?is_backlog=true&tag=se`-style through structured fields,
+not title text.
+
+No validation connects a task's tags to a project's `backlog.states`.
+The link exists only in the SPA: on a task whose project has a
+backlog spec, the detail panel offers a "backlog state" select whose
+options are the project's states; choosing one sets or removes the
+matching tag on the task. Under the hood it is one free-form tag, and
+any client may set any tag at any time. The server stays general; the
+workflow semantics live in the presentation layer, which is exactly
+where the constraint wants them.
+
+The legacy name-prefix pill (`splitProjectName`) stays as a display
+fallback for projects that carry no structured tags, so existing data
+keeps rendering; the SPA prefers `project.tags` when present. No
+migration script: every new field is optional and absent properties
+parse to the empty state.
+
+### Rejected alternatives
+
+- A free-form `metadata: dict` on both entities. One generic bag would
+  technically cover everything, but it has no schema, no query
+  surface, and every consumer re-invents key conventions. The three
+  named fields above are additive and typed; a future need gets a
+  future field, the same way `recurrence` arrived.
+- A `WorkflowItem` entity or a project "mode". Rejected by the
+  constraint: it changes how every consumer reads the entity and makes
+  the general case pay for the specialized one.
+- Recording progress as description edits. Rejected: it is the status
+  quo, the unstructured process the ticket exists to remove.
+- Storing activity events as journal entries. Journal is markdown,
+  per-day, and not queryable by entity; the event log needs
+  per-entity, filtered, immutable reads.
+
+## Status
+
+Proposed
+
+## Consequences
+
+Positive:
+
+- Agents query backlog projects and tagged tasks through the API
+  instead of parsing title text, and append progress with one typed
+  call instead of free-form description surgery.
+- The UI can generate pills, the backlog-state select and the event
+  timeline programmatically from structured data.
+- The event log gives every task and project a reviewable history,
+  including automatic lifecycle records, without any workflow model.
+- Generalizability is preserved: ordinary projects and tasks carry no
+  backlog fields, no state machine, and no required tags.
+
+Negative:
+
+- One more collection and one more entity type to maintain, and the
+  `X-TAGS` comma encoding makes exact-match filtering a
+  push-then-verify operation rather than a pure server-side match.
+- Tag semantics are unenforced: two agents can write conflicting tags,
+  and a backlog-state tag can be set on a task whose project is not a
+  backlog. Accepted: the vocabulary belongs to the consumer, and the
+  UI only offers the project's states.
+- The legacy Streamlit surface calls the caldav layer directly and so
+  records no events. It is frozen and retired; this is accepted, not
+  fixed.
+
+Neutral:
+
+- The activity collection is empty for existing users until new writes
+  land; history before this change is not backfilled.

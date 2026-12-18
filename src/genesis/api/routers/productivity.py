@@ -33,6 +33,7 @@ from ...core.facade import Facade
 from ...core.sorting import TASK_TABLE_DEFAULT_SORT
 from ...entities import (
     SERIES_STATUSES,
+    BacklogSpec,
     ProjectCreate,
     ProjectUpdate,
     RecurrenceAnchor,
@@ -86,6 +87,11 @@ from ..schemas import (
     TASK_STATUS_TO_WIRE,
     ActiveSessionOut,
     ActiveSessionsOut,
+    ActivityEventCreateIn,
+    ActivityEventKindWire,
+    ActivityEventListOut,
+    ActivityEventOut,
+    BacklogOut,
     ByCategoryOut,
     ByTaskOut,
     CancelSeriesOut,
@@ -227,6 +233,8 @@ def _project_to_wire(project) -> ProjectOut:
         status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
         start_date=project.start_date,
         deadline=project.deadline,
+        tags=list(project.tags),
+        backlog=BacklogOut(type=project.backlog.type, states=list(project.backlog.states)) if project.backlog else None,
         created=project.created,
         modified=project.modified,
     )
@@ -247,7 +255,20 @@ def _task_to_wire(task, series=None) -> TaskOut:
         completed_at=task.completed_at,
         created=task.created,
         modified=task.modified,
+        tags=list(task.tags),
         recurrence=_task_recurrence_to_wire(task, series),
+    )
+
+
+def _activity_event_to_wire(event) -> ActivityEventOut:
+    return ActivityEventOut(
+        uid=event.uid,
+        kind=ActivityEventKindWire(event.kind.value),
+        text=event.text,
+        task_id=event.task_id,
+        project_id=event.project_id,
+        occurred_at=event.occurred_at,
+        created=event.created,
     )
 
 
@@ -374,6 +395,11 @@ def list_projects(
     subject: Annotated[str, Depends(current_subject)],
     params: Annotated[CollectionParams, Depends(collection_params)],
     project_status: Annotated[list[Status] | None, Query(alias="status")] = None,
+    tag: Annotated[str | None, Query(description="Keep only the projects that carry this tag.")] = None,
+    is_backlog: Annotated[
+        bool | None,
+        Query(description="Keep only the projects that do (true) or do not (false) carry a backlog designation."),
+    ] = None,
 ) -> ProjectListOut:
     """List the projects. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=PROJECT_SORT_FIELDS)
@@ -382,6 +408,8 @@ def list_projects(
     all_projects = facade.caldav.list_projects(
         status=statuses[0] if statuses and len(statuses) == 1 else None,
         search=query.q,
+        tag=tag,
+        is_backlog=is_backlog,
     )
     if statuses and len(statuses) > 1:
         all_projects = [p for p in all_projects if p.status in statuses]
@@ -403,17 +431,19 @@ def create_project(
 ) -> ProjectOut:
     """Create a project."""
     facade = _facade(subject)
-    project = facade.caldav.create_project(
+    project = facade.create_project(
         ProjectCreate(
             name=body.name,
             description=body.description,
             start_date=body.start_date,
             deadline=body.deadline,
+            tags=list(body.tags) if body.tags is not None else [],
+            backlog=BacklogSpec(type=body.backlog.type, states=list(body.backlog.states)) if body.backlog else None,
         )
     )
     # Status is only settable via update on the entity side.
     if body.status != Status.NEEDS_ACTION:
-        project = facade.caldav.update_project(
+        project = facade.update_project(
             project.uid,
             ProjectUpdate(status=wire_to_project_status(body.status)),
         )
@@ -462,6 +492,8 @@ def read_project_summary(
         status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
         start_date=project.start_date,
         deadline=project.deadline,
+        tags=list(project.tags),
+        backlog=BacklogOut(type=project.backlog.type, states=list(project.backlog.states)) if project.backlog else None,
         total_tasks=total,
         open_tasks=total - completed - canceled,
         completed_tasks=completed,
@@ -494,9 +526,14 @@ def update_project(
         update_kwargs["deadline"] = values["deadline"]
     if "status" in values:
         update_kwargs["status"] = wire_to_project_status(values["status"])
+    if "tags" in values:
+        update_kwargs["tags"] = list(values["tags"]) if values["tags"] is not None else []
+    if "backlog" in values:
+        value = values["backlog"]
+        update_kwargs["backlog"] = BacklogSpec(type=value.type, states=list(value.states)) if value else None
 
     if update_kwargs:
-        project = facade.caldav.update_project(uid, ProjectUpdate(**update_kwargs))
+        project = facade.update_project(uid, ProjectUpdate(**update_kwargs))
     else:
         project = facade.caldav.get_project(uid)
     if project is None:
@@ -547,6 +584,7 @@ def list_tasks(
     completed_at_start: Annotated[datetime | None, Query()] = None,
     completed_at_end: Annotated[datetime | None, Query()] = None,
     series_uid: Annotated[str | None, Query()] = None,
+    tag: Annotated[str | None, Query(description="Keep only the tasks that carry this tag.")] = None,
 ) -> TaskListOut:
     """List the tasks. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=TASK_SORT_FIELDS)
@@ -563,6 +601,7 @@ def list_tasks(
         completed_at_start=completed_at_start,
         completed_at_end=completed_at_end,
         series_uid=series_uid,
+        tag=tag,
     )
     if statuses and len(statuses) > 1:
         all_tasks = [t for t in all_tasks if t.status in statuses]
@@ -682,12 +721,15 @@ def create_task(
         scheduled_duration=body.duration_minutes,
         priority=body.priority,
         project_id=body.project_id,
+        tags=list(body.tags) if body.tags is not None else [],
     )
     if body.recurrence is not None:
         return _create_recurrent_task(facade, body, data)
-    task = facade.caldav.create_task(data)
+    # The facade is the domain method for a task creation: it records
+    # the created activity event alongside the write (ADR-040, ADR-047).
+    task = facade.create_task(data)
     if body.status != Status.NEEDS_ACTION:
-        task = facade.caldav.update_task(
+        task = facade.update_task(
             task.uid,
             TaskUpdate(status=wire_to_task_status(body.status)),
         )
@@ -699,7 +741,8 @@ def _create_recurrent_task(facade: Facade, body: TaskCreateIn, data: TaskCreate)
 
     The core facade resolves the materialized horizon: an explicit
     count wins, otherwise the per-user global default applies
-    (ADR-033).
+    (ADR-033). The facade records the ``created`` activity event for
+    the current occurrence, the same event a plain creation gets.
     """
     recurrence = body.recurrence
     assert recurrence is not None
@@ -771,6 +814,8 @@ def _task_update_kwargs(body: TaskUpdateIn) -> dict[str, Any]:
         kwargs["priority"] = values["priority"]
     if "project_id" in values:
         kwargs["project_id"] = values["project_id"]
+    if "tags" in values:
+        kwargs["tags"] = list(values["tags"]) if values["tags"] is not None else []
     if "status" in values:
         kwargs["status"] = wire_to_task_status(values["status"])
     return kwargs
@@ -916,6 +961,125 @@ def update_task(
 
     series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
     return _task_to_wire(task, series)
+
+
+# ---------------------------------------------------------------------------
+# Activity events (ADR-047)
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/tasks/{uid}/events",
+    response_model=ActivityEventListOut,
+    description=(
+        "List the activity events of one task.\n\n"
+        "Events are append-only: there is no update and no delete. "
+        "Filter by `kind` (repeatable). The response is the collection "
+        "envelope (`items`, `total`, `offset`, `limit`), paged and "
+        "sorted newest first.\n\n"
+        "The automatic lifecycle records (created, status_changed) ride "
+        "along with the writes that own them; progress and note records "
+        "are appended through the POST endpoint."
+    ),
+)
+def list_task_events(
+    uid: str,
+    subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    kind: Annotated[list[ActivityEventKindWire] | None, Query()] = None,
+) -> ActivityEventListOut:
+    """List the activity events of one task, newest first."""
+    facade = _facade(subject)
+    if facade.caldav.get_task(uid) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    kinds = [k.value for k in kind] if kind else None
+    events = facade.caldav.list_activity_events(task_id=uid)
+    if kinds:
+        events = [e for e in events if e.kind.value in kinds]
+    items = [_activity_event_to_wire(e) for e in events]
+    page, total, offset, limit = paginate(items, params.offset, params.limit)
+    return ActivityEventListOut(items=page, total=total, offset=offset, limit=limit)
+
+
+@router.post(
+    "/tasks/{uid}/events",
+    response_model=ActivityEventOut,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Append a progress or note record to one task.\n\n"
+        "This is the call an agent makes instead of appending bullets "
+        "to the task description. The text cannot be empty. The kind "
+        "is limited to `progress` and `note`: the lifecycle kinds "
+        "(`created`, `status_changed`) are recorded by the system."
+    ),
+)
+def create_task_event(
+    uid: str,
+    body: ActivityEventCreateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> ActivityEventOut:
+    """Append one activity event to a task."""
+    facade = _facade(subject)
+    try:
+        event = facade.record_activity(task_id=uid, text=body.text, kind=body.kind.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _activity_event_to_wire(event)
+
+
+@router.get(
+    "/projects/{uid}/events",
+    response_model=ActivityEventListOut,
+    description=(
+        "List the activity events of one project.\n\n"
+        "Events are append-only: there is no update and no delete. "
+        "Filter by `kind` (repeatable). The response is the collection "
+        "envelope (`items`, `total`, `offset`, `limit`), paged and "
+        "sorted newest first."
+    ),
+)
+def list_project_events(
+    uid: str,
+    subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
+    kind: Annotated[list[ActivityEventKindWire] | None, Query()] = None,
+) -> ActivityEventListOut:
+    """List the activity events of one project, newest first."""
+    facade = _facade(subject)
+    if facade.caldav.get_project(uid) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    kinds = [k.value for k in kind] if kind else None
+    events = facade.caldav.list_activity_events(project_id=uid)
+    if kinds:
+        events = [e for e in events if e.kind.value in kinds]
+    items = [_activity_event_to_wire(e) for e in events]
+    page, total, offset, limit = paginate(items, params.offset, params.limit)
+    return ActivityEventListOut(items=page, total=total, offset=offset, limit=limit)
+
+
+@router.post(
+    "/projects/{uid}/events",
+    response_model=ActivityEventOut,
+    status_code=status.HTTP_201_CREATED,
+    description=(
+        "Append a progress or note record to one project.\n\n"
+        "The text cannot be empty. The kind is limited to `progress` "
+        "and `note`: the lifecycle kinds (`created`, `status_changed`) "
+        "are recorded by the system."
+    ),
+)
+def create_project_event(
+    uid: str,
+    body: ActivityEventCreateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> ActivityEventOut:
+    """Append one activity event to a project."""
+    facade = _facade(subject)
+    try:
+        event = facade.record_activity(project_id=uid, text=body.text, kind=body.kind.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _activity_event_to_wire(event)
 
 
 # ---------------------------------------------------------------------------

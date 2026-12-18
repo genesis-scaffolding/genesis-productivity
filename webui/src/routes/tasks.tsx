@@ -9,6 +9,7 @@ import {
   pageFromSearchParams,
   pageToOffset,
   taskFiltersFromSearchParams,
+  taskPresenceToSearchParam,
   taskStatusFilterFromSearchParams,
   taskStatusFilterToSearchParams,
   type TaskFilters as TaskFilterSet,
@@ -87,6 +88,8 @@ export function Tasks() {
     sort: effectiveSort,
     status: effectiveStatus,
     project_id: filters.project || undefined,
+    has_project: filters.hasProject === "any" ? undefined : filters.hasProject === "yes",
+    has_series: filters.hasSeries === "any" ? undefined : filters.hasSeries === "yes",
     q: filters.q || undefined,
     from: filters.from || undefined,
     to: filters.to || undefined,
@@ -108,10 +111,16 @@ export function Tasks() {
     writeParams((params) => {
       params.delete("q");
       params.delete("project");
+      params.delete("has_project");
+      params.delete("has_series");
       params.delete("from");
       params.delete("to");
       if (next.q) params.set("q", next.q);
       if (next.project) params.set("project", next.project);
+      const hasProject = taskPresenceToSearchParam(next.hasProject);
+      if (hasProject !== null) params.set("has_project", hasProject);
+      const hasSeries = taskPresenceToSearchParam(next.hasSeries);
+      if (hasSeries !== null) params.set("has_series", hasSeries);
       if (next.from) params.set("from", next.from);
       if (next.to) params.set("to", next.to);
     });

@@ -24,6 +24,8 @@ function project(uid: string, name: string, status: ProjectOut["status"]): Proje
     deadline: null,
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   };
 }
 

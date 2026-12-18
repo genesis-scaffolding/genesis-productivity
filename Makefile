@@ -226,6 +226,10 @@ webui-probe:  ## Run every browser probe against the dev instance
 	@$(PROBE_ENV) node tools/frame-probe.mjs $(ROUTES)
 	@$(PROBE_ENV) node tools/table-probe.mjs $(ROUTES)
 	@$(PROBE_ENV) node tools/scroll-probe.mjs $(ROUTES)
+	@$(MAKE) webui-filter-panel-probe
+
+webui-filter-panel-probe:  ## Check that the task list's filter panel fits the screen
+	@$(PROBE_ENV) node tools/filter-panel-probe.mjs
 
 webui-shot-bulk:  ## Screenshot the bulk bar (the selection and the action surface)
 	@mkdir -p $(DEV_SHOTS)

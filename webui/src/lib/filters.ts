@@ -10,11 +10,25 @@
 
 import { statusLabel } from "./status";
 
+/**
+ * The three states of a presence filter.
+ *
+ * A presence filter asks about a link: does the task belong to a
+ * project, is it an occurrence of a recurrence series. "any" is the
+ * absence of the filter (the list shows every task), and "yes" and
+ * "no" are the two answers.
+ */
+export type TaskPresence = "any" | "yes" | "no";
+
 export interface TaskFilters {
   /** The statuses, as a list. */
   status: string[];
   /** The project uid. */
   project: string;
+  /** Whether the task is linked to a project. */
+  hasProject: TaskPresence;
+  /** Whether the task is an occurrence of a recurrence series. */
+  hasSeries: TaskPresence;
   /** The free-text filter. */
   q: string;
   /** The start of the deadline window (`YYYY-MM-DD`). */
@@ -26,6 +40,8 @@ export interface TaskFilters {
 export const EMPTY_TASK_FILTERS: TaskFilters = {
   status: [],
   project: "",
+  hasProject: "any",
+  hasSeries: "any",
   q: "",
   from: "",
   to: "",
@@ -89,6 +105,31 @@ export function taskStatusFilterToSearchParams(filter: TaskStatusFilter): URLSea
 }
 
 /**
+ * The presence filter of a query string's parameter.
+ *
+ * The parameter carries the answer as a boolean: `true` is "yes" and
+ * `false` is "no". Anything else is the absence of the filter, so a
+ * hand-edited URL cannot break the page.
+ */
+export function taskPresenceFromSearchParams(raw: string | null): TaskPresence {
+  if (raw === "true") return "yes";
+  if (raw === "false") return "no";
+  return "any";
+}
+
+/**
+ * The query string's spelling of a presence filter.
+ *
+ * "any" is the absence of the parameter: the URL says nothing about
+ * the link, and the list shows every task.
+ */
+export function taskPresenceToSearchParam(presence: TaskPresence): string | null {
+  if (presence === "yes") return "true";
+  if (presence === "no") return "false";
+  return null;
+}
+
+/**
  * Return the filters of a query string.
  *
  * An unknown parameter is ignored: the URL is the user's state, and a
@@ -98,6 +139,8 @@ export function taskFiltersFromSearchParams(params: URLSearchParams): TaskFilter
   return {
     status: params.getAll("status").filter((value) => value !== ""),
     project: params.get("project") ?? "",
+    hasProject: taskPresenceFromSearchParams(params.get("has_project")),
+    hasSeries: taskPresenceFromSearchParams(params.get("has_series")),
     q: params.get("q") ?? "",
     from: params.get("from") ?? "",
     to: params.get("to") ?? "",
@@ -116,6 +159,10 @@ export function taskFiltersToSearchParams(filters: TaskFilters): URLSearchParams
     if (status !== "") params.append("status", status);
   }
   if (filters.project) params.set("project", filters.project);
+  const hasProject = taskPresenceToSearchParam(filters.hasProject);
+  if (hasProject !== null) params.set("has_project", hasProject);
+  const hasSeries = taskPresenceToSearchParam(filters.hasSeries);
+  if (hasSeries !== null) params.set("has_series", hasSeries);
   if (filters.q) params.set("q", filters.q);
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);

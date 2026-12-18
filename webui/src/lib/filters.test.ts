@@ -9,15 +9,20 @@ import {
   taskFiltersEqual,
   taskFiltersFromSearchParams,
   taskFiltersToSearchParams,
+  taskPresenceFromSearchParams,
+  taskPresenceToSearchParam,
   taskStatusFilterFromSearchParams,
   taskStatusFilterToSearchParams,
+  type TaskFilters,
 } from "./filters";
 
 describe("the filter codec", () => {
   it("round-trips a filter set", () => {
-    const filters = {
+    const filters: TaskFilters = {
       status: ["needs-action", "in-progress"],
       project: "p-1",
+      hasProject: "any",
+      hasSeries: "any",
       q: "report",
       from: "2026-01-01",
       to: "2026-01-31",
@@ -49,6 +54,54 @@ describe("the filter codec", () => {
   it("compares two filter sets", () => {
     expect(taskFiltersEqual(EMPTY_TASK_FILTERS, { ...EMPTY_TASK_FILTERS })).toBe(true);
     expect(taskFiltersEqual(EMPTY_TASK_FILTERS, { ...EMPTY_TASK_FILTERS, q: "x" })).toBe(false);
+  });
+});
+
+/**
+ * The presence filters.
+ *
+ * They ask about a link: does the task belong to a project, is it an
+ * occurrence of a recurrence series. The URL carries the answer as a
+ * boolean, and its absence means the filter is not there.
+ */
+describe("the presence filters", () => {
+  it("round-trips the two presence filters", () => {
+    const filters: TaskFilters = { ...EMPTY_TASK_FILTERS, hasProject: "no", hasSeries: "yes" };
+    const params = taskFiltersToSearchParams(filters);
+
+    expect(params.get("has_project")).toBe("false");
+    expect(params.get("has_series")).toBe("true");
+    expect(taskFiltersFromSearchParams(params)).toEqual(filters);
+  });
+
+  it("writes no parameter when the filter says nothing", () => {
+    const params = taskFiltersToSearchParams(EMPTY_TASK_FILTERS);
+
+    expect(params.has("has_project")).toBe(false);
+    expect(params.has("has_series")).toBe(false);
+  });
+
+  it("reads a presence filter of the query string", () => {
+    const params = new URLSearchParams("has_project=true&has_series=false");
+
+    expect(taskFiltersFromSearchParams(params).hasProject).toBe("yes");
+    expect(taskFiltersFromSearchParams(params).hasSeries).toBe("no");
+  });
+
+  it("reads an absent presence filter as no filter", () => {
+    expect(taskFiltersFromSearchParams(new URLSearchParams()).hasProject).toBe("any");
+    expect(taskFiltersFromSearchParams(new URLSearchParams()).hasSeries).toBe("any");
+  });
+
+  it("reads a hand-edited presence filter as no filter", () => {
+    expect(taskPresenceFromSearchParams("nope")).toBe("any");
+    expect(taskPresenceFromSearchParams(null)).toBe("any");
+  });
+
+  it("writes the presence of a filter as a boolean", () => {
+    expect(taskPresenceToSearchParam("yes")).toBe("true");
+    expect(taskPresenceToSearchParam("no")).toBe("false");
+    expect(taskPresenceToSearchParam("any")).toBeNull();
   });
 });
 

@@ -36,6 +36,17 @@ export function safeInternalPath(value: string | null | undefined, fallback: str
 }
 
 /**
+ * The href of a task's own page.
+ *
+ * The way back is a parameter: the page the reader came from, with
+ * its query string, so the way back lands on the same list with the
+ * same filters. One function, so the callers cannot drift.
+ */
+export function taskDetailHref(uid: string, returnTo: string): string {
+  return `/tasks/${encodeURIComponent(uid)}?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+/**
  * The words for a back link.
  *
  * A back link that says "Back" says where the button is. A back link

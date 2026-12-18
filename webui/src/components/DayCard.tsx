@@ -5,6 +5,7 @@ import { AddTaskButton } from "@/components/tasks/AddTaskButton";
 import { CalendarEvent } from "./CalendarEvent";
 import { DEFAULT_APPOINTMENT_TIME, type WeekDay } from "@/lib/calendar";
 import { localDateTimeAt } from "@/lib/datetime";
+import { taskDetailHref } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 export interface DayCardProps {
@@ -14,6 +15,11 @@ export interface DayCardProps {
   events: EventOut[];
   /** The tasks assigned for the day. */
   tasks: TaskOut[];
+  /**
+   * Where the way back from a task of this day goes: the calendar,
+   * on this day.
+   */
+  returnTo: string;
   /** The day is the one the strip has selected. */
   selected?: boolean;
 }
@@ -51,7 +57,7 @@ export interface DayCardProps {
  * does: a probe that checks the calendar has to say which box it
  * means.
  */
-export function DayCard({ day, events, tasks, selected }: DayCardProps) {
+export function DayCard({ day, events, tasks, selected, returnTo }: DayCardProps) {
   return (
     <section className="scroll-mt-4 space-y-3" data-day={day.date}>
       <div className="flex items-baseline gap-2">
@@ -82,7 +88,7 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
               {tasks.map((task) => (
                 <li key={task.uid}>
                   <Link
-                    to={`/tasks/${encodeURIComponent(task.uid)}`}
+                    to={taskDetailHref(task.uid, returnTo)}
                     className="text-body text-ink hover:text-brand"
                   >
                     {task.title}
@@ -115,7 +121,7 @@ export function DayCard({ day, events, tasks, selected }: DayCardProps) {
           ) : (
             <div className="space-y-2">
               {events.map((event) => (
-                <CalendarEvent key={event.uid} event={event} />
+                <CalendarEvent key={event.uid} event={event} returnTo={returnTo} />
               ))}
             </div>
           )}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDaysIso,
+  calendarDayHref,
   currentMondayIso,
   eventTimeLabel,
   fromIsoDate,
@@ -106,6 +107,14 @@ describe("the week", () => {
 
     expect(window.startDateUtc).toBe(new Date(2026, 8, 7).toISOString().slice(0, 10));
     expect(window.endDateUtc).toBe(new Date(2026, 8, 13).toISOString().slice(0, 10));
+  });
+});
+
+describe("the URL of a calendar day", () => {
+  it("names the week and the day", () => {
+    expect(calendarDayHref("2026-09-07", "2026-09-09")).toBe(
+      "/calendar?week=2026-09-07&day=2026-09-09",
+    );
   });
 });
 

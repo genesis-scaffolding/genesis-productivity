@@ -9,6 +9,7 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { PanelSkeleton } from "@/components/LoadingStates";
 import { useMediaQuery, MD_UP } from "@/hooks/use-media-query";
 import {
+  calendarDayHref,
   currentMondayIso,
   localDayOf,
   mondayIsoOf,
@@ -132,6 +133,9 @@ export function Calendar() {
   const loading = eventsQuery.isPending || plannedQuery.isPending;
   const caption = weekCaption(week);
 
+  // The way back from a task of a day: the calendar, on that day.
+  const dayReturnTo = (day: string) => calendarDayHref(week, day);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -155,6 +159,7 @@ export function Calendar() {
               key={day.date}
               day={day}
               selected={day.date === selected}
+              returnTo={dayReturnTo(day.date)}
               events={events.filter((event) => localDayOf(event.start) === day.date)}
               tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
             />
@@ -168,6 +173,7 @@ export function Calendar() {
               key={day.date}
               day={day}
               selected
+              returnTo={dayReturnTo(day.date)}
               events={events.filter((event) => localDayOf(event.start) === day.date)}
               tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
             />

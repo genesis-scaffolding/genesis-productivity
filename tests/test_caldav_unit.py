@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 from caldav.lib.error import NotFoundError
+from icalendar import Component
 
 from genesis.caldav.events import list_events
 from genesis.caldav.projects import list_projects
@@ -1268,3 +1269,245 @@ class TestObjectAddressingPositiveFact:
         assert resolver.load(cal, "t-abc123") is not None
         assert cal.queries == ["t-abc123"]
         assert resolver.supports_direct("http://dav/cal/tasks/") is False
+
+
+# =============================================================================
+# Tags, backlog and activity events (ADR-047)
+# =============================================================================
+
+
+class TestTagsRoundTrip:
+    """Tags survive the iCal to/from pair and the update path."""
+
+    def test_task_tags_round_trip(self) -> None:
+        from genesis.caldav.ical import task_from_ical, task_to_ical
+        from genesis.entities import Task
+
+        task = Task(uid="t-abc123", title="Test", tags=["se", "in-review"])
+        restored = task_from_ical(task_to_ical(task))
+        assert restored.tags == ["se", "in-review"]
+
+    def test_a_normal_tag_round_trips_through_the_ical_encoding(self) -> None:
+        """A tag without a comma survives the comma-separated encoding."""
+        from genesis.caldav.ical import tags_from_ical, tags_to_ical
+
+        encoded = tags_to_ical(["se", "in-review"])
+        assert encoded == "se,in-review"
+        assert tags_from_ical(encoded) == ["se", "in-review"]
+
+    def test_task_without_tags_round_trips_empty(self) -> None:
+        from genesis.caldav.ical import task_from_ical, task_to_ical
+        from genesis.entities import Task
+
+        task = Task(uid="t-abc123", title="Test")
+        restored = task_from_ical(task_to_ical(task))
+        assert restored.tags == []
+
+    def test_project_tags_round_trip(self) -> None:
+        from genesis.caldav.ical import project_from_ical, project_to_ical
+        from genesis.entities import Project
+
+        project = Project(uid="p-abc123", name="Test", tags=["backlog", "se"])
+        restored = project_from_ical(project_to_ical(project))
+        assert restored.tags == ["backlog", "se"]
+
+    def test_backlog_spec_round_trip(self) -> None:
+        from genesis.caldav.ical import project_from_ical, project_to_ical
+        from genesis.entities import BacklogSpec, Project
+
+        project = Project(
+            uid="p-abc123",
+            name="SE backlog",
+            backlog=BacklogSpec(type="se", states=["idea", "ready", "doing", "done"]),
+        )
+        restored = project_from_ical(project_to_ical(project))
+        assert restored.backlog is not None
+        assert restored.backlog.type == "se"
+        assert restored.backlog.states == ["idea", "ready", "doing", "done"]
+
+    def test_project_without_backlog_round_trips_none(self) -> None:
+        from genesis.caldav.ical import project_from_ical, project_to_ical
+        from genesis.entities import Project
+
+        project = Project(uid="p-abc123", name="Test")
+        restored = project_from_ical(project_to_ical(project))
+        assert restored.backlog is None
+
+
+class TestMockTagAndBacklogFilters:
+    """The mock backend mirrors the list filters of the real one."""
+
+    def test_list_tasks_filters_by_tag(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import TaskCreate
+
+        facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))
+        facade.create_task(TaskCreate(title="Two", tags=["planned"]))
+
+        assert [t.title for t in facade.list_tasks(tag="se")] == ["One"]
+        assert [t.title for t in facade.list_tasks(tag="ready")] == ["One"]
+        assert len(facade.list_tasks(tag="nope")) == 0
+
+    def test_update_task_tags_is_a_whole_list_replace(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import TaskCreate, TaskUpdate
+
+        task = facade.create_task(TaskCreate(title="One", tags=["a", "b"]))
+        updated = facade.update_task(task.uid, TaskUpdate(tags=["c"]))
+        assert updated is not None
+        assert updated.tags == ["c"]
+        cleared = facade.update_task(task.uid, TaskUpdate(tags=[]))
+        assert cleared is not None
+        assert cleared.tags == []
+
+    def test_list_projects_filters_by_tag_and_is_backlog(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import BacklogSpec, ProjectCreate
+
+        facade.create_project(
+            ProjectCreate(name="SE backlog", tags=["se"], backlog=BacklogSpec(type="se", states=["ready"]))
+        )
+        facade.create_project(ProjectCreate(name="Ordinary", tags=["se"]))
+
+        assert sorted(p.name for p in facade.list_projects(tag="se")) == ["Ordinary", "SE backlog"]
+        assert [p.name for p in facade.list_projects(is_backlog=True)] == ["SE backlog"]
+        assert [p.name for p in facade.list_projects(is_backlog=False)] == ["Ordinary"]
+
+    def test_null_backlog_clears_the_designation(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import BacklogSpec, ProjectCreate, ProjectUpdate
+
+        project = facade.create_project(ProjectCreate(name="SE backlog", backlog=BacklogSpec(type="se")))
+        updated = facade.update_project(project.uid, ProjectUpdate(backlog=None))
+        assert updated is not None
+        assert updated.backlog is None
+
+
+class TestActivityEvents:
+    """The activity event log of the mock backend."""
+
+    def test_create_and_list(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+        facade.create_activity_event(
+            ActivityEventCreate(kind=ActivityEventKind.PROGRESS, text="did a thing", task_id="t-abc123")
+        )
+        events = facade.list_activity_events(task_id="t-abc123")
+        assert len(events) == 1
+        assert events[0].text == "did a thing"
+        assert events[0].kind == ActivityEventKind.PROGRESS
+
+    def test_filter_by_kind(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+        facade.create_activity_event(
+            ActivityEventCreate(kind=ActivityEventKind.CREATED, text="created", project_id="p-abc123")
+        )
+        facade.create_activity_event(
+            ActivityEventCreate(kind=ActivityEventKind.NOTE, text="a note", project_id="p-abc123")
+        )
+        assert len(facade.list_activity_events(project_id="p-abc123")) == 2
+        assert len(facade.list_activity_events(project_id="p-abc123", kind=ActivityEventKind.NOTE)) == 1
+
+    def test_newest_first(self, facade: MockCalDAVFacade) -> None:
+        from datetime import timedelta
+
+        from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+        now = facade._now()
+        facade.create_activity_event(
+            ActivityEventCreate(
+                kind=ActivityEventKind.PROGRESS,
+                text="older",
+                task_id="t-abc123",
+                occurred_at=now - timedelta(hours=1),
+            )
+        )
+        facade.create_activity_event(
+            ActivityEventCreate(kind=ActivityEventKind.PROGRESS, text="newer", task_id="t-abc123")
+        )
+        events = facade.list_activity_events(task_id="t-abc123")
+        assert [e.text for e in events] == ["newer", "older"]
+
+    def test_activity_event_ical_round_trip(self) -> None:
+        from genesis.caldav.ical import activity_event_from_ical, activity_event_to_ical
+        from genesis.entities import ActivityEvent, ActivityEventKind
+
+        event = ActivityEvent(
+            uid="a-abc123",
+            kind=ActivityEventKind.STATUS_CHANGED,
+            text="Status changed: needs-action -> in-progress",
+            task_id="t-abc123",
+            occurred_at=datetime(2026, 9, 9, 21, 55, 4, tzinfo=UTC),
+        )
+        restored = activity_event_from_ical(activity_event_to_ical(event))
+        assert restored.uid == "a-abc123"
+        assert restored.kind == ActivityEventKind.STATUS_CHANGED
+        assert restored.text == event.text
+        assert restored.task_id == "t-abc123"
+        assert restored.occurred_at == event.occurred_at
+
+
+class TestActivityEventOrdering:
+    """The moment of an event keeps its precision through the round trip.
+
+    iCalendar stores DTSTART at second precision, so the log's order
+    cannot be built on it alone: two events recorded in the same
+    second would tie. The full-precision property is what the order
+    is built on (ADR-047).
+    """
+
+    def test_the_microseconds_survive_the_ical_round_trip(self) -> None:
+        import icalendar
+
+        from genesis.caldav.ical import activity_event_from_ical, activity_event_to_ical
+        from genesis.entities import ActivityEvent, ActivityEventKind
+
+        event = ActivityEvent(
+            uid="a-abc123",
+            kind=ActivityEventKind.PROGRESS,
+            text="a note",
+            task_id="t-abc123",
+            occurred_at=datetime(2026, 9, 9, 21, 55, 4, 123456, tzinfo=UTC),
+        )
+        # The server stores the serialized text, so the round trip
+        # goes through it.
+        serialized = activity_event_to_ical(event).to_ical().decode("utf-8")
+
+        # DTSTART is the second-precision twin ...
+        assert "DTSTART:20260909T215504Z" in serialized
+        # ... and the full-precision property carries the moment.
+        assert "X-OCCURRED-AT:2026-09-09T21:55:04.123456+00:00" in serialized
+
+        reparsed = icalendar.Calendar.from_ical(serialized).walk("VEVENT")[0]
+        restored = activity_event_from_ical(reparsed)
+        assert restored.occurred_at == event.occurred_at
+        assert restored.occurred_at.microsecond == 123456
+
+    def test_the_real_module_saves_the_moment_at_full_precision(self) -> None:
+        """The real ``caldav/activity.py``, without a server.
+
+        The module talks to a calendar; a stub stands in for it, so
+        the part that is not the network is under test.
+        """
+        from genesis.caldav import activity
+        from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+        saved: list[Component] = []
+
+        class _Calendar:
+            def save_event(self, component: Component) -> None:
+                saved.append(component)
+
+        class _Facade:
+            ACTIVITY_COLLECTION = "activity"
+
+            def _get_calendar(self, name: str) -> _Calendar:
+                return _Calendar()
+
+        event = activity.create_activity_event(
+            _Facade(),  # type: ignore[arg-type]
+            ActivityEventCreate(kind=ActivityEventKind.PROGRESS, text="a note", task_id="t-abc123"),
+        )
+
+        assert len(saved) == 1
+        assert event.created is not None
+        assert event.occurred_at > event.created
+        # The saved component carries the moment at full precision.
+        assert str(saved[0]["x-occurred-at"]).startswith(event.occurred_at.strftime("%Y-%m-%dT%H:%M:%S"))

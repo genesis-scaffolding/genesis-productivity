@@ -7,6 +7,7 @@ import { apiFetch, apiFetchUnversioned } from "./client";
 import { queryKeys } from "./keys";
 import type {
   ActiveSessions,
+  ActivityEventListOut,
   CharacterStateOut,
   CollectionPage,
   ContactOut,
@@ -208,6 +209,7 @@ export function taskAfterPatch(task: TaskOut, body: TaskUpdateBody): TaskOut {
   if (body.priority !== undefined) next.priority = body.priority;
   if (body.project_id !== undefined) next.project_id = body.project_id;
   if (body.hard_deadline_date !== undefined) next.hard_deadline = deadlineDayToUtc(body.hard_deadline_date);
+  if (body.tags !== undefined) next.tags = [...body.tags];
   if (body.status !== undefined && body.status !== null) {
     if (body.status === "completed" && task.completed_at === null) next.completed_at = now;
     if (body.status !== "completed" && task.completed_at !== null) next.completed_at = null;
@@ -330,6 +332,39 @@ export function useTask(uid: string | undefined) {
   return useQuery({
     queryKey: queryKeys.tasks.detail(uid ?? ""),
     queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}`),
+    enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The activity events of one task (ADR-048).
+ *
+ * The log changes when the task's status changes (the write records
+ * a `status_changed` event) and when a record is appended. Every
+ * other write on the task leaves it alone, so the query is not
+ * invalidated by it.
+ */
+export function useTaskEvents(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.activity.task(uid ?? ""),
+    queryFn: () =>
+      apiFetch<ActivityEventListOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}/events`),
+    enabled: Boolean(uid),
+  });
+}
+
+/**
+ * The activity events of one project (ADR-048).
+ *
+ * The log changes when the project's status changes (the write
+ * records a `status_changed` event) and when a record is appended.
+ * Every other write on the project leaves it alone.
+ */
+export function useProjectEvents(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.activity.project(uid ?? ""),
+    queryFn: () =>
+      apiFetch<ActivityEventListOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
   });
 }

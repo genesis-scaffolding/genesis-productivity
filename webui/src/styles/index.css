@@ -229,6 +229,16 @@
     @apply border-border outline-ring/50;
   }
 
+  /* A base-ui portal takes the pointer back.
+     The combobox's list is portaled into the body, and the app's own
+     modal surfaces (the add task panel, the onboarding dialog) turn
+     the body's pointer events off while they are open, so that a
+     click outside them does not reach the page behind. The list
+     belongs to the surface that is open, so it stays clickable. */
+  [data-base-ui-portal] {
+    pointer-events: auto;
+  }
+
   html {
     @apply font-sans;
   }

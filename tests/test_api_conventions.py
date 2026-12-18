@@ -56,6 +56,14 @@ COLLECTION_PATHS: tuple[str, ...] = (
     "/api/v1/productivity/events",
 )
 
+# The collection endpoints of one entity (ADR-047): the activity log
+# of a task and of a project. The path names a uid, so the test that
+# calls the endpoint creates the entity first.
+ENTITY_COLLECTION_PATHS: tuple[tuple[str, str], ...] = (
+    ("/api/v1/productivity/tasks/{uid}/events", "tasks"),
+    ("/api/v1/productivity/projects/{uid}/events", "projects"),
+)
+
 # The patch endpoints the convention covers, with the body model of
 # each one.
 PATCH_MODELS: tuple[tuple[str, type[PatchBody]], ...] = (
@@ -117,6 +125,25 @@ def _create_journal(client: TestClient, token: str, **fields: object) -> dict[st
     return response.json()
 
 
+def _all_collection_paths() -> tuple[str, ...]:
+    """Every path the collection convention covers.
+
+    The entity-scoped ones are in their template form: that is the
+    form the OpenAPI document holds.
+    """
+    return COLLECTION_PATHS + tuple(path for path, _kind in ENTITY_COLLECTION_PATHS)
+
+
+def _entity_collection_paths(client: TestClient, token: str) -> list[str]:
+    """The concrete paths of the entity-scoped collection endpoints."""
+    task = _create_task(client=client, token=token, title="Logged")
+    project = _create_project(client=client, token=token, name="Logged")
+    return [
+        f"/api/v1/productivity/tasks/{task['uid']}/events",
+        f"/api/v1/productivity/projects/{project['uid']}/events",
+    ]
+
+
 # ---------------------------------------------------------------------------
 # The version prefix
 # ---------------------------------------------------------------------------
@@ -167,7 +194,7 @@ def test_the_spa_owns_no_api_path() -> None:
 def test_every_collection_endpoint_declares_the_convention() -> None:
     """Every collection endpoint declares the same parameters."""
     document = app.openapi()
-    for path in COLLECTION_PATHS:
+    for path in _all_collection_paths():
         operation = document["paths"][path]["get"]
         names = {parameter["name"] for parameter in operation["parameters"]}
 
@@ -187,7 +214,7 @@ def test_every_collection_endpoint_states_the_convention() -> None:
     rules.
     """
     document = app.openapi()
-    for path in COLLECTION_PATHS:
+    for path in _all_collection_paths():
         description = document["paths"][path]["get"].get("description") or ""
 
         assert "{" not in description, path
@@ -197,7 +224,7 @@ def test_every_collection_endpoint_states_the_convention() -> None:
 
 def test_the_default_page_size_is_the_same_everywhere() -> None:
     document = app.openapi()
-    for path in COLLECTION_PATHS:
+    for path in _all_collection_paths():
         limit = next(p for p in document["paths"][path]["get"]["parameters"] if p["name"] == "limit")
 
         assert limit["schema"]["default"] == DEFAULT_LIMIT, path
@@ -206,7 +233,7 @@ def test_the_default_page_size_is_the_same_everywhere() -> None:
 
 def test_every_collection_endpoint_answers_with_the_envelope(api_server: TestClient) -> None:
     token = _login(api_server)
-    for path in COLLECTION_PATHS:
+    for path in [*COLLECTION_PATHS, *_entity_collection_paths(api_server, token)]:
         response = api_server.get(path, headers=_auth(token))
 
         assert response.status_code == 200, path

@@ -4,9 +4,9 @@ import { ApiError } from "@/api/client";
 import { usePatchUserConfig } from "@/api/mutations";
 import type { ConfigField, ConfigFieldType } from "@/api/types";
 import { BackgroundPicker } from "@/components/BackgroundPicker";
+import { GROUP_ROW } from "@/components/settings/SettingsGroup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,15 @@ import { configEffectiveLabel, configSourceLabel, configStoredLabel } from "@/li
 export interface ConfigFieldProps {
   /** The descriptor of the field, straight from the document. */
   field: ConfigField;
+  /**
+   * The shape of the field.
+   *
+   * `row` is a row inside a group: the label and the values on the
+   * left, the control and the buttons on the right. `tile` is a tile
+   * in a grid of tiles, for the fields that are a list of choices
+   * (the backgrounds of the focus categories).
+   */
+  variant?: "row" | "tile";
 }
 
 /** The draft of a field: a string for the text fields, a boolean for the switch. */
@@ -35,13 +44,13 @@ function draftFor(type: ConfigFieldType, value: unknown): Draft {
  * component and the page grows a new field without a line of page
  * code.
  *
- * The field shows three things, because the user needs all three to
- * know what an edit does:
- *
- * - the **effective value**: what the app uses right now;
- * - the **stored value**: what the configuration file says, which is
- *   "not set" when the file is silent;
- * - the **layer**: where the effective value came from.
+ * The field is a **row** inside a group (ADR-047): the label of the
+ * field, the control, the Save and the Clear buttons, and the values
+ * the field has. The four words stay, because they are the
+ * vocabulary of a setting: the **effective value** (what the app uses
+ * right now), the **stored value** (what the configuration file says,
+ * which is "not set" when the file is silent) and the **layer** (where
+ * the effective value came from), plus the **path** of the field.
  *
  * The edit follows the patch convention (ADR-038): a save sends the
  * new value, and a clear sends an explicit `null`, which removes the
@@ -49,7 +58,7 @@ function draftFor(type: ConfigFieldType, value: unknown): Draft {
  * variable or the built-in default. A value the validator rejects is
  * refused by the API with a 422, and the message is shown here.
  */
-export function ConfigField({ field }: ConfigFieldProps) {
+export function ConfigField({ field, variant = "row" }: ConfigFieldProps) {
   const patch = usePatchUserConfig();
   const [draft, setDraft] = useState<Draft>(() => draftFor(field.type, field.value));
   const [localError, setLocalError] = useState<string | null>(null);
@@ -103,31 +112,52 @@ export function ConfigField({ field }: ConfigFieldProps) {
   }
 
   const inputId = `config-${field.path.replace(/[^a-zA-Z0-9]+/g, "-")}`;
+  const isTile = variant === "tile";
+
+  // The background picker carries its own label (it names the field
+  // it belongs to, so eleven pickers are eleven different pickers for
+  // a screen reader). The other fields take the row's own label as
+  // the label of the control, so the label is not said twice.
+  const heading =
+    field.type === "background" ? (
+      <div className="text-body font-semibold text-ink">{field.label}</div>
+    ) : (
+      <Label htmlFor={inputId} className="text-body font-semibold text-ink">
+        {field.label}
+      </Label>
+    );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-body font-semibold text-ink">{field.label}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body sm:grid-cols-2">
-          <div className="flex gap-2">
-            <dt className="text-ink-muted">Effective value</dt>
-            <dd className="font-medium text-ink">{configEffectiveLabel(field.type, field.value)}</dd>
+    <div
+      className={
+        isTile
+          ? "space-y-3 rounded-[var(--radius)] border border-line p-3"
+          : `grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] ${GROUP_ROW}`
+      }
+    >
+      <div className="min-w-0 space-y-2">
+        {heading}
+
+        <dl className="min-w-0 space-y-1 text-label">
+          <div className="flex min-w-0 gap-2">
+            <dt className="shrink-0 text-ink-muted">Effective value</dt>
+            <dd className="min-w-0 truncate font-medium text-ink">
+              {configEffectiveLabel(field.type, field.value)}
+            </dd>
           </div>
-          <div className="flex gap-2">
-            <dt className="text-ink-muted">Stored value</dt>
-            <dd className="font-medium text-ink">{configStoredLabel(field.stored)}</dd>
+          <div className="flex min-w-0 gap-2">
+            <dt className="shrink-0 text-ink-muted">Stored value</dt>
+            <dd className="min-w-0 truncate font-medium text-ink">{configStoredLabel(field.stored)}</dd>
           </div>
-          <div className="flex gap-2">
-            <dt className="text-ink-muted">Layer</dt>
-            <dd>
+          <div className="flex min-w-0 gap-2">
+            <dt className="shrink-0 text-ink-muted">Layer</dt>
+            <dd className="min-w-0">
               <Badge variant="secondary">{configSourceLabel(field.source)}</Badge>
             </dd>
           </div>
-          <div className="flex gap-2">
-            <dt className="text-ink-muted">Path</dt>
-            <dd className="font-mono text-label text-ink-muted">{field.path}</dd>
+          <div className="flex min-w-0 gap-2">
+            <dt className="shrink-0 text-ink-muted">Path</dt>
+            <dd className="min-w-0 truncate font-mono text-label text-ink-muted">{field.path}</dd>
           </div>
         </dl>
 
@@ -137,14 +167,14 @@ export function ConfigField({ field }: ConfigFieldProps) {
             field while it is set.
           </p>
         ) : null}
+      </div>
 
+      <div className="min-w-0 space-y-3">
         {field.readonly ? (
           <p className="text-label text-ink-muted">
             This field is the application&apos;s own state. It is shown here; it is not edited.
           </p>
-        ) : null}
-
-        {field.readonly ? null : (
+        ) : (
           <div className="space-y-2">
             {field.type === "background" ? (
               <BackgroundPicker
@@ -154,27 +184,22 @@ export function ConfigField({ field }: ConfigFieldProps) {
                 options={field.options ?? []}
                 onChange={(next) => setDraft(next)}
               />
+            ) : field.type === "boolean" ? (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={inputId}
+                  checked={draft === true}
+                  onCheckedChange={(checked) => setDraft(checked === true)}
+                />
+                <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
+              </div>
             ) : (
-              <>
-                <Label htmlFor={inputId}>{field.label}</Label>
-                {field.type === "boolean" ? (
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id={inputId}
-                      checked={draft === true}
-                      onCheckedChange={(checked) => setDraft(checked === true)}
-                    />
-                    <span className="text-body text-ink-muted">{draft === true ? "on" : "off"}</span>
-                  </div>
-                ) : (
-                  <Input
-                    id={inputId}
-                    type={field.type === "integer" ? "number" : "text"}
-                    value={String(draft)}
-                    onChange={(event) => setDraft(event.target.value)}
-                  />
-                )}
-              </>
+              <Input
+                id={inputId}
+                type={field.type === "integer" ? "number" : "text"}
+                value={String(draft)}
+                onChange={(event) => setDraft(event.target.value)}
+              />
             )}
           </div>
         )}
@@ -210,7 +235,7 @@ export function ConfigField({ field }: ConfigFieldProps) {
             </Button>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

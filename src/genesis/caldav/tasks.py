@@ -27,6 +27,7 @@ from .ical import (
     event_to_ical,
     new_uid,
     now_utc,
+    tags_to_ical,
     task_from_ical,
     task_to_ical,
 )
@@ -72,6 +73,7 @@ def populate_task(component: Component, task: Task) -> None:
         set_or_delete("x-recurrence-occurrence", task.recurrence_occurrence)
     if task.recurrence_index is not None:
         set_or_delete("x-recurrence-index", task.recurrence_index)
+    set_or_delete("x-tags", tags_to_ical(task.tags) or None)
     if task.status == TaskStatus.COMPLETED:
         set_or_delete("completed", task.completed_at or now_utc())
     else:
@@ -138,6 +140,7 @@ def create_task(facade: CalDAVFacade, data: TaskCreate) -> Task:
         priority=data.priority,
         status=TaskStatus.NEEDS_ACTION,
         project_id=data.project_id,
+        tags=list(data.tags),
         created=now,
         modified=now,
     )
@@ -187,6 +190,7 @@ def list_tasks(
     completed_at_start: datetime | None = None,
     completed_at_end: datetime | None = None,
     series_uid: str | None = None,
+    tag: str | None = None,
     sort_by: list[str] | None = None,
     sort_order: str = "asc",
 ) -> list[Task]:
@@ -219,6 +223,12 @@ def list_tasks(
           the REPORT to bound the candidate set, regardless of the
           caller's ``status`` argument (only COMPLETED tasks have a
           non-null ``completed_at``).
+        - tag -> tasks whose ``tags`` carry the tag by exact match.
+          The X-TAGS property holds a comma-separated list, so the
+          server-side ``contains`` filter is a pre-filter (a tag that
+          is a substring of another tag matches it); the exact match
+          is applied client-side here. The push-then-verify pattern
+          is the completed-at window's.
 
     DESCRIPTION substring search is not exposed; see list_events.
 
@@ -243,6 +253,8 @@ def list_tasks(
         searcher.add_property_filter("STATUS", effective_status.value, operator="==")
     if search:
         searcher.add_property_filter("SUMMARY", search, operator="contains")
+    if tag:
+        searcher.add_property_filter("X-TAGS", tag, operator="contains")
 
     objects = searcher.search()
 
@@ -261,6 +273,9 @@ def list_tasks(
 
     if completed_window:
         tasks = [t for t in tasks if _in_completed_window(t, completed_at_start, completed_at_end)]
+
+    if tag:
+        tasks = [t for t in tasks if tag in t.tags]
 
     if sort_by:
         for key in reversed(sort_by):

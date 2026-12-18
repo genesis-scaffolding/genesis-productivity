@@ -247,6 +247,20 @@ describe("the task detail", () => {
     expect(back).toHaveAttribute("href", "/tasks?status=needs-action");
   });
 
+  it("says where the way back goes when the reader came from the calendar", async () => {
+    stubDetail();
+    renderDetail("/tasks/t-1?returnTo=%2Fcalendar%3Fweek%3D2026-12-14%26day%3D2026-12-17");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Pay the rent").length).toBeGreaterThan(0);
+    });
+
+    // The way back of a task of the calendar is the calendar, on that
+    // day.
+    const back = screen.getByRole("link", { name: /Back to the calendar/ });
+    expect(back).toHaveAttribute("href", "/calendar?week=2026-12-14&day=2026-12-17");
+  });
+
   it("says so when the task does not exist", async () => {
     vi.stubGlobal(
       "fetch",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backLinkLabel, isSafeInternalPath, safeInternalPath } from "./navigation";
+import { backLinkLabel, isSafeInternalPath, safeInternalPath, taskDetailHref } from "./navigation";
 
 /**
  * The navigation safety.
@@ -41,6 +41,24 @@ describe("the internal path check", () => {
     expect(safeInternalPath("//evil.com", "/tasks")).toBe("/tasks");
     expect(safeInternalPath(null, "/tasks")).toBe("/tasks");
     expect(safeInternalPath("/journal?page=2", "/tasks")).toBe("/journal?page=2");
+  });
+});
+
+/**
+ * The href of a task's own page.
+ *
+ * The way back travels in the href, so the link out of a list can
+ * carry the list it came from.
+ */
+describe("the href of a task's own page", () => {
+  it("carries the way back", () => {
+    expect(taskDetailHref("t-1", "/calendar?week=2026-09-07&day=2026-09-09")).toBe(
+      "/tasks/t-1?returnTo=%2Fcalendar%3Fweek%3D2026-09-07%26day%3D2026-09-09",
+    );
+  });
+
+  it("escapes a uid that needs it", () => {
+    expect(taskDetailHref("t 1/2", "/tasks")).toBe("/tasks/t%201%2F2?returnTo=%2Ftasks");
   });
 });
 

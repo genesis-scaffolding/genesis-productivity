@@ -758,6 +758,119 @@ def test_list_tasks_filters_by_completed_at_range(
     assert body["total"] == 2
 
 
+# ---------------------------------------------------------------------------
+# The presence filters of the task list
+# ---------------------------------------------------------------------------
+
+
+def test_list_tasks_filters_by_the_presence_of_a_project(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """``has_project`` asks about the link, not about a value.
+
+    The ``project_id`` filter names one project, so it cannot reach
+    the task that was never linked to one: that task is found by the
+    absence of the link, not by a project.
+    """
+    from genesis.entities import ProjectCreate, TaskCreate
+
+    client, mock = api_server_with_mock
+    token = _login(client)
+    headers = _auth(token)
+
+    project = mock.create_project(ProjectCreate(name="Genesis"))
+    linked = mock.create_task(TaskCreate(title="linked", project_id=project.uid))
+    orphan = mock.create_task(TaskCreate(title="orphan"))
+
+    without = client.get("/api/v1/productivity/tasks?has_project=false", headers=headers)
+    assert without.status_code == 200, without.text
+    body = without.json()
+    assert {item["uid"] for item in body["items"]} == {orphan.uid}
+    assert body["total"] == 1
+
+    with_project = client.get("/api/v1/productivity/tasks?has_project=true", headers=headers)
+    assert with_project.status_code == 200, with_project.text
+    assert {item["uid"] for item in with_project.json()["items"]} == {linked.uid}
+
+    every = client.get("/api/v1/productivity/tasks", headers=headers)
+    assert every.status_code == 200, every.text
+    assert every.json()["total"] == 2
+
+
+def test_list_tasks_filters_by_the_presence_of_a_series(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """``has_series`` asks whether the task is an occurrence.
+
+    The ``series_uid`` filter names one series, so it cannot reach
+    the ordinary task that belongs to no series at all.
+    """
+    from genesis.entities import TaskCreate
+
+    client, mock = api_server_with_mock
+    token = _login(client)
+    headers = _auth(token)
+
+    ordinary = mock.create_task(TaskCreate(title="ordinary"))
+    created = client.post(
+        "/api/v1/productivity/tasks",
+        json={
+            "title": "Water the plants",
+            "assigned_date": "2026-11-21",
+            "recurrence": {"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    occurrence_uid = created.json()["uid"]
+
+    without = client.get("/api/v1/productivity/tasks?has_series=false", headers=headers)
+    assert without.status_code == 200, without.text
+    body = without.json()
+    assert {item["uid"] for item in body["items"]} == {ordinary.uid}
+    assert body["total"] == 1
+
+    with_series = client.get("/api/v1/productivity/tasks?has_series=true", headers=headers)
+    assert with_series.status_code == 200, with_series.text
+    items = with_series.json()["items"]
+    assert occurrence_uid in {item["uid"] for item in items}
+    # Every row of the list is an occurrence of a series.
+    assert all(item["recurrence"] is not None for item in items)
+
+
+def test_the_presence_filters_are_combined_with_the_other_filters(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    """The filters are an AND: the status and the presence of a link."""
+    from genesis.entities import TaskCreate
+
+    client, mock = api_server_with_mock
+    token = _login(client)
+    headers = _auth(token)
+
+    open_task = mock.create_task(TaskCreate(title="open"))
+    done = client.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "done", "status": "completed"},
+        headers=headers,
+    )
+    assert done.status_code == 201, done.text
+
+    resp = client.get(
+        "/api/v1/productivity/tasks?has_project=false&status=completed",
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert {item["uid"] for item in body["items"]} == {done.json()["uid"]}
+    assert body["total"] == 1
+
+    # The same filter without the status holds the open task too.
+    every = client.get("/api/v1/productivity/tasks?has_project=false", headers=headers)
+    assert every.status_code == 200, every.text
+    assert {item["uid"] for item in every.json()["items"]} == {open_task.uid, done.json()["uid"]}
+
+
 def test_list_tasks_rejects_malformed_completed_at_param(
     api_server: TestClient,
 ) -> None:

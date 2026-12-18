@@ -527,6 +527,13 @@ def delete_project(
         "List the tasks.\n\n"
         "The default sort is the shared task table sort: `assigned_date` ascending, "
         "`priority` descending, `created` ascending.\n\n"
+        "The presence filters: `has_project` and `has_series`. "
+        "`has_project=true` keeps the tasks that are linked to a project, "
+        "`has_project=false` keeps the tasks that are not; "
+        "`has_series=true` keeps the occurrences of a recurrence series, "
+        "`has_series=false` keeps the ordinary tasks that belong to no series. "
+        "An absent parameter filters nothing, and the filters are combined with "
+        "the other ones (an AND).\n\n"
         f"{COLLECTION_DESCRIPTION}"
     ),
 )
@@ -547,6 +554,11 @@ def list_tasks(
     completed_at_start: Annotated[datetime | None, Query()] = None,
     completed_at_end: Annotated[datetime | None, Query()] = None,
     series_uid: Annotated[str | None, Query()] = None,
+    # The presence filters ask about a link, not about a value: a
+    # task with no project and a task with no series are the rows the
+    # equality filters cannot reach.
+    has_project: Annotated[bool | None, Query()] = None,
+    has_series: Annotated[bool | None, Query()] = None,
 ) -> TaskListOut:
     """List the tasks. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=TASK_SORT_FIELDS)
@@ -623,6 +635,25 @@ def list_tasks(
             if not in_range(t.hard_deadline, hard_deadline_start, hard_deadline_end):
                 continue
             if not in_range(t.scheduled_start, scheduled_start_start, scheduled_start_end):
+                continue
+            filtered.append(t)
+        all_tasks = filtered
+
+    # The presence filters ask about the *absence* of a link, and the
+    # CalDAV property filter can only match a value a task has. The
+    # two are therefore applied here, next to the windows above and
+    # before the page is cut.
+    #
+    # The rule is the same for both: the link is there or it is not,
+    # and "it is there" means the field is set. A task whose series
+    # is gone still counts as an occurrence: the link is in the
+    # stored data, and that is what the filter asks about.
+    if has_project is not None or has_series is not None:
+        filtered = []
+        for t in all_tasks:
+            if has_project is not None and (t.project_id is not None) != has_project:
+                continue
+            if has_series is not None and (getattr(t, "recurrence_series_uid", None) is not None) != has_series:
                 continue
             filtered.append(t)
         all_tasks = filtered

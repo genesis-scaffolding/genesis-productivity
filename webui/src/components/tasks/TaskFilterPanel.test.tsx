@@ -16,8 +16,9 @@ import {
  * The filters of the task list.
  *
  * The panel is one place for every filter: the status list, the
- * project list and the deadline window. The conditions are the chips
- * of the active filters, and each chip removes its own filter.
+ * project list, the recurrence list and the deadline window. The
+ * conditions are the chips of the active filters, and each chip
+ * removes its own filter.
  */
 
 const PROJECTS: ProjectOut[] = [
@@ -43,7 +44,15 @@ const PROJECTS: ProjectOut[] = [
   },
 ];
 
-const EMPTY: TaskFilterSet = { status: [], project: "", q: "", from: "", to: "" };
+const EMPTY: TaskFilterSet = {
+  status: [],
+  project: "",
+  hasProject: "any",
+  hasSeries: "any",
+  q: "",
+  from: "",
+  to: "",
+};
 
 function stubFetch() {
   vi.stubGlobal(
@@ -108,12 +117,80 @@ describe("the filter panel", () => {
     });
   });
 
+  it("holds the tasks without a project and the recurrence list", () => {
+    stubFetch();
+    renderPanel();
+
+    expect(screen.getByRole("button", { name: "With project" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No project" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Any" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "In a series" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not in a series" })).toBeInTheDocument();
+  });
+
+  it("asks for the tasks with a project", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    const { onFiltersChange } = renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "With project" }));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ project: "", hasProject: "yes" }),
+    );
+  });
+
+  it("asks for the tasks without a project", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    const { onFiltersChange } = renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "No project" }));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ project: "", hasProject: "no" }),
+    );
+  });
+
+  it("asks for the tasks that are in no series", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    const { onFiltersChange } = renderPanel();
+
+    await user.click(screen.getByRole("button", { name: "Not in a series" }));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ hasSeries: "no" }),
+    );
+  });
+
+  it("asks for every project again", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    const { onFiltersChange } = renderPanel({ filters: { ...EMPTY, hasProject: "no" } });
+
+    await user.click(screen.getByRole("button", { name: "Every project" }));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ project: "", hasProject: "any" }),
+    );
+  });
+
   it("leaves out the filters the caller fixed", () => {
     stubFetch();
     renderPanel({ hiddenFilters: ["project"] });
 
     expect(screen.queryByRole("button", { name: "Genesis" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Needs action" })).toBeInTheDocument();
+  });
+
+  it("leaves out the presence filters the caller fixed", () => {
+    stubFetch();
+    renderPanel({ hiddenFilters: ["hasProject", "hasSeries"] });
+
+    expect(screen.queryByRole("button", { name: "With project" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "No project" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not in a series" })).toBeNull();
   });
 });
 
@@ -158,6 +235,57 @@ describe("the conditions", () => {
     });
 
     expect(built.filterCount).toBe(2);
+  });
+
+  it("shows the presence filters", () => {
+    const built = conditions({
+      filters: { ...EMPTY, hasProject: "no", hasSeries: "yes" },
+      status: { statuses: [], all: true },
+    });
+
+    render(<TaskConditions chips={built.chips} />);
+
+    expect(screen.getByText("No project")).toBeInTheDocument();
+    expect(screen.getByText("In a series")).toBeInTheDocument();
+  });
+
+  it("shows the chip of the tasks with a project", () => {
+    const built = conditions({
+      filters: { ...EMPTY, hasProject: "yes" },
+      status: { statuses: [], all: true },
+    });
+
+    render(<TaskConditions chips={built.chips} />);
+
+    expect(screen.getByText("With project")).toBeInTheDocument();
+  });
+
+  it("leaves out the presence filters the caller fixed", () => {
+    const built = conditions({
+      filters: { ...EMPTY, hasProject: "no", hasSeries: "no" },
+      status: { statuses: [], all: true },
+      hiddenFilters: ["hasProject", "hasSeries"],
+    });
+
+    expect(built.chips).toEqual([]);
+  });
+
+  it("removes the presence filter of the chip that is tapped", async () => {
+    const user = userEvent.setup();
+    const onFiltersChange = vi.fn();
+    const built = buildTaskConditions({
+      filters: { ...EMPTY, hasProject: "no", hasSeries: "yes" },
+      status: { statuses: [], all: true },
+      projects: PROJECTS,
+      hiddenFilters: [],
+      onFiltersChange,
+      onStatusChange: vi.fn(),
+    });
+
+    render(<TaskConditions chips={built.chips} />);
+    await user.click(screen.getByRole("button", { name: "Remove the filter No project" }));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ hasProject: "any" }));
   });
 
   it("removes the filter of the chip that is tapped", async () => {

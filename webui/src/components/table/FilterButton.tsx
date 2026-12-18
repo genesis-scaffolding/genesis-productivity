@@ -66,7 +66,13 @@ export function FilterButton({ count, content, onClear, className }: FilterButto
     return (
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-        <PopoverContent align="start" className="w-80">
+        {/* The panel is taller than the room the popover has, so it
+            gets a budget and a scroll: every filter stays reachable,
+            and the button at the end of it can be pressed. */}
+        <PopoverContent
+          align="start"
+          className="w-80 max-h-(--radix-popover-content-available-height) overflow-y-auto"
+        >
           {panel}
         </PopoverContent>
       </Popover>

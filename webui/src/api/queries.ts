@@ -256,6 +256,10 @@ export interface TaskListQuery {
   status?: string[];
   /** The project uid. */
   project_id?: string;
+  /** Whether the task is linked to a project. */
+  has_project?: boolean;
+  /** Whether the task is an occurrence of a recurrence series. */
+  has_series?: boolean;
   /** The free-text filter. */
   q?: string;
   /** The deadline window (`YYYY-MM-DD` days). */
@@ -291,6 +295,8 @@ export function useTaskList(query: TaskListQuery) {
     filters: {
       status: query.status,
       project_id: query.project_id,
+      has_project: query.has_project,
+      has_series: query.has_series,
     },
     ranges: {
       hard_deadline: {

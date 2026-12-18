@@ -94,6 +94,7 @@ describe("the task columns", () => {
       "project",
       "scheduled",
       "recurrence",
+      "tags",
     ]);
     expect([...DEFAULT_TASK_COLUMNS].sort()).toEqual([...TASK_COLUMN_IDS].sort());
   });

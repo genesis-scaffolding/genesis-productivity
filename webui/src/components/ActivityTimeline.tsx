@@ -82,12 +82,13 @@ export function ActivityTimeline({ taskId, projectId }: ActivityTimelineProps) {
           onChange={(event) => setText(event.target.value)}
           placeholder="Record a progress note…"
           aria-label="Record a progress note"
-          className="max-w-md"
+          className="flex-1"
         />
         <Button
           type="submit"
           variant="outline"
-          size="sm"
+          size="default"
+          className="shrink-0"
           disabled={!text.trim() || appendTask.isPending || appendProject.isPending}
         >
           <Send aria-hidden="true" className="size-4" />
@@ -100,13 +101,16 @@ export function ActivityTimeline({ taskId, projectId }: ActivityTimelineProps) {
       ) : events.length === 0 ? (
         <p className="text-body text-ink-muted">No activity recorded yet.</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul
+          className="grid divide-y divide-line"
+          style={{ gridTemplateColumns: "max-content 1fr", alignItems: "start" }}
+        >
           {events.map((event) => (
-            <li key={event.uid} className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">
-              <span className="mt-0.5 shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label whitespace-nowrap text-ink-muted">
+            <li key={event.uid} className="contents">
+              <span className="mt-0.5 w-fit shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label whitespace-nowrap text-ink-muted">
                 {KIND_LABELS[event.kind]}
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 py-2 first:pt-0 last:pb-0">
                 <p className="text-body break-words whitespace-normal text-ink">{event.text}</p>
                 <p className="text-label text-ink-muted">{formatDateTime(event.occurred_at)}</p>
               </div>

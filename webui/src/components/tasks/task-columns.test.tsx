@@ -438,10 +438,10 @@ describe("the task column widths", () => {
 
     // The other columns have the width their content needs.
     // Status, priority, assigned, deadline, project, scheduled,
-    // recurrence, actions. The project comes after the deadline: the
-    // deadline is the fact a person scans for.
+    // recurrence, tags, actions. The project comes after the
+    // deadline: the deadline is the fact a person scans for.
     const widths = heads.slice(2).map((head) => head.style.width);
-    expect(widths).toEqual(["112px", "96px", "100px", "94px", "118px", "180px", "100px", "46px"]);
+    expect(widths).toEqual(["112px", "96px", "100px", "94px", "118px", "180px", "100px", "140px", "46px"]);
   });
 
   it("is never narrower than its columns and the least the title is worth", () => {
@@ -449,7 +449,7 @@ describe("the task column widths", () => {
 
     // The fixed columns, the selection strip and the title's floor.
     expect(screen.getByRole("table").style.minWidth).toBe(
-      `${40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 46 + TITLE_MIN_WIDTH}px`,
+      `${40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 140 + 46 + TITLE_MIN_WIDTH}px`,
     );
   });
 
@@ -462,7 +462,7 @@ describe("the task column widths", () => {
       (sum, head) => sum + (head.style.width === "" ? 0 : Number.parseFloat(head.style.width)),
       0,
     );
-    expect(fixed).toBe(40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 46);
+    expect(fixed).toBe(40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 140 + 46);
   });
 });
 

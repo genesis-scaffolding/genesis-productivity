@@ -174,13 +174,16 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
 
   // The backlog-state select, shown only when the containing project
   // carries a designation (ADR-048). The choice writes one of the
-  // task's tags; the system owns no vocabulary and no rules.
+  // task's tags; the system owns no vocabulary and no rules. The
+  // section is built here and pushed after the journal entries, so
+  // the bottom of the page reads: journal, backlog state, activity.
+  let backlogSection: DetailSection | null = null;
   if (backlog) {
     const stateOptions = [...backlog.states];
     if (freeEntryValue && !stateOptions.includes(freeEntryValue)) {
       stateOptions.unshift(freeEntryValue);
     }
-    sections.push({
+    backlogSection = {
       id: "backlog-state",
       title: "Backlog state",
       content: (
@@ -225,7 +228,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
           </p>
         </div>
       ),
-    });
+    };
   }
 
   if (task.recurrence) {
@@ -248,6 +251,9 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
     });
   }
 
+  // The journal entries come first of the three bottom sections, the
+  // way the reader reads a task: what was written about it, then the
+  // state it carries, then the activity log.
   sections.push({
     id: "journal",
     title: "Journal entries",
@@ -294,6 +300,11 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       </ul>
     ),
   });
+
+  // The backlog-state section, after the journal entries (ADR-048).
+  if (backlogSection) {
+    sections.push(backlogSection);
+  }
 
   // The activity log (ADR-048): the automatic lifecycle records and
   // the manual progress notes, newest first, with an append box.

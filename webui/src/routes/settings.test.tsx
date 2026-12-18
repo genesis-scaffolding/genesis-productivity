@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "@/providers/toast-provider";
@@ -25,9 +26,9 @@ function stubMedia() {
 /**
  * The settings page.
  *
- * The page renders itself from the configuration document: every
- * field of the document is one card, so the page grows a new field
- * without a line of page code. The tab is URL state.
+ * The page is a set of category tabs, and a group of settings is a
+ * card (ADR-047). The tab is URL state: a tab is linkable, and a tab
+ * that is not in the registry falls back to the first one.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -64,8 +65,54 @@ const DOCUMENT = {
       clearable: true,
       readonly: false,
     },
+    {
+      path: "focus.background_url",
+      section: "focus",
+      key: "background_url",
+      label: "Background: Default",
+      type: "background",
+      value: "/backgrounds/default.gif",
+      stored: "/backgrounds/default.gif",
+      source: "default",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+      options: [{ value: "/backgrounds/default.gif", label: "Default" }],
+    },
+    {
+      path: "onboarding.completed",
+      section: "onboarding",
+      key: "completed",
+      label: "Onboarding completed",
+      type: "boolean",
+      value: true,
+      stored: true,
+      source: "yaml",
+      env_var: null,
+      clearable: false,
+      readonly: true,
+    },
+    {
+      path: "brandnew.setting",
+      section: "brandnew",
+      key: "setting",
+      label: "A setting of a new section",
+      type: "string",
+      value: "hello",
+      stored: "hello",
+      source: "yaml",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+    },
   ],
 };
+
+/** The query string of the page, so the test can see the tab. */
+function QueryString() {
+  const location = useLocation();
+  return <span data-testid="query">{location.search}</span>;
+}
 
 function renderSettings(entry = "/settings") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -85,6 +132,7 @@ function renderSettings(entry = "/settings") {
         <ToastProvider>
           <MemoryRouter initialEntries={[entry]}>
             <Settings />
+            <QueryString />
           </MemoryRouter>
         </ToastProvider>
       </ThemeProvider>
@@ -97,23 +145,80 @@ afterEach(() => {
 });
 
 describe("the settings page", () => {
-  it("renders itself from the configuration document", async () => {
+  it("opens on the first tab, with the page's own groups", async () => {
     renderSettings();
 
-    expect(await screen.findAllByText("ntfy server URL")).toHaveLength(2);
-    expect(screen.getAllByText("Game layer").length).toBeGreaterThan(0);
-    // The theme and the sign out live on the page now, not on the bar.
-    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(await screen.findByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByText("Account")).toBeInTheDocument();
     expect(screen.getByText("Sign out")).toBeInTheDocument();
-    // The layer of each field is shown.
-    expect(screen.getByText("configs.yaml")).toBeInTheDocument();
-    expect(screen.getByText("built-in default")).toBeInTheDocument();
+    // The game section is the General tab's own section.
+    expect(screen.getByText("Game")).toBeInTheDocument();
+    expect((await screen.findAllByText("Game layer")).length).toBeGreaterThan(0);
+    // The ntfy field is on another tab.
+    expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
   });
 
-  it("shows the backup panel on the backup tab", async () => {
-    renderSettings("/settings?tab=backup");
+  it("puts a section no tab owns in the other settings", async () => {
+    renderSettings();
+
+    expect(await screen.findByText("Other settings")).toBeInTheDocument();
+    expect(screen.getByText("A setting of a new section")).toBeInTheDocument();
+  });
+
+  it("shows the ntfy fields on the notifications tab", async () => {
+    renderSettings("/settings?tab=notifications");
+
+    expect(await screen.findByText("ntfy server URL")).toBeInTheDocument();
+    expect(screen.getByText("ntfy server")).toBeInTheDocument();
+    expect(screen.queryByText("Game layer")).not.toBeInTheDocument();
+  });
+
+  it("shows the backgrounds on the focus tab", async () => {
+    renderSettings("/settings?tab=focus");
+
+    expect(await screen.findByText("Default background")).toBeInTheDocument();
+    expect(screen.getByText("Category backgrounds")).toBeInTheDocument();
+    expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  it("shows the setup state on the setup tab", async () => {
+    renderSettings("/settings?tab=setup");
+
+    expect(await screen.findByText("Setup state")).toBeInTheDocument();
+    expect(screen.getAllByText("Run setup again").length).toBeGreaterThan(0);
+    expect(await screen.findByText("Onboarding completed")).toBeInTheDocument();
+  });
+
+  it("shows the backup tools on the data tab", async () => {
+    renderSettings("/settings?tab=data");
 
     expect(await screen.findByText("Download backup")).toBeInTheDocument();
+    expect(screen.getByText("Restore from backup")).toBeInTheDocument();
     expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the first tab when the tab is not in the registry", async () => {
+    renderSettings("/settings?tab=nonsense");
+
+    expect(await screen.findByText("Appearance")).toBeInTheDocument();
+    expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tab in the URL", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(await screen.findByRole("tab", { name: "Notifications" }));
+
+    expect(screen.getByTestId("query")).toHaveTextContent("tab=notifications");
+  });
+
+  it("drops the parameter on the first tab", async () => {
+    const user = userEvent.setup();
+    renderSettings("/settings?tab=focus");
+
+    await user.click(await screen.findByRole("tab", { name: "General" }));
+
+    expect(screen.getByTestId("query").textContent).toBe("");
   });
 });

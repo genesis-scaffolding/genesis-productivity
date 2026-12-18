@@ -16,6 +16,9 @@ import { ConfigField } from "./ConfigField";
  * things it shows are the effective value, the stored value and the
  * layer the effective value came from.
  *
+ * The field is a row inside a group (ADR-047): the label and the
+ * values on one side, the control and the buttons on the other.
+ *
  * The edit follows the patch convention (ADR-038): a save sends the
  * new value, a clear sends an explicit `null`, and a value the
  * validator rejects is refused by the API with a 422.
@@ -173,7 +176,8 @@ describe("the configuration field", () => {
  * The background picker.
  *
  * A field of type `background` renders the app's own images as a
- * picker instead of a text input (ADR-045).
+ * picker instead of a text input (ADR-045), and the URL of a custom
+ * image is only asked for when the user is in custom mode.
  */
 describe("the background field", () => {
   it("renders the built-in backgrounds as choices", async () => {
@@ -203,6 +207,27 @@ describe("the background field", () => {
     expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: "/backgrounds/night.gif" } });
   });
 
+  it("asks for the URL only in custom mode", () => {
+    renderField(FOCUS_BACKGROUND);
+
+    expect(screen.queryByLabelText("Background: Default, custom URL")).not.toBeInTheDocument();
+  });
+
+  it("shows the same words in a tile", () => {
+    render(
+      <ConfigField field={FOCUS_BACKGROUND} variant="tile" />,
+      { wrapper },
+    );
+
+    expect(screen.getByText("Background: Default")).toBeInTheDocument();
+    expect(screen.getByText("Effective value")).toBeInTheDocument();
+    expect(screen.getByText("Stored value")).toBeInTheDocument();
+    expect(screen.getByText("Layer")).toBeInTheDocument();
+    expect(screen.getByText("Path")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  });
+
   it("sends a custom URL", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_BACKGROUND] }));
@@ -210,8 +235,10 @@ describe("the background field", () => {
 
     renderField(FOCUS_BACKGROUND);
 
+    await user.click(screen.getByLabelText("Background: Default, built-in background"));
+    await user.click(screen.getByRole("option", { name: "Custom URL" }));
+
     const input = screen.getByLabelText("Background: Default, custom URL");
-    await user.clear(input);
     await user.type(input, "https://example.com/wall.gif");
     await user.click(screen.getByRole("button", { name: "Save" }));
 

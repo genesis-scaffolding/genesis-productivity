@@ -59,6 +59,8 @@ class Task(BaseModel):
             occurrence, or None for an ordinary task.
         recurrence_index: The zero-based occurrence number within the
             series, or None for an ordinary task.
+        tags: Free-form list of short strings. No vocabulary is owned
+            by the system (ADR-048).
     """
 
     uid: str
@@ -77,6 +79,7 @@ class Task(BaseModel):
     recurrence_series_uid: str | None = None
     recurrence_occurrence: date | None = None
     recurrence_index: int | None = None
+    tags: list[str] = []
 
     model_config = {"extra": "ignore"}
 
@@ -113,6 +116,7 @@ class TaskCreate(BaseModel):
     scheduled_duration: int | None = None
     priority: int | None = None
     project_id: str | None = None
+    tags: list[str] = []
 
     model_config = {"extra": "ignore"}
 
@@ -134,6 +138,8 @@ class TaskUpdate(BaseModel):
     The same pattern applies to assigned_date and project_id. Pass
     clear_assigned_date (or clear_project_id) to remove the value. A clear
     flag wins over a value supplied in the same call.
+
+    ``tags`` is a whole-list replace: an empty list clears the tags.
     """
 
     title: str | None = None
@@ -148,6 +154,7 @@ class TaskUpdate(BaseModel):
     status: TaskStatus | None = None
     project_id: str | None = None
     clear_project_id: bool = False
+    tags: list[str] | None = None
 
     model_config = {"extra": "ignore"}
 

@@ -263,6 +263,7 @@ class BackupFacade:
             profile=profile_files,
             contacts=len(carddav.list_contacts()),
             recurrences=len(caldav.list_series()),
+            activity=len(caldav.list_activity_events()),
         )
 
     # -------------------------------------------------------------------------

@@ -34,6 +34,7 @@ const TASK: TaskOut = {
   created: null,
   modified: null,
   recurrence: null,
+  tags: [],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

@@ -1745,6 +1745,78 @@ def test_list_tasks_filters_by_tag(api_server: TestClient) -> None:
     assert items[0]["tags"] == ["se", "ready"]
 
 
+def test_recurrent_task_keeps_its_tags(api_server: TestClient) -> None:
+    """A recurrent creation keeps its tags on the first occurrence.
+
+    The recurrence engine builds the first occurrence from the series
+    template, and the template owns no tags (ADR-033), so the tags
+    ride on the write that applies the status (ADR-047).
+    """
+    token = _login(api_server)
+    created = _create_task(
+        api_server,
+        token,
+        title="Recurring tagged",
+        tags=["se", "ready"],
+        assigned_date="2026-11-21",
+        recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+    )
+    assert created["tags"] == ["se", "ready"]
+
+    fetched = api_server.get(f"/api/v1/productivity/tasks/{created['uid']}", headers=_auth(token))
+    assert fetched.status_code == 200
+    assert fetched.json()["tags"] == ["se", "ready"]
+
+    listing = api_server.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert listing.status_code == 200
+    assert [t["uid"] for t in listing.json()["items"]] == [created["uid"]]
+
+
+def test_a_tag_with_a_comma_is_rejected(api_server: TestClient) -> None:
+    """The comma separates the tags in the storage encoding, so a tag
+    that carries one is refused instead of being split in two
+    (ADR-047)."""
+    token = _login(api_server)
+
+    created = api_server.post(
+        "/api/v1/productivity/tasks",
+        json={"title": "Bad tag", "tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert created.status_code == 422
+    assert "comma" in created.text
+
+    patched = api_server.patch(
+        f"/api/v1/productivity/tasks/{_create_task(api_server, token, title='Patchable')['uid']}",
+        json={"tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 422
+    assert "comma" in patched.text
+
+    project = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "Bad tag", "tags": ["se,ready"]},
+        headers=_auth(token),
+    )
+    assert project.status_code == 422
+    assert "comma" in project.text
+
+
+def test_a_backlog_state_with_a_comma_is_rejected(api_server: TestClient) -> None:
+    """The backlog states ride in the same comma-separated encoding,
+    so a state that carries a comma is refused (ADR-047)."""
+    token = _login(api_server)
+
+    created = api_server.post(
+        "/api/v1/productivity/projects",
+        json={"name": "SE backlog", "backlog": {"type": "se", "states": ["ready,doing"]}},
+        headers=_auth(token),
+    )
+    assert created.status_code == 422
+    assert "comma" in created.text
+
+
 def test_list_projects_filters_by_is_backlog(api_server: TestClient) -> None:
     token = _login(api_server)
     _create_project(
@@ -1838,6 +1910,34 @@ def test_tag_filter_round_trips_through_real_radicale(api_server_real: TestClien
     assert fetched.json()["tags"] == ["se", "ready"]
 
     assert untagged["uid"]
+
+
+@pytest.mark.integration
+def test_recurrent_task_keeps_its_tags_through_real_radicale(api_server_real: TestClient) -> None:
+    """The tags of a recurrent creation land on the first occurrence
+    and the tag filter finds it, against a real server (ADR-047)."""
+    token = _login(api_server_real)
+
+    created = _create_task(
+        api_server_real,
+        token,
+        title="Recurring tagged",
+        tags=["se", "ready"],
+        assigned_date="2026-11-21",
+        recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
+    )
+    assert created["tags"] == ["se", "ready"]
+
+    fetched = api_server_real.get(
+        f"/api/v1/productivity/tasks/{created['uid']}",
+        headers=_auth(token),
+    )
+    assert fetched.status_code == 200
+    assert fetched.json()["tags"] == ["se", "ready"]
+
+    listing = api_server_real.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
+    assert listing.status_code == 200, listing.text
+    assert created["uid"] in [t["uid"] for t in listing.json()["items"]]
 
 
 @pytest.mark.integration

@@ -1287,6 +1287,14 @@ class TestTagsRoundTrip:
         restored = task_from_ical(task_to_ical(task))
         assert restored.tags == ["se", "in-review"]
 
+    def test_a_normal_tag_round_trips_through_the_ical_encoding(self) -> None:
+        """A tag without a comma survives the comma-separated encoding."""
+        from genesis.caldav.ical import tags_from_ical, tags_to_ical
+
+        encoded = tags_to_ical(["se", "in-review"])
+        assert encoded == "se,in-review"
+        assert tags_from_ical(encoded) == ["se", "in-review"]
+
     def test_task_without_tags_round_trips_empty(self) -> None:
         from genesis.caldav.ical import task_from_ical, task_to_ical
         from genesis.entities import Task

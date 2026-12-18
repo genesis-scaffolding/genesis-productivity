@@ -66,9 +66,24 @@ the list in `caldav/ical.py`. Filtering: the API accepts a repeatable
 the same push-then-verify pattern the completed-at window already uses
 in `list_tasks`.
 
-There is no tag registry, no reserved prefix, no validation beyond
-"non-empty string". A tag that happens to name a workflow phase is
-still just a tag.
+There is no tag registry, no reserved prefix, and no vocabulary. The
+only rule a tag must satisfy is that it is a non-empty string without
+a comma: the comma separates the tags in the `X-TAGS` encoding, so a
+tag that carries one would be split into two on the way in and would
+come back as two tags. The API refuses such a tag with a 422 and says
+why. The same rule applies to the states of a backlog spec, which ride
+in the same comma-separated encoding. A tag that happens to name a
+workflow phase is still just a tag.
+
+Tags are occurrence-owned, not series-owned (ADR-033). A recurrent
+task created with tags puts them on the current occurrence, the one
+the creation returns: the recurrence engine builds that occurrence
+from the series template, and the template owns no tags, so the
+creation carries the tags on the write that applies the status. The
+later occurrences of a series carry the series' own tags and never a
+copy of the first occurrence's; a later occurrence is tagged with the
+ordinary task patch, like any other occurrence. The API never drops a
+tag silently.
 
 ### 2. The activity event log is a new collection, general to every entity
 

@@ -566,6 +566,13 @@ class Facade:
         :meth:`create_task` applies it: the log records the creation
         and not a status transition, and the creation earns no XP
         (ADR-047).
+
+        The tags of the creation land on the current occurrence, the
+        one the creation returns. The recurrence engine builds that
+        occurrence from the series template, and the template owns no
+        tags (ADR-033), so the tags would be dropped without the
+        write below. They ride on the same write as the status: one
+        write, one occurrence (ADR-047).
         """
         from ..entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
 
@@ -583,8 +590,18 @@ class Facade:
             materialized_future_count=count,
             end_date=end_date,
         )
+        # The tags are occurrence-owned, so they go on the current
+        # occurrence. The series template owns no tags, so the later
+        # occurrences of the series carry the series' own tags and
+        # not the first occurrence's (ADR-047).
         if status is not None and status != TaskStatus.NEEDS_ACTION:
-            updated = self.caldav.update_task(created.task.uid, TaskUpdate(status=status))
+            write = TaskUpdate(status=status, tags=list(data.tags))
+        elif data.tags:
+            write = TaskUpdate(tags=list(data.tags))
+        else:
+            write = None
+        if write is not None:
+            updated = self.caldav.update_task(created.task.uid, write)
             if updated is not None:
                 created.task = updated
         self._record_activity_safely(

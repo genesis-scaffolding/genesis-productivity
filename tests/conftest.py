@@ -306,8 +306,17 @@ def _build_mock_facade() -> object:
                 materialized_future_count=count,
                 end_date=end_date,
             )
+            # The tags ride on the same write as the status: the
+            # series template owns no tags, so the tags of the
+            # creation would be dropped without this write (ADR-047).
             if status is not None and status != TaskStatus.NEEDS_ACTION:
-                updated = self.caldav.update_task(created.task.uid, TaskUpdate(status=status))
+                write = TaskUpdate(status=status, tags=list(data.tags))
+            elif data.tags:
+                write = TaskUpdate(tags=list(data.tags))
+            else:
+                write = None
+            if write is not None:
+                updated = self.caldav.update_task(created.task.uid, write)
                 if updated is not None:
                     created.task = updated
             self._record_activity_safely(

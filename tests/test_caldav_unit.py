@@ -1370,6 +1370,17 @@ class TestMockTagAndBacklogFilters:
         assert [p.name for p in facade.list_projects(is_backlog=True)] == ["SE backlog"]
         assert [p.name for p in facade.list_projects(is_backlog=False)] == ["Ordinary"]
 
+    def test_list_projects_filters_by_backlog_type(self, facade: MockCalDAVFacade) -> None:
+        from genesis.entities import BacklogSpec, ProjectCreate
+
+        facade.create_project(ProjectCreate(name="SE backlog", backlog=BacklogSpec(type="se", states=["ready"])))
+        facade.create_project(ProjectCreate(name="Content backlog", backlog=BacklogSpec(type="cc", states=["draft"])))
+        facade.create_project(ProjectCreate(name="Ordinary"))
+
+        assert [p.name for p in facade.list_projects(backlog_type="se")] == ["SE backlog"]
+        assert [p.name for p in facade.list_projects(backlog_type="cc")] == ["Content backlog"]
+        assert facade.list_projects(backlog_type="nope") == []
+
     def test_null_backlog_clears_the_designation(self, facade: MockCalDAVFacade) -> None:
         from genesis.entities import BacklogSpec, ProjectCreate, ProjectUpdate
 

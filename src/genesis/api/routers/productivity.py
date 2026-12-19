@@ -428,6 +428,10 @@ def list_projects(
         bool | None,
         Query(description="Keep only the projects that do (true) or do not (false) carry a backlog designation."),
     ] = None,
+    backlog_type: Annotated[
+        str | None,
+        Query(description="Keep only the projects whose backlog designation names this kind (the backlog kind)."),
+    ] = None,
 ) -> ProjectListOut:
     """List the projects. The collection convention (ADR-038) applies."""
     query = resolve_collection(params, allowed_sort_fields=PROJECT_SORT_FIELDS)
@@ -438,6 +442,7 @@ def list_projects(
         search=query.q,
         tag=tag,
         is_backlog=is_backlog,
+        backlog_type=backlog_type,
     )
     if statuses and len(statuses) > 1:
         all_projects = [p for p in all_projects if p.status in statuses]

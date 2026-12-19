@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { usePatchUserConfig } from "@/api/mutations";
 import type { ConfigField, ConfigFieldType } from "@/api/types";
 import { BackgroundPicker } from "@/components/BackgroundPicker";
+import { MusicPicker } from "@/components/MusicPicker";
 import { GROUP_ROW } from "@/components/settings/SettingsGroup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -178,6 +179,14 @@ export function ConfigField({ field, variant = "row" }: ConfigFieldProps) {
           <div className="space-y-2">
             {field.type === "background" ? (
               <BackgroundPicker
+                id={inputId}
+                label={field.label}
+                value={String(draft)}
+                options={field.options ?? []}
+                onChange={(next) => setDraft(next)}
+              />
+            ) : field.type === "music" ? (
+              <MusicPicker
                 id={inputId}
                 label={field.label}
                 value={String(draft)}

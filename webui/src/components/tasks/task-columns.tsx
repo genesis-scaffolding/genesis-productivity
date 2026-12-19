@@ -16,7 +16,7 @@ import {
   formatMinutes,
 } from "@/lib/format";
 import { splitProjectName } from "@/lib/project";
-import { currentBacklogState, stateFromBacklogTag } from "@/lib/backlogState";
+import { stateFromBacklogTag } from "@/lib/backlogState";
 import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
@@ -100,9 +100,13 @@ const NO_PROJECT = "none";
  * so a backlog view is informative and a normal view still shows the
  * tags (the reviewer's lean). A task with no state tag has all its
  * tags as free-form.
+ *
+ * The state chip shows the whole tag, `state:planned`, and not the
+ * bare state: the task's own page shows the whole tag too, and one
+ * tag has to read the same in both places.
  */
 function splitTags(task: TaskOut): { state: string | null; free: string[] } {
-  const state = currentBacklogState(task.tags);
+  const state = task.tags.find((tag) => stateFromBacklogTag(tag) !== null) ?? null;
   const free = task.tags.filter((tag) => stateFromBacklogTag(tag) === null);
   return { state, free };
 }
@@ -181,8 +185,10 @@ const ASSIGNED_WIDTH = 100;
 const SCHEDULED_WIDTH = 180;
 // Recurrence: the header needs 99px; the rule is in the title.
 const RECURRENCE_WIDTH = 100;
-// Tags: the header needs 60px; the chips are the content.
-const TAGS_WIDTH = 140;
+// Tags: the header needs 60px; the chips are the content. The state
+// chip shows the whole tag, `state:plan-approved`, so the column
+// holds the longest state tag of the pipelines.
+const TAGS_WIDTH = 168;
 
 /**
  * The width of the actions column.

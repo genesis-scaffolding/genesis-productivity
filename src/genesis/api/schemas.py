@@ -1506,7 +1506,7 @@ class ConfigFieldOut(BaseModel):
     code.
 
     The ``type`` is one of ``string``, ``integer``, ``boolean``,
-    ``background`` or ``music`` (ADR-048). A field of type
+    ``background`` or ``music`` (ADR-049). A field of type
     ``background`` or ``music`` carries its choices in ``options``.
     """
 

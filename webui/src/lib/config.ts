@@ -53,7 +53,7 @@ export function configStoredLabel(stored: unknown): string {
  * A background field with no value has no image: the overlay paints
  * its gradient. A music field with no value has no track: the
  * overlay is silent. The API reports both as an empty value
- * (ADR-045, ADR-048), so the card says what the empty value means
+ * (ADR-045, ADR-049), so the card says what the empty value means
  * instead of showing a blank.
  */
 export function configEffectiveLabel(type: ConfigFieldKind, value: unknown): string {

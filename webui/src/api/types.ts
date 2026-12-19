@@ -35,7 +35,7 @@ export type ConfigFieldType = "string" | "integer" | "boolean" | "background" | 
  *
  * A field of type `background` carries the app's own images as its
  * choices, and a field of type `music` the app's own tracks
- * (ADR-048); every other field carries none.
+ * (ADR-049); every other field carries none.
  */
 export interface ConfigOption {
   value: string;

@@ -1,10 +1,10 @@
-# Plan: adr-048 - Background music on the fullscreen focus page
+# Plan: adr-049 - Background music on the fullscreen focus page
 
 Task: t-o3cl2g ("Add the ability to play background music to the
 fullscreen focused page"). Branch: `se/t-o3cl2g-focus-music`. Nothing
 is implemented yet; this is the plan and the ADR that goes with it.
 
-ADR: `docs/adr/adr-048-focus-music.md` (Proposed, written with this
+ADR: `docs/adr/adr-049-focus-music.md` (Proposed, written with this
 plan).
 
 ## Goal
@@ -407,15 +407,15 @@ Tests:
 
 Docs:
 
-24. `docs/adr/adr-048-focus-music.md` (new) - written with this plan.
-25. `docs/plans/adr-048-focus-music.md` (new) - this plan.
+24. `docs/adr/adr-049-focus-music.md` (new) - written with this plan.
+25. `docs/plans/adr-049-focus-music.md` (new) - this plan.
 
 Not touched: `webui/src/components/ui/*` (the vendored shadcn layer),
 the Streamlit surface (`src/genesis/ui/`, frozen), the API's routes
 (no new endpoint: the catalogue travels in the configuration
 document), `webui/src/providers/*` (the music is not app-global state:
 one component owns it), and the existing ADRs (ADR-044 is not edited;
-ADR-048 names the change).
+ADR-049 names the change).
 
 ## Steps
 
@@ -439,6 +439,53 @@ ADR-048 names the change).
 7. Run the QA plan below, in the dev instance and against the prod
    build.
 8. Write the ADR's status line once the developer signs off.
+
+## The rework round (2026-12-19)
+
+The feature was reviewed on the LAN against the dev instance, and
+four changes came out of the review. This is the plan for them.
+
+1. **Merge master and reconcile the settings placement.** `git fetch
+   origin && git merge origin/master`. The settings page is a set of
+   category tabs now (ADR-047), and the music has to land in the
+   focus tab beside the backgrounds. The music's ADR is renumbered
+   from 048 to 049: master took 048 for the structured tags, and an
+   ADR number is never reused.
+2. **A track per session type, with the default as the fallback.**
+   The music fields follow the background fields (ADR-045): a default
+   track and one track per category, and the chain is the category's
+   own track, else the default, else silence. The picker offers a
+   custom URL, the way the background picker does.
+3. **The autoplay switch.** A new field `focus.music_autoplay`, on
+   by default. With it off, the overlay asks for nothing and the
+   button starts the music.
+4. **The scrim follows the theme.** The scrim over the background
+   image lightened the image in the dark theme, where the text is
+   white. The scrim is a token now (`--focus-scrim`), and the dark
+   theme darkens the image (ADR-044 already decided the scrim is
+   theme-tinted; the implementation did not honour it).
+
+The files this round touches:
+
+- `src/genesis/settings/facade.py` - the two new field specs, the
+  chain of the category tracks, the autoplay switch, and the options
+  that carry the unset choice.
+- `webui/src/lib/focus.ts` - `focusMusicTrack` walks the chain with
+  the category, and `focusMusicAutoplay` reads the switch.
+- `webui/src/components/MusicPicker.tsx` - the custom URL and the
+  unset choice.
+- `webui/src/components/FocusMusic.tsx` - the autoplay.
+- `webui/src/components/FocusSessionOverlay.tsx` - the scrim token
+  and the autoplay prop.
+- `webui/src/routes/focus.tsx` - the category and the autoplay.
+- `webui/src/routes/settings.tsx` - the two music groups of the
+  focus tab.
+- `webui/src/styles/index.css` - the `--focus-scrim` token.
+- `tests/test_user_config_unit.py`, `webui/src/lib/focus.test.ts`,
+  `webui/src/components/FocusMusic.test.tsx`,
+  `webui/src/components/ConfigField.test.tsx`,
+  `webui/src/routes/focus.test.tsx`,
+  `webui/src/routes/settings.test.tsx` - the tests of the above.
 
 ## QA plan
 
@@ -591,7 +638,7 @@ longer than the baseline above.
   can mute web audio in the browser. The way around it is the Web
   Audio API, which is not this plan. Named here, not solved here.
 - **The overlay shows four things now.** ADR-044 said three and
-  ruled out music; ADR-048 replaces that count. The overlay stays
+  ruled out music; ADR-049 replaces that count. The overlay stays
   minimal: a clock, a label, a stop button and a music button.
 - **The volume is fixed at half.** An account that wants it louder
   or quieter has no setting for it. A volume setting is one more

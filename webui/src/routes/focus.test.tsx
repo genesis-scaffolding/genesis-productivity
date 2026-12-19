@@ -119,7 +119,7 @@ function stubFetch(sessions: ActiveSession[] = [], fields: unknown[] = []) {
 
 beforeEach(() => {
   // jsdom does not implement `HTMLMediaElement.play()`, and the
-  // overlay asks for the music as soon as it is up (ADR-048).
+  // overlay asks for the music as soon as it is up (ADR-049).
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
     configurable: true,
     writable: true,
@@ -566,7 +566,7 @@ describe("the overlay's background", () => {
   });
 });
 
-/** A music field of the configuration document (ADR-048). */
+/** A music field of the configuration document (ADR-049). */
 function musicField(path: string, value: string) {
   return {
     path,
@@ -587,11 +587,29 @@ function musicField(path: string, value: string) {
   };
 }
 
+/** The autoplay switch of the configuration document (ADR-049). */
+function autoplayField(value: boolean) {
+  return {
+    path: "focus.music_autoplay",
+    section: "focus",
+    key: "music_autoplay",
+    label: "Music: Autoplay",
+    type: "boolean",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+  };
+}
+
 /**
  * The overlay's music.
  *
- * The track the account has chosen, read from the configuration
- * document, and gone with the overlay (ADR-048).
+ * The track the session's category plays, else the default track,
+ * read from the configuration document, and gone with the overlay
+ * (ADR-049).
  */
 describe("the overlay's music", () => {
   it("plays the track the document reports", async () => {
@@ -605,6 +623,21 @@ describe("the overlay's music", () => {
     const audio = document.querySelector("audio");
     expect(audio?.getAttribute("src")).toBe("/music/night-hum.mp3");
     expect(audio?.loop).toBe(true);
+  });
+
+  it("plays the track of the session's own category", async () => {
+    stubFetch([RUNNING_SESSION], [
+      musicField("focus.music_track", "/music/night-hum.mp3"),
+      musicField("focus.music_play", "/music/focus-flow.mp3"),
+    ]);
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    const audio = document.querySelector("audio");
+    expect(audio?.getAttribute("src")).toBe("/music/focus-flow.mp3");
   });
 
   it("is silent when the document reports no track", async () => {
@@ -635,5 +668,30 @@ describe("the overlay's music", () => {
       expect(screen.queryByRole("region", { name: "Focus session" })).toBeNull();
     });
     expect(document.querySelector("audio")).toBeNull();
+  });
+
+  /**
+   * The autoplay switch.
+   *
+   * With it off, the overlay asks for nothing: the music waits for
+   * the button (ADR-049).
+   */
+  it("does not start the music when the autoplay is off", async () => {
+    const user = userEvent.setup();
+    stubFetch(
+      [RUNNING_SESSION],
+      [musicField("focus.music_track", "/music/night-hum.mp3"), autoplayField(false)],
+    );
+
+    renderFocus("/focus?fullscreen=1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Focus session" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Music off" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Music off" }));
+
+    expect(await screen.findByRole("button", { name: "Music on" })).toBeInTheDocument();
   });
 });

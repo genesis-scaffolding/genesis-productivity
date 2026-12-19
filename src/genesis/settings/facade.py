@@ -63,13 +63,25 @@ FOCUS_BACKGROUND_URL_ENV_VAR = "GENESIS__FOCUS__BACKGROUND_URL"
 FOCUS_MUSIC_TRACK_ENV_VAR = "GENESIS__FOCUS__MUSIC_TRACK"
 
 FOCUS_MUSIC_TRACK_KEY = "music_track"
-"""The key of the music track in the ``focus`` section."""
+"""The key of the default music track in the ``focus`` section."""
+
+FOCUS_MUSIC_AUTOPLAY_KEY = "music_autoplay"
+"""The key of the autoplay switch in the ``focus`` section."""
 
 FOCUS_BACKGROUND_KEY = "background_url"
 """The key of the default background in the ``focus`` section."""
 
 FOCUS_CATEGORY_BACKGROUND_PREFIX = "background_"
 """The prefix of a category's own background key in the ``focus`` section."""
+
+FOCUS_CATEGORY_MUSIC_PREFIX = "music_"
+"""The prefix of a category's own music key in the ``focus`` section.
+
+The default track's own key is ``music_track`` and the autoplay
+switch's is ``music_autoplay``, so a category whose value is one of
+those two names would collide with them. No category is named that
+today; the field specs skip the collision when a category is added.
+"""
 
 
 class ConfigFieldError(ValueError):
@@ -141,7 +153,23 @@ BACKGROUND_OPTIONS: tuple[ConfigOption, ...] = tuple(
 MUSIC_OPTIONS: tuple[ConfigOption, ...] = tuple(
     ConfigOption(value=option.value, label=option.label) for option in BUILTIN_MUSIC
 )
-"""The choices a music field offers: the app's own tracks (ADR-048)."""
+"""The choices a music field offers: the app's own tracks (ADR-049)."""
+
+DEFAULT_MUSIC_OPTIONS: tuple[ConfigOption, ...] = MUSIC_OPTIONS + (ConfigOption(value="", label="None (silent)"),)
+"""The choices of the default track: the tracks, and the silence.
+
+The unset choice is one of the choices, and it carries an empty
+value: an unset default track means the overlay is silent.
+"""
+
+CATEGORY_MUSIC_OPTIONS: tuple[ConfigOption, ...] = MUSIC_OPTIONS + (
+    ConfigOption(value="", label="Use the default track"),
+)
+"""The choices of a category's own track: the tracks, and the default.
+
+The unset choice is one of the choices, and it carries an empty
+value: a category with no track of its own plays the default track.
+"""
 
 
 @dataclass(frozen=True)
@@ -316,16 +344,34 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         ),
     },
     # The music the fullscreen focus overlay loops while it is up
-    # (ADR-048). There is no built-in default track: an unset track
+    # (ADR-049). There is no built-in default track: an unset track
     # means silence, and the account opts in.
     "focus.music_track": {
         "section": "focus",
         "key": FOCUS_MUSIC_TRACK_KEY,
-        "label": "Focus music",
+        "label": "Music: Default",
         "type": "music",
         "env_var": FOCUS_MUSIC_TRACK_ENV_VAR,
         "clearable": True,
-        "help": ("The music the fullscreen focus overlay loops while it is up. Leave it unset for silence."),
+        "help": (
+            "The music the fullscreen focus overlay loops while it is up, for a session "
+            "category that has no track of its own. None means silence."
+        ),
+    },
+    # Whether the music starts by itself when the overlay opens. The
+    # music starts by itself (ADR-049); an account that wants the
+    # button to start it says so here.
+    "focus.music_autoplay": {
+        "section": "focus",
+        "key": FOCUS_MUSIC_AUTOPLAY_KEY,
+        "label": "Music: Autoplay",
+        "type": "boolean",
+        "env_var": None,
+        "clearable": True,
+        "help": (
+            "Whether the music starts by itself when the fullscreen focus overlay opens. "
+            "When it is off, the music starts with the music button."
+        ),
     },
 }
 
@@ -336,6 +382,8 @@ def _focus_field_specs() -> dict[str, dict[str, Any]]:
     The default background is declared; the background of every
     category is generated from the enum of categories, so a new
     category is a new field and the settings page needs no change.
+    The music is the same shape: the default track is declared, and
+    every category gets a track of its own (ADR-049).
     """
     specs: dict[str, dict[str, Any]] = {}
     for category in TimeLogCategory:
@@ -355,6 +403,22 @@ def _focus_field_specs() -> dict[str, dict[str, Any]]:
             "env_var": None,
             "clearable": True,
             "help": f"The background of {label} sessions. {unset}",
+        }
+        # The category's own track. The key is prefixed with
+        # ``music_``, and a category whose name would collide with
+        # the default track's key or the autoplay switch's key gets
+        # no track of its own.
+        music_key = f"{FOCUS_CATEGORY_MUSIC_PREFIX}{category.value}"
+        if f"focus.{music_key}" in _FIELD_SPECS:
+            continue
+        specs[f"focus.{music_key}"] = {
+            "section": "focus",
+            "key": music_key,
+            "label": f"Music: {label}",
+            "type": "music",
+            "env_var": None,
+            "clearable": True,
+            "help": f"The music of {label} sessions. Unset means the default track.",
         }
     return specs
 
@@ -557,6 +621,7 @@ class SettingsFacade:
         count_value, count_source = self._recurrence_count(stored_recurrence)
         background_url, background_source = self._focus_background(stored_focus)
         music_track, music_source = self._focus_music_track(stored_focus)
+        autoplay, autoplay_source = self._focus_music_autoplay(stored_focus)
 
         values: dict[str, ConfigField] = {
             "ntfy.url": ConfigField(
@@ -699,7 +764,7 @@ class SettingsFacade:
                 path="focus.music_track",
                 section="focus",
                 key=FOCUS_MUSIC_TRACK_KEY,
-                label="Focus music",
+                label="Music: Default",
                 type="music",
                 value=music_track,
                 stored=stored_focus.get(FOCUS_MUSIC_TRACK_KEY),
@@ -707,11 +772,25 @@ class SettingsFacade:
                 env_var=FOCUS_MUSIC_TRACK_ENV_VAR,
                 clearable=True,
                 help=str(_FIELD_SPECS["focus.music_track"]["help"]),
-                options=MUSIC_OPTIONS,
+                options=DEFAULT_MUSIC_OPTIONS,
+            ),
+            "focus.music_autoplay": ConfigField(
+                path="focus.music_autoplay",
+                section="focus",
+                key=FOCUS_MUSIC_AUTOPLAY_KEY,
+                label="Music: Autoplay",
+                type="boolean",
+                value=autoplay,
+                stored=stored_focus.get(FOCUS_MUSIC_AUTOPLAY_KEY),
+                source=autoplay_source,
+                env_var=None,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.music_autoplay"]["help"]),
             ),
         }
-        # The category backgrounds, one field each, generated from the
-        # enum of categories (ADR-045).
+        # The category backgrounds and the category tracks, one field
+        # each, generated from the enum of categories (ADR-045,
+        # ADR-049).
         for category in TimeLogCategory:
             path = f"focus.{FOCUS_CATEGORY_BACKGROUND_PREFIX}{category.value}"
             spec = _FIELD_SPECS[path]
@@ -732,6 +811,26 @@ class SettingsFacade:
                 clearable=True,
                 help=str(spec["help"]),
                 options=BACKGROUND_OPTIONS,
+            )
+            music_path = f"focus.{FOCUS_CATEGORY_MUSIC_PREFIX}{category.value}"
+            music_spec = _FIELD_SPECS.get(music_path)
+            if music_spec is None:
+                continue
+            music_key = str(music_spec["key"])
+            track, track_source = self._focus_category_music(stored_focus, music_key, music_track, music_source)
+            values[music_path] = ConfigField(
+                path=music_path,
+                section="focus",
+                key=music_key,
+                label=str(music_spec["label"]),
+                type="music",
+                value=track,
+                stored=stored_focus.get(music_key),
+                source=track_source,
+                env_var=None,
+                clearable=True,
+                help=str(music_spec["help"]),
+                options=CATEGORY_MUSIC_OPTIONS,
             )
         return UserConfig(fields=tuple(values[path] for path in _FIELD_SPECS))
 
@@ -762,9 +861,9 @@ class SettingsFacade:
 
     @staticmethod
     def _focus_music_track(stored_focus: Mapping[str, Any]) -> tuple[str, ConfigSource]:
-        """Return the music track and the layer it came from.
+        """Return the default music track and the layer it came from.
 
-        The layers are environment -> YAML -> nothing (ADR-048).
+        The layers are environment -> YAML -> nothing (ADR-049).
         There is no built-in default track: an unset track means
         silence, and the account opts in. An empty value in a layer
         counts as unset, the rule every other field of the document
@@ -778,6 +877,43 @@ class SettingsFacade:
             if isinstance(track, str) and track != "":
                 return track, ConfigSource.YAML
         return "", ConfigSource.DEFAULT
+
+    @staticmethod
+    def _focus_music_autoplay(stored_focus: Mapping[str, Any]) -> tuple[bool, ConfigSource]:
+        """Return whether the music autoplays, and the layer it came from.
+
+        The music starts by itself (ADR-049): an account that has
+        said nothing has the music on, and an account that wants the
+        button to start it turns the switch off.
+        """
+        if FOCUS_MUSIC_AUTOPLAY_KEY in stored_focus:
+            value = stored_focus[FOCUS_MUSIC_AUTOPLAY_KEY]
+            if isinstance(value, bool):
+                return value, ConfigSource.YAML
+        return True, ConfigSource.DEFAULT
+
+    @staticmethod
+    def _focus_category_music(
+        stored_focus: Mapping[str, Any],
+        key: str,
+        default_value: str,
+        default_source: ConfigSource,
+    ) -> tuple[str, ConfigSource]:
+        """Return a category's music track and the layer it came from.
+
+        The chain is the category's own stored value, else the default
+        track (ADR-049). There is no built-in association: the
+        catalogue names the tracks, not the category they suit, so a
+        category with no track of its own plays the default one.
+
+        A stored value that is empty counts as unset, so the chain
+        walks on instead of setting an empty track.
+        """
+        if key in stored_focus:
+            track = stored_focus[key]
+            if isinstance(track, str) and track != "":
+                return track, ConfigSource.YAML
+        return default_value, default_source
 
     @staticmethod
     def _focus_category_background(

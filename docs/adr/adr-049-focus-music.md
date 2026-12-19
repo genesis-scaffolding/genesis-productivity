@@ -1,4 +1,4 @@
-# 048. Background music on the fullscreen focus page
+# 049. Background music on the fullscreen focus page
 
 ## Context
 
@@ -48,6 +48,20 @@ Forces at play:
   audio output at all, so there is no app-side trick to reach for.
 - **ADR-044 listed three things on the overlay.** A music control is
   a fourth, and this decision replaces that count.
+- **One track for every session is not enough.** The backgrounds are
+  per category (ADR-045): a work session and a sleep session want
+  different pictures. The music is the same: a work session wants a
+  calm pad and a night session wants a low drone, and an account that
+  has to pick one track for the whole day has to pick a compromise.
+- **The autoplay policy is only half the answer.** The refusal is a
+  state the overlay shows, but a refusal is not the only reason to
+  want the music to wait: an account may not want sound at all until
+  it says so, and the browser's policy is not the account's voice.
+- **The picker has to carry the reference, not only the catalogue.**
+  The background picker offers a custom URL (ADR-045), and the music
+  is the same kind of value: the shape accepts a URL, so the picker
+  that only offers the bundled tracks would be a picker that cannot
+  reach the shape.
 
 ## Decision
 
@@ -81,20 +95,60 @@ the overlay for exactly as long as the overlay is up.
 
 ### The setting
 
-- One field in the existing `focus` section: `focus.music_track`, of
-  type `music`, clearable. Its layers are the environment variable
+Three fields in the existing `focus` section:
+
+| path | type | what it is |
+|---|---|---|
+| `focus.music_track` | `music` | the default track |
+| `focus.music_<category>` | `music` | the track of one session category |
+| `focus.music_autoplay` | `boolean` | whether the music starts by itself |
+
+- The default track's layers are the environment variable
   `GENESIS__FOCUS__MUSIC_TRACK`, then the YAML value, then nothing.
+  A category's own track has no environment override: it is the
+  account's own choice, like a category's background.
 - **There is no built-in default track: an unset track is silence.**
   The account opts in. An empty value in a layer counts as unset, the
   rule every other field of the document follows.
 - The value is a *reference*, like the background's: an app-relative
   path (`/music/night-hum.mp3`) or an absolute http(s) URL. The
   remote form is what lets a later source (a radio stream, a
-  playlist) be stored without a new shape; the picker does not offer
-  it yet.
+  playlist) be stored without a new shape; the picker offers it as a
+  custom URL, the way the background picker does (ADR-045).
 - The descriptor's `options` list carries the catalogue, so the
-  settings page renders a picker of the three tracks and of "None
-  (silent)", and the page itself grows no code.
+  settings page renders a picker of the three tracks and of the unset
+  choice, and the page itself grows no code. The unset choice is one
+  of the options and it carries an empty value: the default track's
+  unset choice is the silence, and a category's unset choice is the
+  default track. The field's own options name the choice, so the
+  picker says what the empty value means in that field.
+
+### The chain
+
+- A session plays the **category's own track** when the account has
+  one, else the **default track** when the account has one, else
+  **silence**. The chain is the background's chain (ADR-045), with
+  one step fewer: the music catalogue names the tracks, not the
+  category they suit, so there is no built-in association to sit
+  between the category and the default.
+- The chain is resolved twice, in the same place the background's is:
+  the API reports the effective value of every field, and the SPA
+  walks the chain again as the safety net for a category the document
+  does not know.
+- The settings page shows the music where the other focus settings
+  live: the Focus tab (ADR-047), in a group of its own beside the
+  backgrounds.
+
+### The autoplay
+
+- The music starts by itself when the overlay opens. The switch
+  `focus.music_autoplay` is on by default and an account that wants
+  the music to wait for a tap turns it off.
+- With the switch off, the overlay asks for nothing: the element is
+  mounted and the button is there, and the music starts when the
+  account taps the button. The refusal state and the failure state
+  are unchanged: a tap that the browser refuses is still a tap that
+  the button offers.
 
 ### The play and stop lifecycle
 
@@ -114,9 +168,10 @@ the overlay for exactly as long as the overlay is up.
 
 ### The autoplay policy
 
-- The overlay asks for playback as soon as it is up. A refusal is not
-  an error but a state: the button offers to start the music, and
-  that click is the gesture the policy wants.
+- The overlay asks for playback as soon as it is up, unless the
+  account has turned the autoplay off. A refusal is not an error but
+  a state: the button offers to start the music, and that click is
+  the gesture the policy wants.
 - We do not start muted and unmute on the next gesture: sound the
   account did not ask for is worse than a tap, and the muted start
   would hide the refusal instead of answering it.
@@ -134,8 +189,10 @@ the overlay for exactly as long as the overlay is up.
 
 ## Status
 
-Proposed (written with the plan for task t-o3cl2g, 2026-12-15). The
-plan is `docs/plans/adr-048-focus-music.md`.
+Accepted (Gen approved the PR carrying this ADR, 2026-12-19). Task
+t-o3cl2g; the plan is `docs/plans/adr-049-focus-music.md`. The
+rework round of 2026-12-19 added the category tracks, the autoplay
+switch and the custom URL.
 
 ## Consequences
 
@@ -144,6 +201,14 @@ Positive:
 - The fullscreen view gets sound, and the sound is the account's
   choice: three tracks, picked on the settings page, stored in the
   account's own configuration.
+- A session can have a track of its own: a work session and a sleep
+  session do not have to share one track, and an account that wants
+  one track for the whole day sets the default and leaves the
+  categories alone.
+- The music can wait for a tap: an account that does not want sound
+  the moment the overlay opens says so, and the button starts it.
+- A track of the account's own can be stored: the picker offers the
+  URL, the way the background picker does.
 - The lifecycle is one mount and one unmount. There is no timer, no
   watcher and no second place that can start the music by accident.
 - The autoplay refusal is a visible state, not a silence the user
@@ -153,9 +218,12 @@ Positive:
 
 Neutral:
 
-- The document grows a field type (`music`) and one field in the
-  `focus` section. The wire contract grows the type value only: the
-  descriptor already carries `options`.
+- The document grows a field type (`music`) and twelve fields in the
+  `focus` section: the default track, the autoplay switch and a
+  track for each of the ten categories. The wire contract grows the
+  type value only: the descriptor already carries `options`.
+- The focus tab of the settings page grows two groups (ADR-047): the
+  music and the music by category, beside the two background groups.
 - The overlay shows four things now, not three.
 - The three tracks are files in the repository. A track missing from
   a deployment is a 404, and the overlay is silent.
@@ -179,7 +247,10 @@ Negative:
 - ADR-044: the fullscreen focus overlay, the background field, the
   three things it showed.
 - ADR-045: the app's own static assets, the catalogue, the mount, the
-  dev proxy, the field type with options.
+  dev proxy, the field type with options, the chain of the
+  background.
+- ADR-047: the settings page is a set of category tabs, and a group
+  of settings is a card.
 - ADR-035: the settings facade, the layers, the validation.
 - ADR-037: the SPA, the Content-Security-Policy, the user
   configuration document.

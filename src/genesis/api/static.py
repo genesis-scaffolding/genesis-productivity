@@ -13,7 +13,7 @@ Four things live here:
 - the Content-Security-Policy, which every response the app serves
   carries (ADR-037 section 3);
 - the mount of the app's own background images (ADR-045);
-- the mount of the app's own music tracks (ADR-048).
+- the mount of the app's own music tracks (ADR-049).
 
 The API's prefixes are the ones the API serves today: every route of
 the API lives under the version prefix ``/api/v1`` (ADR-037), and
@@ -143,7 +143,7 @@ def register_music(app: FastAPI) -> None:
     """Mount the app's own music tracks.
 
     The tracks the fullscreen focus overlay loops are static
-    resources of the app's own (ADR-048). The mount has the same
+    resources of the app's own (ADR-049). The mount has the same
     shape as the ``/backgrounds`` mount, and it is registered before
     the SPA's catch-all, so the shell can never shadow it.
     """

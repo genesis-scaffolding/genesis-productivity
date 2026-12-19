@@ -35,6 +35,12 @@ const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
 /** The key of the default background in the focus section. */
 const FOCUS_DEFAULT_KEY = "background_url";
 
+/** The key of the default music track in the focus section. */
+const FOCUS_DEFAULT_MUSIC_KEY = "music_track";
+
+/** The key of the music autoplay switch in the focus section. */
+const FOCUS_MUSIC_AUTOPLAY_KEY = "music_autoplay";
+
 /**
  * One group of the settings page.
  *
@@ -56,6 +62,8 @@ type Group =
       keys?: string[];
       /** The keys of the section the group leaves out. */
       excludeKeys?: string[];
+      /** The types of the section the group holds. */
+      types?: string[];
       /** The fields are tiles in a grid, not rows in a list. */
       tiles?: boolean;
     }
@@ -66,9 +74,10 @@ type Group =
  *
  * The registry in `lib/settings.ts` says which section belongs to
  * which tab; this says how a tab's section is cut into groups. The
- * focus section is the one that is cut in two: the default background
- * is a setting of its own, and the ten category backgrounds are a
- * list of choices.
+ * focus section is the one that is cut the most: the default
+ * background and the default track are settings of their own, the
+ * ten category backgrounds and the ten category tracks are lists of
+ * choices, and the autoplay switch is the music's own setting.
  */
 const GROUPS: Record<SettingsTabId, Group[]> = {
   general: [
@@ -110,6 +119,24 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
         "One background per session category. The category's own background wins over the default one.",
       section: "focus",
       excludeKeys: [FOCUS_DEFAULT_KEY],
+      types: ["background"],
+      tiles: true,
+    },
+    {
+      kind: "fields",
+      title: "Music",
+      description: "The music the fullscreen focus overlay loops while it is up.",
+      section: "focus",
+      keys: [FOCUS_DEFAULT_MUSIC_KEY, FOCUS_MUSIC_AUTOPLAY_KEY],
+    },
+    {
+      kind: "fields",
+      title: "Music by category",
+      description:
+        "One track per session category. The category's own track wins over the default one.",
+      section: "focus",
+      excludeKeys: [FOCUS_DEFAULT_MUSIC_KEY, FOCUS_MUSIC_AUTOPLAY_KEY],
+      types: ["music"],
       tiles: true,
     },
   ],
@@ -296,6 +323,7 @@ export function Settings() {
       case "fields": {
         const groupFields = fields.filter((field) => {
           if (field.section !== group.section) return false;
+          if (group.types && !group.types.includes(field.type)) return false;
           if (group.keys) return group.keys.includes(field.key);
           if (group.excludeKeys) return !group.excludeKeys.includes(field.key);
           return true;

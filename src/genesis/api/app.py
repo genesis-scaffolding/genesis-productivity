@@ -89,7 +89,7 @@ def create_app() -> FastAPI:
     register_backgrounds(app)
 
     # The app's own music tracks are a static mount of their own, the
-    # way the images are (ADR-048).
+    # way the images are (ADR-049).
     register_music(app)
 
     # The SPA mount goes last: it is a catch-all, so a router registered

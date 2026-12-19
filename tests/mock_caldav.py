@@ -105,6 +105,7 @@ class MockCalDAVFacade:
         search: str | None = None,
         tag: str | None = None,
         is_backlog: bool | None = None,
+        backlog_type: str | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ) -> list[Project]:
@@ -120,6 +121,8 @@ class MockCalDAVFacade:
             projects = [p for p in projects if tag in p.tags]
         if is_backlog is not None:
             projects = [p for p in projects if (p.backlog is not None) is is_backlog]
+        if backlog_type is not None:
+            projects = [p for p in projects if p.backlog is not None and p.backlog.type == backlog_type]
         if sort_by:
             for key in reversed(sort_by):
                 projects.sort(

@@ -1947,6 +1947,36 @@ def test_list_projects_filters_by_is_backlog(api_server: TestClient) -> None:
     assert items[0]["backlog"] == {"type": "se", "states": ["ready", "doing"]}
 
 
+def test_list_projects_filters_by_backlog_type(api_server: TestClient) -> None:
+    token = _login(api_server)
+    _create_project(
+        api_server,
+        token,
+        name="SE backlog",
+        backlog={"type": "se", "states": ["ready", "doing"]},
+    )
+    _create_project(
+        api_server,
+        token,
+        name="Content backlog",
+        backlog={"type": "cc", "states": ["draft"]},
+    )
+    _create_project(api_server, token, name="Ordinary")
+
+    response = api_server.get("/api/v1/productivity/projects?backlog_type=se", headers=_auth(token))
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [p["name"] for p in items] == ["SE backlog"]
+
+    response = api_server.get("/api/v1/productivity/projects?backlog_type=cc", headers=_auth(token))
+    assert response.status_code == 200
+    assert [p["name"] for p in response.json()["items"]] == ["Content backlog"]
+
+    response = api_server.get("/api/v1/productivity/projects?backlog_type=nope", headers=_auth(token))
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+
+
 def test_patch_tags_on_task_and_project(api_server: TestClient) -> None:
     token = _login(api_server)
     task = _create_task(api_server, token, title="Patchable")

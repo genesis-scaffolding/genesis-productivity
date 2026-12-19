@@ -3,9 +3,10 @@ import { Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useDeleteTask, useDeleteJournal } from "@/api/mutations";
+import { useDeleteTask, useDeleteJournal, useUpdateTask } from "@/api/mutations";
 import { useJournalsForTask, useProjects, useRecurrenceSeries } from "@/api/queries";
 import type { TaskOut } from "@/api/types";
+import { ActivityTimeline } from "@/components/ActivityTimeline";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntityDetail } from "@/components/detail/EntityDetail";
@@ -17,6 +18,7 @@ import { Markdown } from "@/components/Markdown";
 import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +38,10 @@ import {
 } from "@/lib/format";
 import { statusLabel, statusTone } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import {
+  currentBacklogState,
+  tagsAfterStateChoice,
+} from "@/lib/backlogState";
 import { recurrenceLabel } from "./task-columns";
 
 export interface TaskDetailPanelProps {
@@ -70,6 +76,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<string | null>(null);
   const [writingEntry, setWritingEntry] = useState(false);
+  const [freeState, setFreeState] = useState("");
 
   const projects = projectsQuery.data?.items ?? [];
   const entries = journalsQuery.data?.items ?? [];
@@ -86,6 +93,29 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const assigned = assignedLabel(task.assigned_date);
   const due = dueLabel(task.hard_deadline);
 
+  // The backlog-state select (ADR-048). The designation lives on
+  // the project; the task's state is one of its tags. The section is
+  // shown only when the containing project carries a designation.
+  const backlog = project?.backlog ?? null;
+  const updateTask = useUpdateTask();
+  const currentState = currentBacklogState(task.tags);
+  const freeEntryValue =
+    backlog && backlog.states.length > 0 && currentState && !backlog.states.includes(currentState)
+      ? currentState
+      : "";
+
+  function chooseBacklogState(state: string | null) {
+    if (!backlog) return;
+    updateTask.mutate(
+      { uid: task.uid, body: { tags: tagsAfterStateChoice(task.tags, state) } },
+      {
+        onError: (error) => {
+          toast.push(error instanceof ApiError ? error.message : "The state could not be saved.", "danger");
+        },
+      },
+    );
+  }
+
   // The facts of the task. A fact the task does not have is not a
   // fact, so it is left out of the list.
   const properties: DetailProperty[] = [
@@ -93,6 +123,23 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       id: "status",
       label: "Status",
       value: <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status)}</StatusBadge>,
+    },
+    {
+      id: "tags",
+      label: "Tags",
+      value:
+        task.tags.length === 0 ? null : (
+          <span className="flex flex-wrap gap-1">
+            {task.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-[var(--radius-sm)] bg-panel-muted px-1.5 py-0.5 text-label text-ink-muted"
+              >
+                {tag}
+              </span>
+            ))}
+          </span>
+        ),
     },
     { id: "project", label: "Project", value: project?.name ?? null },
     { id: "priority", label: "Priority", value: <PriorityMark priority={task.priority} /> },
@@ -125,6 +172,65 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
 
   const sections: DetailSection[] = [];
 
+  // The backlog-state select, shown only when the containing project
+  // carries a designation (ADR-048). The choice writes one of the
+  // task's tags; the system owns no vocabulary and no rules. The
+  // section is built here and pushed after the journal entries, so
+  // the bottom of the page reads: journal, backlog state, activity.
+  let backlogSection: DetailSection | null = null;
+  if (backlog) {
+    const stateOptions = [...backlog.states];
+    if (freeEntryValue && !stateOptions.includes(freeEntryValue)) {
+      stateOptions.unshift(freeEntryValue);
+    }
+    backlogSection = {
+      id: "backlog-state",
+      title: "Backlog state",
+      content: (
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            aria-label="Backlog state"
+            className="rounded-[var(--radius-sm)] border border-line bg-panel px-2 py-1 text-body text-ink"
+            value={currentState ?? ""}
+            disabled={updateTask.isPending}
+            onChange={(event) => {
+              const next = event.target.value;
+              chooseBacklogState(next === "" ? null : next);
+            }}
+          >
+            <option value="">No state</option>
+            {stateOptions.map((state) => (
+              <option key={state} value={state}>
+                {state}
+              </option>
+            ))}
+          </select>
+          {/* The free entry: a state the project does not name. */}
+          <Input
+            aria-label="A state of your own"
+            placeholder="or type a state"
+            className="max-w-[12rem]"
+            value={freeState}
+            disabled={updateTask.isPending}
+            onChange={(event) => setFreeState(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              const state = freeState.trim();
+              if (!state) return;
+              chooseBacklogState(state);
+              setFreeState("");
+            }}
+          />
+          <p className="text-body text-ink-muted">
+            The state is written as a tag of this task. The vocabulary belongs to the project, and a
+            state of your own is written the same way.
+          </p>
+        </div>
+      ),
+    };
+  }
+
   if (task.recurrence) {
     sections.push({
       id: "recurrence",
@@ -145,6 +251,9 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
     });
   }
 
+  // The journal entries come first of the three bottom sections, the
+  // way the reader reads a task: what was written about it, then the
+  // state it carries, then the activity log.
   sections.push({
     id: "journal",
     title: "Journal entries",
@@ -190,6 +299,19 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
         ))}
       </ul>
     ),
+  });
+
+  // The backlog-state section, after the journal entries (ADR-048).
+  if (backlogSection) {
+    sections.push(backlogSection);
+  }
+
+  // The activity log (ADR-048): the automatic lifecycle records and
+  // the manual progress notes, newest first, with an append box.
+  sections.push({
+    id: "activity",
+    title: "Activity",
+    content: <ActivityTimeline taskId={task.uid} />,
   });
 
   return (

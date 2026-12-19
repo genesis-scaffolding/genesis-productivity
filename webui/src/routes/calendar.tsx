@@ -9,6 +9,7 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { PanelSkeleton } from "@/components/LoadingStates";
 import { useMediaQuery, MD_UP } from "@/hooks/use-media-query";
 import {
+  calendarDayHref,
   currentMondayIso,
   localDayOf,
   mondayIsoOf,
@@ -46,6 +47,9 @@ const TASK_LIMIT = 200;
 
 /** The sort of the week's planned tasks: the day first. */
 const PLANNED_SORT: SortSpec[] = [{ field: "assigned_date", direction: "asc" }];
+
+/** The statuses a day may show: the open work only. */
+const DAY_STATUSES = ["needs-action", "in-progress"];
 
 /**
  * The calendar page.
@@ -89,10 +93,14 @@ export function Calendar() {
   });
 
   // The tasks planned for the week: the ones assigned to a day of it.
+  // A day shows the open work only. A cancelled task is a final
+  // state: the work was abandoned, so it is neither the plan of the
+  // day nor a record of it.
   const plannedQuery = useTaskList({
     limit: TASK_LIMIT,
     offset: 0,
     sort: PLANNED_SORT,
+    status: DAY_STATUSES,
     assigned_date_start: range.start,
     assigned_date_end: range.end,
   });
@@ -132,6 +140,9 @@ export function Calendar() {
   const loading = eventsQuery.isPending || plannedQuery.isPending;
   const caption = weekCaption(week);
 
+  // The way back from a task of a day: the calendar, on that day.
+  const dayReturnTo = (day: string) => calendarDayHref(week, day);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -155,6 +166,7 @@ export function Calendar() {
               key={day.date}
               day={day}
               selected={day.date === selected}
+              returnTo={dayReturnTo(day.date)}
               events={events.filter((event) => localDayOf(event.start) === day.date)}
               tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
             />
@@ -168,6 +180,7 @@ export function Calendar() {
               key={day.date}
               day={day}
               selected
+              returnTo={dayReturnTo(day.date)}
               events={events.filter((event) => localDayOf(event.start) === day.date)}
               tasks={(planned.get(day.date) ?? []).filter((task) => !task.scheduled_start)}
             />

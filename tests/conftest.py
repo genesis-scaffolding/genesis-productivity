@@ -279,14 +279,18 @@ def _build_mock_facade() -> object:
             anchor,
             materialized_future_count=None,
             end_date=None,
+            status=None,
         ):
             """Create a recurrent task, resolving the global default.
 
             Mirrors ``genesis.core.facade.Facade.create_recurrent_task``
             so the API and the UI resolve the materialized horizon in
-            one place.
+            one place. The created occurrence gets its created
+            activity event, the same event a plain creation gets, and
+            the requested status is applied as part of the creation
+            (ADR-047).
             """
-            from genesis.entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule
+            from genesis.entities import RecurrenceAnchor, RecurrenceFrequency, RecurrenceRule, TaskStatus, TaskUpdate
 
             count = materialized_future_count
             if count is None:
@@ -296,12 +300,31 @@ def _build_mock_facade() -> object:
                 interval=interval,
                 anchor=RecurrenceAnchor(anchor),
             )
-            return self.caldav.create_recurrent_task(
+            created = self.caldav.create_recurrent_task(
                 data,
                 rule=rule,
                 materialized_future_count=count,
                 end_date=end_date,
             )
+            # The tags ride on the same write as the status: the
+            # series template owns no tags, so the tags of the
+            # creation would be dropped without this write (ADR-047).
+            if status is not None and status != TaskStatus.NEEDS_ACTION:
+                write = TaskUpdate(status=status, tags=list(data.tags))
+            elif data.tags:
+                write = TaskUpdate(tags=list(data.tags))
+            else:
+                write = None
+            if write is not None:
+                updated = self.caldav.update_task(created.task.uid, write)
+                if updated is not None:
+                    created.task = updated
+            self._record_activity_safely(
+                kind="created",
+                text=f"Task created: {created.task.title}",
+                task_id=created.task.uid,
+            )
+            return created
 
         def update_series(self, series_uid, changes):
             """Apply a series edit (ADR-033)."""
@@ -318,19 +341,151 @@ def _build_mock_facade() -> object:
         def update_task(self, uid, update):
             """Write a task and fire the XP event when it is completed.
 
-            Mirrors ``Facade.update_task`` (ADR-040).
+            Mirrors ``Facade.update_task`` (ADR-040): the status
+            transition also rides an activity event (ADR-047).
             """
             from genesis.entities import TaskStatus
 
-            completing = update.status == TaskStatus.COMPLETED
+            existing = self.caldav.get_task(uid)
+            previous_status = existing.status if existing is not None else None
             updated = self.caldav.update_task(uid, update)
-            if updated is not None and completing and updated.status == TaskStatus.COMPLETED:
+            if (
+                updated is not None
+                and previous_status is not None
+                and update.status is not None
+                and update.status != previous_status
+            ):
+                self._record_activity_safely(
+                    kind="status_changed",
+                    text=f"Status changed: {previous_status.value} -> {updated.status.value}",
+                    task_id=uid,
+                )
+            if (
+                updated is not None
+                and update.status == TaskStatus.COMPLETED
+                and previous_status != TaskStatus.COMPLETED
+                and updated.status == TaskStatus.COMPLETED
+            ):
                 self._fire_xp_safely(
                     self.record_xp_event,
                     task_id=uid,
                     occurred_at=updated.completed_at,
                 )
             return updated
+
+        def create_task(self, data, *, status=None):
+            """Create a task and record its created activity event.
+
+            Mirrors ``Facade.create_task`` (ADR-040, ADR-047): the
+            status is applied as part of the creation, so the log
+            records the creation and not a status transition, and the
+            creation earns no XP.
+            """
+            from genesis.entities import TaskStatus, TaskUpdate
+
+            task = self.caldav.create_task(data)
+            if status is not None and status != TaskStatus.NEEDS_ACTION:
+                task = self.caldav.update_task(task.uid, TaskUpdate(status=status)) or task
+            self._record_activity_safely(
+                kind="created",
+                text=f"Task created: {task.title}",
+                task_id=task.uid,
+            )
+            return task
+
+        def create_project(self, data, *, status=None):
+            """Create a project and record its created activity event.
+
+            Mirrors ``Facade.create_project`` (ADR-040, ADR-047): the
+            status is applied as part of the creation.
+            """
+            from genesis.entities import ProjectStatus, ProjectUpdate
+
+            project = self.caldav.create_project(data)
+            if status is not None and status != ProjectStatus.NEEDS_ACTION:
+                project = self.caldav.update_project(project.uid, ProjectUpdate(status=status)) or project
+            self._record_activity_safely(
+                kind="created",
+                text=f"Project created: {project.name}",
+                project_id=project.uid,
+            )
+            return project
+
+        def update_project(self, uid, update):
+            """Write a project and record a status_changed event when
+            the status transitions.
+
+            Mirrors ``Facade.update_project`` (ADR-040, ADR-047): the
+            tasks a completed or canceled project cascades to get
+            their own status_changed events.
+            """
+            from genesis.entities import ProjectStatus
+
+            existing = self.caldav.get_project(uid)
+            cascading = update.status in (ProjectStatus.COMPLETED, ProjectStatus.CANCELED)
+            before = {t.uid: t.status for t in self.caldav.list_tasks(project_id=uid)} if cascading else {}
+            project = self.caldav.update_project(uid, update)
+            if (
+                project is not None
+                and existing is not None
+                and update.status is not None
+                and update.status != existing.status
+            ):
+                self._record_activity_safely(
+                    kind="status_changed",
+                    text=f"Status changed: {existing.status.value} -> {project.status.value}",
+                    project_id=project.uid,
+                )
+            if cascading:
+                for task in self.caldav.list_tasks(project_id=uid):
+                    previous = before.get(task.uid)
+                    if previous is not None and previous != task.status:
+                        self._record_activity_safely(
+                            kind="status_changed",
+                            text=f"Status changed: {previous.value} -> {task.status.value}",
+                            task_id=task.uid,
+                        )
+            return project
+
+        def record_activity(self, *, task_id=None, project_id=None, text, kind="progress"):
+            """Append a manual activity event.
+
+            Mirrors ``Facade.record_activity`` (ADR-047): exactly one
+            FK, and the entity it names must exist.
+            """
+            from genesis.entities import ActivityEventCreate, ActivityEventKind
+
+            text = text.strip()
+            if not text:
+                raise ValueError("text cannot be empty")
+            provided = [name for name, val in (("task_id", task_id), ("project_id", project_id)) if val is not None]
+            if len(provided) != 1:
+                raise ValueError(f"exactly one of task_id, project_id is required (got: {provided or 'none'})")
+            if task_id is not None:
+                if self.caldav.get_task(task_id) is None:
+                    raise ValueError(f"unknown task_id: {task_id}")
+            elif project_id is not None:
+                if self.caldav.get_project(project_id) is None:
+                    raise ValueError(f"unknown project_id: {project_id}")
+            return self.caldav.create_activity_event(
+                ActivityEventCreate(
+                    kind=ActivityEventKind(kind),
+                    text=text,
+                    task_id=task_id,
+                    project_id=project_id,
+                )
+            )
+
+        def _record_activity_safely(self, *, kind, text, task_id=None, project_id=None):
+            """Record an automatic activity event; swallow failures.
+
+            Mirrors ``Facade._record_activity_safely`` (ADR-040):
+            a failing event never rolls back the write it records.
+            """
+            try:
+                self.record_activity(task_id=task_id, project_id=project_id, text=text, kind=kind)
+            except Exception:
+                pass
 
         def complete_task(self, uid):
             from genesis.entities import TaskStatus, TaskUpdate
@@ -409,7 +564,9 @@ def _build_mock_facade() -> object:
                 if task is not None:
                     task_title = task.title
                     if task.status != TaskStatus.IN_PROGRESS:
-                        self.caldav.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
+                        # Through the domain method, so the task's log
+                        # records the transition (ADR-047).
+                        self.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
             title, message, tags = messages.session_started(entry, task_title=task_title)
             self.notify.send(title, message, tags=tags)
             return entry

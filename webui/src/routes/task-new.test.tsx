@@ -66,10 +66,10 @@ describe("the add task page", () => {
       "/tasks/new?project=p-1&assigned=2026-12-18&scheduled=2026-12-18T09%3A00&returnTo=%2Fcalendar",
     );
 
-    // The project select only holds the project once the projects
-    // are there: a select cannot hold a value it has no option for.
+    // The field names the project once the projects are there: the
+    // combobox can only show a name it knows.
     await waitFor(() => {
-      expect(screen.getByLabelText("Project")).toHaveValue("p-1");
+      expect(screen.getByLabelText("Project")).toHaveValue("Reading");
     });
     expect(screen.getByLabelText("Assigned")).toHaveValue("2026-12-18");
     expect(screen.getByLabelText("Scheduled")).toHaveValue("2026-12-18T09:00");

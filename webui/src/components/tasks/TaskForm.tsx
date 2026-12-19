@@ -12,10 +12,12 @@ import type {
   TaskOut,
   TaskStatus,
 } from "@/api/types";
+import { ProjectPicker } from "@/components/tasks/ProjectPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { TagsInput } from "@/components/TagsInput";
 import { toDayInput, toLocalInput } from "@/lib/datetime";
 import { priorityBand } from "@/lib/priority";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
@@ -139,6 +141,7 @@ export function TaskForm({
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
+  const [tags, setTags] = useState<string[]>(task?.tags ?? []);
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "needs-action");
   const [priority, setPriority] = useState(task?.priority ?? 5);
   const [projectId, setProjectId] = useState(task?.project_id ?? defaultProjectId ?? "");
@@ -190,6 +193,7 @@ export function TaskForm({
     const body: Record<string, unknown> = {
       title: title.trim(),
       description: description.trim() === "" ? null : description.trim(),
+      tags,
       status,
       priority,
       project_id: projectId === "" ? null : (projectId as string),
@@ -247,6 +251,16 @@ export function TaskForm({
             rows={3}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="task-form-tags">Tags</Label>
+          <TagsInput
+            id="task-form-tags"
+            tags={tags}
+            onChange={setTags}
+            placeholder="Add a tag, press Enter…"
+            ariaLabel="Add a tag"
           />
         </div>
         <div className="space-y-1.5">
@@ -342,20 +356,13 @@ export function TaskForm({
       <FieldGroup title="The project">
         <div className="space-y-1.5">
           <Label htmlFor="task-form-project">Project</Label>
-          <select
+          <ProjectPicker
             id="task-form-project"
-            className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+            projects={allProjects}
             value={projectId}
+            onChange={setProjectId}
             disabled={isRecurrent}
-            onChange={(event) => setProjectId(event.target.value)}
-          >
-            <option value="">(none)</option>
-            {allProjects.map((project) => (
-              <option key={project.uid} value={project.uid}>
-                {project.name}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       </FieldGroup>
 

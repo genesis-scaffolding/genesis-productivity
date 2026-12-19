@@ -3,8 +3,8 @@ import { Download, RotateCcw, Upload } from "lucide-react";
 
 import { ApiError, apiUrl } from "@/api/client";
 import { useRestoreBackup, useValidateBackup } from "@/api/mutations";
+import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
@@ -66,34 +66,25 @@ export function BackupPanel() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-body font-semibold text-ink">Download backup</CardTitle>
-          <CardDescription>
-            A zip archive of every task, project, calendar event, time log entry, journal entry,
-            contact, and your profile and life story. Save the file somewhere safe.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <SettingsGroup
+        title="Download backup"
+        description="A zip archive of every task, project, calendar event, time log entry, journal entry, contact, and your profile and life story. Save the file somewhere safe."
+      >
+        <div className={GROUP_ROW}>
           <Button variant="outline" size="sm" asChild>
             <a href={apiUrl("/backup")} download="genesis-backup.zip">
               <Download aria-hidden="true" className="size-4" />
               Download backup archive
             </a>
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </SettingsGroup>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-body font-semibold text-ink">Restore from backup</CardTitle>
-          <CardDescription>
-            Restoring overwrites every task, project, calendar event, time log entry, journal entry,
-            contact, and your profile and life story. A snapshot of the current state is saved
-            automatically before the overwrite.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <SettingsGroup
+        title="Restore from backup"
+        description="Restoring overwrites every task, project, calendar event, time log entry, journal entry, contact, and your profile and life story. A snapshot of the current state is saved automatically before the overwrite."
+      >
+        <div className={`${GROUP_ROW} space-y-4`}>
           <div className="space-y-2">
             <Label htmlFor="backup-archive">Backup archive</Label>
             <input
@@ -196,8 +187,8 @@ export function BackupPanel() {
               ) : null}
             </div>
           ) : null}
-        </CardContent>
-      </Card>
+        </div>
+      </SettingsGroup>
     </div>
   );
 }

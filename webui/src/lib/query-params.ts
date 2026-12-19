@@ -17,7 +17,7 @@ export interface SortSpec {
 }
 
 /** The equality filters. A list is sent as a repeated parameter. */
-export type EqualityFilters = Record<string, string | string[] | undefined>;
+export type EqualityFilters = Record<string, string | string[] | boolean | undefined>;
 
 /** One range filter: the two ends of a window. */
 export interface RangeFilter {
@@ -83,7 +83,8 @@ export function buildCollectionQuery(params: CollectionParams): URLSearchParams 
       }
       continue;
     }
-    if (value !== "") query.set(field, value);
+    if (value === "") continue;
+    query.set(field, String(value));
   }
 
   for (const [field, range] of Object.entries(params.ranges ?? {})) {

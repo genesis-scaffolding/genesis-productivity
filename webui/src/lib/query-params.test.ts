@@ -57,6 +57,17 @@ describe("buildCollectionQuery", () => {
     expect(query.has("status")).toBe(false);
   });
 
+  it("sends a boolean filter as its value", () => {
+    const query = buildCollectionQuery({ filters: { has_project: false, has_series: true } });
+    expect(query.get("has_project")).toBe("false");
+    expect(query.get("has_series")).toBe("true");
+  });
+
+  it("leaves an absent boolean filter out", () => {
+    const query = buildCollectionQuery({ filters: { has_project: undefined } });
+    expect(query.has("has_project")).toBe(false);
+  });
+
   it("has a default page size", () => {
     expect(DEFAULT_LIMIT).toBe(50);
   });

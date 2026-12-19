@@ -18,6 +18,10 @@ from genesis.caldav.recurrence import RecurrenceStore
 from genesis.category.enums import TimeLogCategory
 from genesis.core.focus import session_end
 from genesis.entities import (
+    ActivityEvent,
+    ActivityEventCreate,
+    ActivityEventKind,
+    BacklogSpec,
     Event,
     EventCreate,
     EventStatus,
@@ -57,6 +61,7 @@ class MockCalDAVFacade:
         self._time_log: dict[str, TimeLogEntry] = {}
         self._xp_events: dict[str, XpEvent] = {}
         self._series: dict[str, RecurrenceSeries] = {}
+        self._activity_events: dict[str, ActivityEvent] = {}
 
     # -------------------------------------------------------------------------
     # Helpers
@@ -83,6 +88,8 @@ class MockCalDAVFacade:
             start_date=data.start_date,
             deadline=data.deadline,
             status=ProjectStatus.NEEDS_ACTION,
+            tags=list(data.tags),
+            backlog=data.backlog.model_copy(deep=True) if data.backlog is not None else None,
             created=now,
             modified=now,
         )
@@ -96,6 +103,8 @@ class MockCalDAVFacade:
         self,
         status: ProjectStatus | None = None,
         search: str | None = None,
+        tag: str | None = None,
+        is_backlog: bool | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ) -> list[Project]:
@@ -107,6 +116,10 @@ class MockCalDAVFacade:
             projects = [
                 p for p in projects if needle in p.name.lower() or (p.description and needle in p.description.lower())
             ]
+        if tag:
+            projects = [p for p in projects if tag in p.tags]
+        if is_backlog is not None:
+            projects = [p for p in projects if (p.backlog is not None) is is_backlog]
         if sort_by:
             for key in reversed(sort_by):
                 projects.sort(
@@ -125,6 +138,10 @@ class MockCalDAVFacade:
             # convention P). The status has no empty state.
             if value is None and key == "status":
                 continue
+            if key == "backlog" and value is not None:
+                value = BacklogSpec.model_validate(value)
+            if key == "tags" and value is not None:
+                value = list(value)
             setattr(project, key, value)
         project.modified = self._now()
 
@@ -175,6 +192,7 @@ class MockCalDAVFacade:
             priority=data.priority,
             status=TaskStatus.NEEDS_ACTION,
             project_id=data.project_id,
+            tags=list(data.tags),
             created=now,
             modified=now,
         )
@@ -195,6 +213,7 @@ class MockCalDAVFacade:
         completed_at_start: datetime | None = None,
         completed_at_end: datetime | None = None,
         series_uid: str | None = None,
+        tag: str | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ) -> list[Task]:
@@ -226,6 +245,8 @@ class MockCalDAVFacade:
             tasks = [
                 t for t in tasks if needle in t.title.lower() or (t.description and needle in t.description.lower())
             ]
+        if tag:
+            tasks = [t for t in tasks if tag in t.tags]
         if sort_by:
             for key in reversed(sort_by):
                 tasks.sort(
@@ -258,6 +279,8 @@ class MockCalDAVFacade:
         clear_assigned = update_data.pop("clear_assigned_date", False)
 
         for key, value in update_data.items():
+            if key == "tags" and value is not None:
+                value = list(value)
             setattr(task, key, value)
         if clear_scheduled:
             task.scheduled_start = None
@@ -589,6 +612,61 @@ class MockCalDAVFacade:
             return False
         del self._xp_events[uid]
         return True
+
+    # -------------------------------------------------------------------------
+    # Activity events (ADR-047)
+    # -------------------------------------------------------------------------
+
+    def create_activity_event(self, data: ActivityEventCreate) -> ActivityEvent:
+        now = self._now()
+        event = ActivityEvent(
+            uid=self._new_uid("a"),
+            kind=data.kind,
+            text=data.text,
+            task_id=data.task_id,
+            project_id=data.project_id,
+            # Nudged a millisecond past now, the way the real layer
+            # does, so the log stays strictly ordered (ADR-047).
+            occurred_at=data.occurred_at or now + timedelta(milliseconds=1),
+            created=now,
+        )
+        self._activity_events[event.uid] = event
+        return event
+
+    def get_activity_event(self, uid: str) -> ActivityEvent | None:
+        return self._activity_events.get(uid)
+
+    def list_activity_events(
+        self,
+        *,
+        task_id: str | None = None,
+        project_id: str | None = None,
+        kind: ActivityEventKind | None = None,
+        since=None,
+        until=None,
+        sort_by=None,
+        sort_order: str = "desc",
+    ) -> list[ActivityEvent]:
+        events = list(self._activity_events.values())
+        if task_id is not None:
+            events = [e for e in events if e.task_id == task_id]
+        if project_id is not None:
+            events = [e for e in events if e.project_id == project_id]
+        if kind is not None:
+            events = [e for e in events if e.kind == kind]
+        if since is not None:
+            events = [e for e in events if e.occurred_at >= since]
+        if until is not None:
+            events = [e for e in events if e.occurred_at <= until]
+        if sort_by:
+            for key in reversed(sort_by):
+                events.sort(
+                    key=lambda e, k=key: getattr(e, k, "") or "",
+                    reverse=(sort_order == "desc"),
+                )
+        else:
+            events.sort(key=lambda e: (e.occurred_at, e.uid), reverse=True)
+        return events
 
     # -------------------------------------------------------------------------
     # Shadow maintenance (mirrors TasksMixin._reconcile_shadow)

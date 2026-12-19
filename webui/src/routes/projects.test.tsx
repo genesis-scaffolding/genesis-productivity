@@ -33,6 +33,8 @@ const PROJECTS = [
     deadline: "2026-12-24",
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   },
   {
     uid: "p-2",
@@ -43,6 +45,8 @@ const PROJECTS = [
     deadline: null,
     created: null,
     modified: null,
+    tags: [],
+    backlog: null,
   },
 ];
 

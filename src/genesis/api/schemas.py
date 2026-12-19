@@ -29,7 +29,7 @@ from datetime import datetime as _datetime
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
 from ..category.enums import TimeLogCategory
 from ..entities import ProjectStatus, TaskStatus, TimeLogMode, TimeLogStatus
@@ -58,6 +58,46 @@ PATCH_DESCRIPTION = (
     "the field, and a key that is present with a value sets it. An unknown key is a 422. The response is the "
     "whole resource after the patch."
 )
+
+
+# ---------------------------------------------------------------------------
+# Tag and backlog-state validation (ADR-048)
+# ---------------------------------------------------------------------------
+
+
+def _reject_comma(value: str, what: str) -> str:
+    """Refuse a value that carries the separator of the storage encoding.
+
+    The tags ride as one comma-separated ``X-TAGS`` property and the
+    backlog states as one comma-separated ``X-BACKLOG-STATES``
+    property. A value that carries a comma would be split into two on
+    the way in and would come back as two values, so the API refuses
+    it instead of losing the difference.
+    """
+    if "," in value:
+        raise ValueError(
+            f"a {what} must not contain a comma: the comma separates the values in the storage encoding",
+        )
+    return value
+
+
+def _validate_tags(tags: list[str] | None) -> list[str] | None:
+    """Validate a tag list. ``None`` means "the field was not sent"."""
+    if tags is None:
+        return None
+    return [_reject_comma(tag, "tag") for tag in tags]
+
+
+def _validate_states(states: list[str]) -> list[str]:
+    """Validate the states of a backlog spec."""
+    return [_reject_comma(state, "backlog state") for state in states]
+
+
+TagList = Annotated[list[str] | None, AfterValidator(_validate_tags)]
+"""A tag list. ``None`` means the field was not sent."""
+
+StateList = Annotated[list[str], AfterValidator(_validate_states)]
+"""The states of a backlog spec."""
 
 
 # ---------------------------------------------------------------------------
@@ -129,12 +169,33 @@ JournalWireType = EntryType
 # ---------------------------------------------------------------------------
 
 
+class BacklogIn(BaseModel):
+    """The backlog designation of a project (ADR-048).
+
+    ``type`` is the free-form kind of backlog; ``states`` are the
+    allowed states (phases). The object is passive: no transition
+    rules and no validation against task tags live here.
+    """
+
+    type: str = Field(..., min_length=1, description="The free-form kind of backlog, e.g. 'se'.")
+    states: StateList = Field(default_factory=list, description="The allowed states (phases), free-form.")
+
+
+class BacklogOut(BaseModel):
+    """The backlog designation of a project, on the wire."""
+
+    type: str
+    states: list[str]
+
+
 class ProjectCreateIn(BaseModel):
     name: str
     description: str | None = None
     status: Status = Status.NEEDS_ACTION
     start_date: datetime.date | None = None
     deadline: datetime.date | None = None
+    tags: TagList = None
+    backlog: BacklogIn | None = None
 
 
 class ProjectUpdateIn(PatchBody):
@@ -143,6 +204,11 @@ class ProjectUpdateIn(PatchBody):
     Every field is optional. An absent field is not patched, an
     explicit ``null`` clears the field and a value sets it. The
     name and the status cannot be empty.
+
+    ``tags`` is a whole-list replace: an empty list clears the tags,
+    and an explicit ``null`` is a 422 (the field is not clearable;
+    send an empty list instead). ``backlog`` is clearable: an
+    explicit ``null`` removes the backlog designation.
     """
 
     name: str | None = None
@@ -150,8 +216,10 @@ class ProjectUpdateIn(PatchBody):
     status: Status | None = None
     start_date: datetime.date | None = None
     deadline: datetime.date | None = None
+    tags: TagList = None
+    backlog: BacklogIn | None = None
 
-    clearable_fields: ClassVar[frozenset[str]] = frozenset({"description", "start_date", "deadline"})
+    clearable_fields: ClassVar[frozenset[str]] = frozenset({"description", "start_date", "deadline", "backlog"})
 
 
 class ProjectOut(BaseModel):
@@ -163,6 +231,8 @@ class ProjectOut(BaseModel):
     status: Status
     start_date: datetime.date | None
     deadline: datetime.date | None
+    tags: list[str]
+    backlog: BacklogOut | None
     created: UtcDateTime | None
     modified: UtcDateTime | None
 
@@ -188,6 +258,8 @@ class ProjectSummaryOut(BaseModel):
     status: Status
     start_date: datetime.date | None
     deadline: datetime.date | None
+    tags: list[str]
+    backlog: BacklogOut | None
     # Every task of the project, whatever its status.
     total_tasks: int
     # The tasks that are neither completed nor canceled.
@@ -423,6 +495,7 @@ class TaskCreateIn(BaseModel):
     duration_minutes: int | None = None
     priority: int | None = None
     project_id: str | None = None
+    tags: TagList = None
     recurrence: RecurrenceIn | None = None
 
 
@@ -432,6 +505,10 @@ class TaskUpdateIn(PatchBody):
     Every field is optional. An absent field is not patched, an
     explicit ``null`` clears the field and a value sets it. The
     title and the status cannot be empty.
+
+    ``tags`` is a whole-list replace: an empty list clears the tags,
+    and an explicit ``null`` is a 422 (the field is not clearable;
+    send an empty list instead).
     """
 
     title: str | None = None
@@ -444,6 +521,7 @@ class TaskUpdateIn(PatchBody):
     duration_minutes: int | None = None
     priority: int | None = None
     project_id: str | None = None
+    tags: TagList = None
 
     clearable_fields: ClassVar[frozenset[str]] = frozenset(
         {
@@ -475,6 +553,7 @@ class TaskOut(BaseModel):
     completed_at: UtcDateTime | None
     created: UtcDateTime | None
     modified: UtcDateTime | None
+    tags: list[str]
     recurrence: TaskRecurrenceOut | None = None
 
 
@@ -542,6 +621,81 @@ class TaskBatchDeleteOut(BaseModel):
 
     items: list[str]
     errors: list[TaskBatchErrorOut]
+
+
+# ---------------------------------------------------------------------------
+# Activity events (ADR-048)
+# ---------------------------------------------------------------------------
+
+
+class ActivityEventKindWire(StrEnum):
+    """Wire-side mirror of ``ActivityEventKind``."""
+
+    CREATED = "created"
+    STATUS_CHANGED = "status_changed"
+    PROGRESS = "progress"
+    NOTE = "note"
+
+
+class ActivityEventAppendKindWire(StrEnum):
+    """The kinds a caller may append.
+
+    The lifecycle kinds (``created``, ``status_changed``) are
+    recorded by the system, so the append body carries only the two
+    kinds a caller writes: a progress record and a note. The schema
+    and the runtime agree on the two.
+    """
+
+    PROGRESS = "progress"
+    NOTE = "note"
+
+
+class ActivityEventOut(BaseModel):
+    """One activity event for the wire."""
+
+    uid: str
+    kind: ActivityEventKindWire
+    text: str
+    task_id: str | None
+    project_id: str | None
+    occurred_at: UtcDateTime
+    created: UtcDateTime | None
+
+
+class ActivityEventListOut(BaseModel):
+    """The collection envelope of the activity event list."""
+
+    items: list[ActivityEventOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class ActivityEventCreateIn(BaseModel):
+    """Body of ``POST /api/v1/productivity/tasks/{uid}/events`` and
+    ``POST /api/v1/productivity/projects/{uid}/events``.
+
+    ``text`` is the human-readable record. It is trimmed, and a text
+    that is empty once trimmed is a 422: a record of nothing is no
+    record. ``kind`` is limited to the caller-appended kinds
+    (``progress`` and ``note``); the lifecycle kinds
+    (``created``, ``status_changed``) are recorded by the system,
+    not appended, so the body cannot name them.
+    """
+
+    text: str = Field(..., min_length=1, description="The human-readable record.")
+    kind: ActivityEventAppendKindWire = Field(
+        default=ActivityEventAppendKindWire.PROGRESS,
+        description="progress or note. The lifecycle kinds are recorded by the system.",
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _trim_text(cls, v: str) -> str:
+        trimmed = v.strip()
+        if not trimmed:
+            raise ValueError("text cannot be empty")
+        return trimmed
 
 
 # ---------------------------------------------------------------------------

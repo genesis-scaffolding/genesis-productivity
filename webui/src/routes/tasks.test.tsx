@@ -40,6 +40,7 @@ const TASK = {
   created: "2026-09-01T00:00:00.000Z",
   modified: "2026-09-01T00:00:00.000Z",
   recurrence: null,
+  tags: [],
 };
 
 /** The viewport is the desktop one: the media query matches. */
@@ -203,5 +204,39 @@ describe("the tasks page", () => {
     expect(taskCall).toContain("sort=priority%3Adesc");
     expect(taskCall).toContain("status=needs-action");
     expect(taskCall).toContain("status=in-progress");
+  });
+
+  it("asks the API for the tasks without a project", async () => {
+    const calls = stubFetch();
+    renderTasks("/tasks?has_project=false");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(taskCall).toContain("has_project=false");
+  });
+
+  it("asks the API for the tasks that are in no series", async () => {
+    const calls = stubFetch();
+    renderTasks("/tasks?has_series=false");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(taskCall).toContain("has_series=false");
+  });
+
+  it("asks the API for every task when the presence filters say nothing", async () => {
+    const calls = stubFetch();
+    renderTasks();
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(taskCall).not.toContain("has_project");
+    expect(taskCall).not.toContain("has_series");
   });
 });

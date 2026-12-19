@@ -4,6 +4,7 @@ import { FilterChip } from "@/components/filters/FilterChip";
 import {
   TaskDeadlineWindow,
   TaskProjectList,
+  TaskSeriesList,
   TaskStatusList,
 } from "@/components/tasks/task-filter-controls";
 import {
@@ -42,9 +43,9 @@ export interface TaskFilterPanelProps {
  * The filters of the task list.
  *
  * The panel is one place for every filter: the status list, the
- * project list and the deadline window. The desktop reads it in a
- * popover and the phone in a sheet, and it is the same content in
- * both.
+ * project list, the recurrence list and the deadline window. The
+ * desktop reads it in a popover and the phone in a sheet, and it is
+ * the same content in both.
  */
 export function TaskFilterPanel({
   filters,
@@ -58,6 +59,7 @@ export function TaskFilterPanel({
 
   const showsStatus = !hiddenFilters.includes("status");
   const showsProject = !hiddenFilters.includes("project");
+  const showsSeries = !hiddenFilters.includes("hasSeries");
   const showsWindow = !hiddenFilters.includes("from") || !hiddenFilters.includes("to");
 
   return (
@@ -74,8 +76,28 @@ export function TaskFilterPanel({
           <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Project</h3>
           <TaskProjectList
             project={filters.project}
+            hasProject={filters.hasProject}
             projects={projects}
-            onChange={(project) => onFiltersChange({ ...filters, project })}
+            showPresence={!hiddenFilters.includes("hasProject")}
+            onChange={(next) =>
+              onFiltersChange({
+                ...filters,
+                project: next.project,
+                hasProject: next.hasProject,
+              })
+            }
+          />
+        </section>
+      ) : null}
+
+      {showsSeries ? (
+        <section className="space-y-1.5">
+          <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">
+            Recurrence
+          </h3>
+          <TaskSeriesList
+            hasSeries={filters.hasSeries}
+            onChange={(hasSeries) => onFiltersChange({ ...filters, hasSeries })}
           />
         </section>
       ) : null}
@@ -160,6 +182,20 @@ export function buildTaskConditions(options: {
       id: "project",
       label: `Project: ${name}`,
       remove: () => onFiltersChange({ ...filters, project: "" }),
+    });
+  }
+  if (!hiddenFilters.includes("hasProject") && filters.hasProject !== "any") {
+    filterChips.push({
+      id: "hasProject",
+      label: filters.hasProject === "no" ? "No project" : "With project",
+      remove: () => onFiltersChange({ ...filters, hasProject: "any" }),
+    });
+  }
+  if (!hiddenFilters.includes("hasSeries") && filters.hasSeries !== "any") {
+    filterChips.push({
+      id: "hasSeries",
+      label: filters.hasSeries === "yes" ? "In a series" : "Not in a series",
+      remove: () => onFiltersChange({ ...filters, hasSeries: "any" }),
     });
   }
   if (!hiddenFilters.includes("from") && filters.from !== "") {

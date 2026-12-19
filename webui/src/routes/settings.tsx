@@ -1,4 +1,5 @@
 import { LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
@@ -7,11 +8,20 @@ import { useSession, useUserConfig } from "@/api/queries";
 import { BackupPanel } from "@/components/BackupPanel";
 import { ConfigField } from "@/components/ConfigField";
 import { PageHeader } from "@/components/PageHeader";
+import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { LG_UP, useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import {
+  DEFAULT_SETTINGS_TAB,
+  SETTINGS_TABS,
+  ownedSections,
+  settingsTabFromValue,
+  type SettingsTabId,
+} from "@/lib/settings";
 import { useToast } from "@/providers/toast-provider";
 import { useTheme, type Theme } from "@/providers/theme-provider";
 
@@ -22,15 +32,127 @@ const THEMES: Array<{ value: Theme; label: string; Icon: typeof Sun }> = [
   { value: "system", label: "System", Icon: Monitor },
 ];
 
+/** The key of the default background in the focus section. */
+const FOCUS_DEFAULT_KEY = "background_url";
+
+/**
+ * One group of the settings page.
+ *
+ * A group is a card (ADR-047). A group of fields draws them from one
+ * section of the document; the other groups are the page's own: the
+ * theme, the account, the wizard and the backup tools.
+ */
+type Group =
+  | { kind: "appearance"; title: string; description: string }
+  | { kind: "account"; title: string }
+  | { kind: "setup"; title: string; description: string }
+  | {
+      kind: "fields";
+      title: string;
+      description?: string;
+      /** The section of the document the fields come from. */
+      section: string;
+      /** The keys of the section the group holds. */
+      keys?: string[];
+      /** The keys of the section the group leaves out. */
+      excludeKeys?: string[];
+      /** The fields are tiles in a grid, not rows in a list. */
+      tiles?: boolean;
+    }
+  | { kind: "other"; title: string; description: string };
+
+/**
+ * The groups of every tab.
+ *
+ * The registry in `lib/settings.ts` says which section belongs to
+ * which tab; this says how a tab's section is cut into groups. The
+ * focus section is the one that is cut in two: the default background
+ * is a setting of its own, and the ten category backgrounds are a
+ * list of choices.
+ */
+const GROUPS: Record<SettingsTabId, Group[]> = {
+  general: [
+    {
+      kind: "appearance",
+      title: "Appearance",
+      description: "The theme of the app. The choice is stored on this device.",
+    },
+    { kind: "account", title: "Account" },
+    { kind: "fields", title: "Game", section: "game" },
+    {
+      kind: "other",
+      title: "Other settings",
+      description: "Settings the app has no category of its own for yet.",
+    },
+  ],
+  notifications: [
+    {
+      kind: "fields",
+      title: "ntfy server",
+      description:
+        "The server the app posts its notifications to, and the topic it posts them to.",
+      section: "ntfy",
+    },
+  ],
+  focus: [
+    {
+      kind: "fields",
+      title: "Default background",
+      description:
+        "The background of the focus overlay when a session category has none of its own.",
+      section: "focus",
+      keys: [FOCUS_DEFAULT_KEY],
+    },
+    {
+      kind: "fields",
+      title: "Category backgrounds",
+      description:
+        "One background per session category. The category's own background wins over the default one.",
+      section: "focus",
+      excludeKeys: [FOCUS_DEFAULT_KEY],
+      tiles: true,
+    },
+  ],
+  tasks: [
+    {
+      kind: "fields",
+      title: "Recurring tasks",
+      description: "How many future occurrences of a recurring task are kept.",
+      section: "recurrence",
+    },
+  ],
+  setup: [
+    {
+      kind: "fields",
+      title: "Setup state",
+      description: "The state of the setup wizard.",
+      section: "onboarding",
+    },
+    {
+      kind: "setup",
+      title: "Run setup again",
+      description:
+        "The setup wizard asks its questions again. Your data stays as it is: your profile, projects, tasks, journal entries and contacts are not touched.",
+    },
+  ],
+  data: [],
+};
+
 /**
  * The settings page.
  *
- * The page renders itself from the configuration document: every
- * field of the document is one `ConfigField`, so the page does not
- * know what a field is and a new field needs no page code.
+ * The page is a set of category tabs, and a group of settings is a
+ * card (ADR-047). The tabs are the sections the configuration
+ * document already has, so a new field needs no page code: it lands in
+ * the group of its section, and a section no tab owns lands in the
+ * "Other settings" group.
  *
- * The tabs are URL state (`?tab=`), so a tab is linkable and the
- * back button works.
+ * The page is one page at every width. The tab list is a horizontal
+ * strip below `lg` and a vertical rail from `lg` up, which is where
+ * the app stops being a phone (ADR-042). The orientation is the only
+ * thing the viewport decides, and the tab itself is URL state
+ * (`?tab=`), so a tab is linkable, the back button works and the tab
+ * survives a reload.
  */
 export function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,23 +161,50 @@ export function Settings() {
   const config = useUserConfig();
   const patch = usePatchUserConfig();
 
-  const tab = searchParams.get("tab") === "backup" ? "backup" : "config";
+  const tab = settingsTabFromValue(searchParams.get("tab"));
+  const isDesktop = useMediaQuery(LG_UP);
+  const stripRef = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
   const session = useSession();
   const logout = useLogout();
 
   function setTab(next: string) {
     const params = new URLSearchParams(searchParams);
-    if (next === "config") params.delete("tab");
+    if (next === DEFAULT_SETTINGS_TAB) params.delete("tab");
     else params.set("tab", next);
     setSearchParams(params);
   }
 
+  // The strip scrolls sideways on a phone, so the tab the reader is
+  // on has to be in view when the page opens. The strip is measured,
+  // not assumed: the labels are wider once the font has loaded, and
+  // the window may be resized under the page.
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const list = strip.querySelector<HTMLElement>('[data-slot="tabs-list"]');
+
+    function centerActive() {
+      const active = strip?.querySelector<HTMLElement>('[data-state="active"]');
+      if (!active || !strip) return;
+      const stripBox = strip.getBoundingClientRect();
+      const activeBox = active.getBoundingClientRect();
+      const delta = activeBox.left - stripBox.left - (stripBox.width - activeBox.width) / 2;
+      if (Math.abs(delta) < 1) return;
+      strip.scrollBy({ left: delta });
+    }
+
+    centerActive();
+    // jsdom has no ResizeObserver, and a browser without one does not
+    // need the strip to follow the window.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(centerActive);
+    observer.observe(strip);
+    if (list) observer.observe(list);
+    return () => observer.disconnect();
+  }, [tab]);
+
   const fields = config.data?.fields ?? [];
-  const sections: Array<string> = [];
-  for (const field of fields) {
-    if (!sections.includes(field.section)) sections.push(field.section);
-  }
 
   async function runSetupAgain() {
     try {
@@ -72,25 +221,12 @@ export function Settings() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Settings" caption="Account, configuration and data management." />
-
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="config">Configuration</TabsTrigger>
-          <TabsTrigger value="backup">Backup</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="config" className="space-y-6 pt-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-body font-semibold text-ink">Appearance</CardTitle>
-              <CardDescription>
-                The theme of the app. The choice is stored on this device.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+  function renderGroup(group: Group) {
+    switch (group.kind) {
+      case "appearance":
+        return (
+          <SettingsGroup key={group.title} title={group.title} description={group.description}>
+            <div className={GROUP_ROW}>
               <ToggleGroup
                 type="single"
                 variant="outline"
@@ -107,26 +243,29 @@ export function Settings() {
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
+        );
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-body font-semibold text-ink">Account</CardTitle>
-              <CardDescription>
-                {session.isPending ? (
-                  /* The name is not known yet: the page does not
-                     write a placeholder of its own (ADR-046). */
-                  <TextSkeleton lines={1} className="h-4 w-40" />
-                ) : session.data?.username ? (
-                  /* The sentence is only said when the name is
-                     known: a sentence with a hole in it reads as a
-                     broken sentence. */
-                  `Signed in as ${session.data.username}.`
-                ) : null}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+      case "account":
+        return (
+          <SettingsGroup
+            key={group.title}
+            title={group.title}
+            description={
+              session.isPending ? (
+                /* The name is not known yet: the page does not
+                   write a placeholder of its own (ADR-046). */
+                <TextSkeleton lines={1} className="h-4 w-40" />
+              ) : session.data?.username ? (
+                /* The sentence is only said when the name is
+                   known: a sentence with a hole in it reads as a
+                   broken sentence. */
+                `Signed in as ${session.data.username}.`
+              ) : null
+            }
+          >
+            <div className={GROUP_ROW}>
               <Button
                 type="button"
                 size="sm"
@@ -139,86 +278,110 @@ export function Settings() {
                 <LogOut aria-hidden="true" className="size-4" />
                 Sign out
               </Button>
-            </CardContent>
-          </Card>
-
-          {config.isPending ? (
-            <div className="space-y-3">
-              <PanelSkeleton />
-              <PanelSkeleton />
             </div>
-          ) : config.isError ? (
-            <Card>
-              <CardContent className="pt-6">
+          </SettingsGroup>
+        );
+
+      case "setup":
+        return (
+          <SettingsGroup key={group.title} title={group.title} description={group.description}>
+            <div className={GROUP_ROW}>
+              <Button type="button" size="sm" variant="outline" onClick={runSetupAgain} disabled={patch.isPending}>
+                {patch.isPending ? "Starting..." : "Run setup again"}
+              </Button>
+            </div>
+          </SettingsGroup>
+        );
+
+      case "fields": {
+        const groupFields = fields.filter((field) => {
+          if (field.section !== group.section) return false;
+          if (group.keys) return group.keys.includes(field.key);
+          if (group.excludeKeys) return !group.excludeKeys.includes(field.key);
+          return true;
+        });
+        return (
+          <SettingsGroup key={group.title} title={group.title} description={group.description}>
+            {config.isPending ? (
+              <div className={GROUP_ROW}>
+                <PanelSkeleton />
+              </div>
+            ) : config.isError ? (
+              <div className={GROUP_ROW}>
                 <p role="alert" className="text-body text-danger">
                   {config.error instanceof ApiError
                     ? config.error.message
                     : "The configuration could not be read."}
                 </p>
-              </CardContent>
-            </Card>
-          ) : (
-            sections.map((section) => (
-              <section key={section} className="space-y-3">
-                <h3 className="text-lead font-semibold text-ink">
-                  {sectionTitle(section)}
-                </h3>
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                  {fields
-                    .filter((field) => field.section === section)
-                    .map((field) => (
-                      <ConfigField key={field.path} field={field} />
-                    ))}
-                </div>
-                {section === "onboarding" ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-body font-semibold text-ink">Run setup again</CardTitle>
-                      <CardDescription>
-                        The setup wizard asks its questions again. Your data stays as it is: your
-                        profile, projects, tasks, journal entries and contacts are not touched.
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={runSetupAgain}
-                        disabled={patch.isPending}
-                      >
-                        {patch.isPending ? "Starting..." : "Run setup again"}
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ) : null}
-              </section>
-            ))
-          )}
-        </TabsContent>
+              </div>
+            ) : group.tiles ? (
+              <div className={`grid grid-cols-1 gap-3 lg:grid-cols-2 ${GROUP_ROW}`}>
+                {groupFields.map((field) => (
+                  <ConfigField key={field.path} field={field} variant="tile" />
+                ))}
+              </div>
+            ) : (
+              groupFields.map((field) => <ConfigField key={field.path} field={field} />)
+            )}
+          </SettingsGroup>
+        );
+      }
 
-        <TabsContent value="backup" className="pt-2">
-          <BackupPanel />
-        </TabsContent>
+      case "other": {
+        const owned = ownedSections();
+        const otherFields = fields.filter((field) => !owned.includes(field.section));
+        if (config.isPending || config.isError || otherFields.length === 0) return null;
+        return (
+          <SettingsGroup key={group.title} title={group.title} description={group.description}>
+            {otherFields.map((field) => (
+              <ConfigField key={field.path} field={field} />
+            ))}
+          </SettingsGroup>
+        );
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Settings" caption="Account, configuration and data management." />
+
+      <Tabs
+        value={tab}
+        onValueChange={setTab}
+        orientation={isDesktop ? "vertical" : "horizontal"}
+        className={isDesktop ? "items-start gap-6" : "flex-col gap-4"}
+      >
+        <div
+          ref={stripRef}
+          className={isDesktop ? "sticky top-0 z-10 shrink-0" : "overflow-x-auto"}
+        >
+          <TabsList className={isDesktop ? "flex-col items-stretch gap-1" : "w-max gap-1"}>
+            {SETTINGS_TABS.map((entry) => (
+              <TabsTrigger
+                key={entry.id}
+                value={entry.id}
+                className={cn(
+                  "h-auto flex-none px-3 py-2 text-body text-ink-muted",
+                  isDesktop ? "w-full justify-start" : "shrink-0",
+                )}
+              >
+                {entry.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
+        {SETTINGS_TABS.map((entry) => (
+          <TabsContent key={entry.id} value={entry.id} className="space-y-6">
+            {entry.id === "data" ? (
+              <BackupPanel />
+            ) : (
+              GROUPS[entry.id].map((group) => renderGroup(group))
+            )}
+          </TabsContent>
+        ))}
       </Tabs>
     </div>
   );
-}
-
-/** The human title of a configuration section. */
-function sectionTitle(section: string): string {
-  switch (section) {
-    case "ntfy":
-      return "Notifications";
-    case "recurrence":
-      return "Recurring tasks";
-    case "game":
-      return "Game";
-    case "onboarding":
-      return "Setup";
-    case "focus":
-      return "Focus";
-    default:
-      return section;
-  }
 }

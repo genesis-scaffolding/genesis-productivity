@@ -64,6 +64,25 @@ const TASKS = [
     created: null,
     modified: null,
     recurrence: null,
+  tags: [],
+  },
+  {
+    // A task of another day: the way back of a task names the day it
+    // is on, not the day that happens to be selected.
+    uid: "t-2",
+    title: "Book the room",
+    description: null,
+    status: "needs-action",
+    assigned_date: WEDNESDAY_ISO,
+    hard_deadline: null,
+    scheduled_start: null,
+    duration_minutes: 30,
+    priority: null,
+    project_id: null,
+    completed_at: null,
+    created: null,
+    modified: null,
+    recurrence: null,
   },
 ];
 
@@ -149,6 +168,24 @@ describe("the calendar page", () => {
     const call = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
     expect(call).toContain("assigned_date_start=");
     expect(call).toContain("assigned_date_end=");
+  });
+
+  it("asks the API for the open tasks only, so a cancelled task stays out", async () => {
+    const calls = stubFetch();
+    renderCalendar();
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+
+    // The day shows the open work only: a cancelled task is a final
+    // state and does not belong to a day. The filter is the API's
+    // job, so it travels in the request.
+    const call = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(call).toContain("status=needs-action");
+    expect(call).toContain("status=in-progress");
+    expect(call).not.toContain("status=canceled");
+    expect(call).not.toContain("status=completed");
   });
 
   it("shows the seven days of the week", async () => {
@@ -280,5 +317,62 @@ describe("the calendar page", () => {
     const href = link.getAttribute("href") ?? "";
     // The new appointment starts at the default hour of that day.
     expect(href).toContain(`scheduled=${WEDNESDAY_ISO}T09%3A00`);
+  });
+
+  it("gives the day's task the way back to that day", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar(`/calendar?week=${MONDAY_ISO}&day=${MONDAY_ISO}`);
+
+    await waitFor(() => {
+      expect(screen.getByText("Write the report")).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Write the report" });
+    const href = link.getAttribute("href") ?? "";
+    // The way back lands on the calendar, on the day the task is on.
+    expect(href).toContain("/tasks/t-1?returnTo=");
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back).toBe(`/calendar?week=${MONDAY_ISO}&day=${MONDAY_ISO}`);
+  });
+
+  it("gives the day's appointment the way back to that day", async () => {
+    stubFetch();
+    stubMatchMedia(false);
+    renderCalendar(`/calendar?week=${MONDAY_ISO}&day=${MONDAY_ISO}`);
+
+    await waitFor(() => {
+      expect(screen.getByText("Standup")).toBeInTheDocument();
+    });
+
+    const link = screen.getByRole("link", { name: "Standup" });
+    const href = link.getAttribute("href") ?? "";
+    // An appointment that belongs to a task opens the task, and the way
+    // back is the same calendar day.
+    expect(href).toContain("/tasks/t-1?returnTo=");
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back).toBe(`/calendar?week=${MONDAY_ISO}&day=${MONDAY_ISO}`);
+  });
+
+  it("gives the task of another day the way back to that day", async () => {
+    stubFetch();
+    stubMatchMedia(true);
+    renderCalendar(`/calendar?week=${MONDAY_ISO}&day=${MONDAY_ISO}`);
+
+    await waitFor(() => {
+      expect(screen.getByText("Book the room")).toBeInTheDocument();
+    });
+
+    // The wide layout shows all seven days, so the card of the day
+    // says which day it is.
+    const card = document.querySelector(`[data-day="${WEDNESDAY_ISO}"]`);
+    expect(card).not.toBeNull();
+    const link = Array.from(card?.querySelectorAll("a") ?? []).find(
+      (anchor) => anchor.textContent === "Book the room",
+    );
+    expect(link).toBeDefined();
+    const href = link?.getAttribute("href") ?? "";
+    const back = decodeURIComponent(href.split("returnTo=")[1] ?? "");
+    expect(back).toBe(`/calendar?week=${MONDAY_ISO}&day=${WEDNESDAY_ISO}`);
   });
 });

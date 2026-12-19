@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from caldav.lib.error import NotFoundError
 
 from ..entities import (
+    BacklogSpec,
     Project,
     ProjectCreate,
     ProjectStatus,
@@ -21,7 +22,7 @@ from ..entities import (
     TaskStatus,
     TaskUpdate,
 )
-from .ical import new_uid, now_utc, project_from_ical, project_to_ical
+from .ical import new_uid, now_utc, project_from_ical, project_to_ical, tags_to_ical
 
 if TYPE_CHECKING:
     from icalendar import Component
@@ -51,6 +52,15 @@ def _populate(component: Component, project: Project) -> None:
     set_or_delete("dtstart", project.start_date)
     set_or_delete("due", project.deadline)
     set_or_delete("status", project.status.value)
+    set_or_delete("x-tags", tags_to_ical(project.tags) or None)
+    if project.backlog is not None:
+        set_or_delete("x-backlog-type", project.backlog.type)
+        # The states are stored the way the tags are: an empty list
+        # is no property at all.
+        set_or_delete("x-backlog-states", tags_to_ical(project.backlog.states) or None)
+    else:
+        set_or_delete("x-backlog-type", None)
+        set_or_delete("x-backlog-states", None)
 
 
 def _get_calendar(facade: CalDAVFacade):
@@ -67,6 +77,8 @@ def create_project(facade: CalDAVFacade, data: ProjectCreate) -> Project:
         start_date=data.start_date,
         deadline=data.deadline,
         status=ProjectStatus.NEEDS_ACTION,
+        tags=list(data.tags),
+        backlog=data.backlog.model_copy(deep=True) if data.backlog is not None else None,
         created=now,
         modified=now,
     )
@@ -89,6 +101,8 @@ def list_projects(
     facade: CalDAVFacade,
     status: ProjectStatus | None = None,
     search: str | None = None,
+    tag: str | None = None,
+    is_backlog: bool | None = None,
     sort_by: list[str] | None = None,
     sort_order: str = "asc",
 ) -> list[Project]:
@@ -98,6 +112,17 @@ def list_projects(
     Filters applied server-side:
         - status -> STATUS exact match
         - search -> SUMMARY substring match (SUMMARY = project name)
+
+    Filters applied client-side:
+        - tag -> projects whose ``tags`` carry the tag by exact match.
+          Same push-then-verify pattern as the task list: the X-TAGS
+          property holds a comma-separated list, so a server-side
+          ``contains`` filter is a pre-filter and the exact match is
+          applied here.
+        - is_backlog -> projects that do (True) or do not (False)
+          carry a backlog designation. No server-side property filter:
+          the presence of X-BACKLOG-TYPE is not a construct we rely on
+          Radicale matching, and the collection is small.
 
     DESCRIPTION substring search is not exposed; see list_events.
     """
@@ -110,6 +135,8 @@ def list_projects(
         searcher.add_property_filter("STATUS", status.value, operator="==")
     if search:
         searcher.add_property_filter("SUMMARY", search, operator="contains")
+    if tag:
+        searcher.add_property_filter("X-TAGS", tag, operator="contains")
 
     objects = searcher.search()
 
@@ -125,6 +152,11 @@ def list_projects(
             projects.append(project_from_ical(component))
         except Exception:
             continue
+
+    if tag:
+        projects = [p for p in projects if tag in p.tags]
+    if is_backlog is not None:
+        projects = [p for p in projects if (p.backlog is not None) is is_backlog]
 
     if sort_by:
         for key in reversed(sort_by):
@@ -166,6 +198,10 @@ def update_project(facade: CalDAVFacade, uid: str, data: ProjectUpdate) -> Proje
         # convention P). The status has no empty state.
         if value is None and key == "status":
             continue
+        if key == "backlog" and value is not None:
+            value = BacklogSpec.model_validate(value)
+        if key == "tags" and value is not None:
+            value = list(value)
         setattr(project, key, value)
     project.modified = now_utc()
 

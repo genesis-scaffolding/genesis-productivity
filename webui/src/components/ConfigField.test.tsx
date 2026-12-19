@@ -38,6 +38,48 @@ const NTFY_URL: ConfigFieldDescriptor = {
   readonly: false,
 };
 
+/** A music field: the track the focus overlay loops (ADR-049). */
+const FOCUS_MUSIC: ConfigFieldDescriptor = {
+  path: "focus.music_track",
+  section: "focus",
+  key: "music_track",
+  label: "Music: Default",
+  type: "music",
+  value: "/music/night-hum.mp3",
+  stored: "/music/night-hum.mp3",
+  source: "yaml",
+  env_var: "GENESIS__FOCUS__MUSIC_TRACK",
+  clearable: true,
+  readonly: false,
+  options: [
+    { value: "/music/focus-flow.mp3", label: "Focus Flow" },
+    { value: "/music/deep-rain.mp3", label: "Deep Rain" },
+    { value: "/music/night-hum.mp3", label: "Night Hum" },
+    { value: "", label: "None (silent)" },
+  ],
+};
+
+/** A music field of a category: the track of that category (ADR-049). */
+const FOCUS_CATEGORY_MUSIC: ConfigFieldDescriptor = {
+  path: "focus.music_work",
+  section: "focus",
+  key: "music_work",
+  label: "Music: Work",
+  type: "music",
+  value: "",
+  stored: null,
+  source: "default",
+  env_var: null,
+  clearable: true,
+  readonly: false,
+  options: [
+    { value: "/music/focus-flow.mp3", label: "Focus Flow" },
+    { value: "/music/deep-rain.mp3", label: "Deep Rain" },
+    { value: "/music/night-hum.mp3", label: "Night Hum" },
+    { value: "", label: "Use the default track" },
+  ],
+};
+
 /** A background field: the default background of the focus overlay. */
 const FOCUS_BACKGROUND: ConfigFieldDescriptor = {
   path: "focus.background_url",
@@ -263,5 +305,96 @@ describe("the background field", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastPatch(fetchMock)).toEqual({ focus: { background_url: null } });
+  });
+});
+
+/**
+ * The music field.
+ *
+ * A field of type `music` renders the app's own tracks as a picker
+ * instead of a text input (ADR-049). The picker offers the unset
+ * choice too, and the field's own options name it: the silence for
+ * the default track, the default track for a category's own.
+ */
+describe("the music field", () => {
+  it("renders the tracks as choices", async () => {
+    const user = userEvent.setup();
+    renderField(FOCUS_MUSIC);
+
+    const trigger = screen.getByLabelText("Music: Default, track");
+    expect(trigger).toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(screen.getByRole("option", { name: "Focus Flow" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Deep Rain" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Night Hum" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "None (silent)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Custom URL" })).toBeInTheDocument();
+  });
+
+  it("names the unset choice of a category's own track", async () => {
+    const user = userEvent.setup();
+    renderField(FOCUS_CATEGORY_MUSIC);
+
+    await user.click(screen.getByLabelText("Music: Work, track"));
+    expect(screen.getByRole("option", { name: "Use the default track" })).toBeInTheDocument();
+  });
+
+  it("sends the chosen track", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_MUSIC] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_MUSIC);
+
+    await user.click(screen.getByLabelText("Music: Default, track"));
+    await user.click(screen.getByRole("option", { name: "Deep Rain" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { music_track: "/music/deep-rain.mp3" } });
+  });
+
+  it("sends a track of the account's own", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_MUSIC] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_MUSIC);
+
+    await user.click(screen.getByLabelText("Music: Default, track"));
+    await user.click(screen.getByRole("option", { name: "Custom URL" }));
+
+    const input = screen.getByLabelText("Music: Default, custom URL");
+    await user.type(input, "https://example.com/track.mp3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { music_track: "https://example.com/track.mp3" } });
+  });
+
+  it("asks for the URL only in custom mode", () => {
+    renderField(FOCUS_MUSIC);
+
+    expect(screen.queryByLabelText("Music: Default, custom URL")).not.toBeInTheDocument();
+  });
+
+  it("shows the silence for an unset track", () => {
+    renderField({ ...FOCUS_MUSIC, value: "", stored: null });
+
+    expect(screen.getByText("silent")).toBeInTheDocument();
+  });
+
+  it("clears the value with an explicit null", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ fields: [FOCUS_MUSIC] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderField(FOCUS_MUSIC);
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(lastPatch(fetchMock)).toEqual({ focus: { music_track: null } });
   });
 });

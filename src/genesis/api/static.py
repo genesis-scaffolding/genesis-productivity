@@ -12,7 +12,8 @@ Four things live here:
   never gets the SPA shell back;
 - the Content-Security-Policy, which every response the app serves
   carries (ADR-037 section 3);
-- the mount of the app's own background images (ADR-045).
+- the mount of the app's own background images (ADR-045);
+- the mount of the app's own music tracks (ADR-049).
 
 The API's prefixes are the ones the API serves today: every route of
 the API lives under the version prefix ``/api/v1`` (ADR-037), and
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from ..assets import BACKGROUNDS_URL_PREFIX, backgrounds_dir
+from ..assets import BACKGROUNDS_URL_PREFIX, MUSIC_URL_PREFIX, backgrounds_dir, music_dir
 
 # The policy of ADR-037 section 3. ``script-src 'self'`` forbids inline
 # scripts; ``style-src 'unsafe-inline'`` is needed because the vendored
@@ -135,6 +136,21 @@ def register_backgrounds(app: FastAPI) -> None:
         BACKGROUNDS_URL_PREFIX,
         OptionalStaticFiles(directory=backgrounds_dir(), check_dir=False),
         name="backgrounds",
+    )
+
+
+def register_music(app: FastAPI) -> None:
+    """Mount the app's own music tracks.
+
+    The tracks the fullscreen focus overlay loops are static
+    resources of the app's own (ADR-049). The mount has the same
+    shape as the ``/backgrounds`` mount, and it is registered before
+    the SPA's catch-all, so the shell can never shadow it.
+    """
+    app.mount(
+        MUSIC_URL_PREFIX,
+        OptionalStaticFiles(directory=music_dir(), check_dir=False),
+        name="music",
     )
 
 

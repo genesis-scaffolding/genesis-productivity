@@ -7,6 +7,7 @@ to be an http(s) URL with a host.
 
 The focus background is a reference: an http(s) URL or an
 app-relative path, the app's own backgrounds among them (ADR-045).
+The focus music track is a reference of the same shape (ADR-049).
 
 Every validator raises :class:`ValueError` with a message that is
 meant to be shown to the user as is.
@@ -58,6 +59,51 @@ def validate_ntfy_url(value: str) -> str:
     return url.rstrip("/") or url
 
 
+def _validate_reference(value: str, noun: str, host_example: str, path_example: str) -> str:
+    """Return the validated value of a reference field.
+
+    The shared rules of the two reference fields of the focus
+    section: the background image and the music track (ADR-045,
+    ADR-049). The wording is the same for both, so the messages do
+    not drift; only the noun and the examples differ.
+
+    Args:
+        value: The reference the user typed.
+        noun: What the reference names, for the messages.
+        host_example: An example of a URL with a host.
+        path_example: An example of an app-relative path.
+
+    Returns:
+        The value, stripped of surrounding whitespace. The empty
+        value is returned as is: it is the unset value, not a
+        mistake.
+
+    Raises:
+        ValueError: When the value holds whitespace, is an absolute
+            URL that is not http(s) or has no host, is
+            scheme-relative, or is a path that leaves the app's root.
+    """
+    url = value.strip()
+    if not url:
+        return ""
+    if any(char.isspace() for char in url):
+        raise ValueError(f"The {noun} URL cannot contain spaces.")
+    if url.startswith("//"):
+        raise ValueError(f"The {noun} URL cannot start with //.")
+    if "://" in url:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError(f"The {noun} URL must start with http:// or https://.")
+        if not parsed.netloc:
+            raise ValueError(f"The {noun} URL must include a host, for example {host_example}.")
+        return url
+    if not url.startswith("/"):
+        raise ValueError(f"The {noun} URL must be an http(s) URL or an app-relative path, for example {path_example}.")
+    if _leaves_the_root(url):
+        raise ValueError(f"The {noun} URL must stay inside the app.")
+    return url
+
+
 def validate_focus_background_url(value: str) -> str:
     """Return the validated focus overlay background image reference.
 
@@ -89,30 +135,51 @@ def validate_focus_background_url(value: str) -> str:
             scheme-relative, or is a path that leaves the app's root.
             Nothing is written when this is raised.
     """
-    url = value.strip()
-    if not url:
-        return ""
-    if any(char.isspace() for char in url):
-        raise ValueError("The background image URL cannot contain spaces.")
-    if url.startswith("//"):
-        raise ValueError("The background image URL cannot start with //.")
-    if "://" in url:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            raise ValueError("The background image URL must start with http:// or https://.")
-        if not parsed.netloc:
-            raise ValueError(
-                "The background image URL must include a host, for example https://picsum.photos/2560/1440."
-            )
-        return url
-    if not url.startswith("/"):
-        raise ValueError(
-            "The background image URL must be an http(s) URL or an app-relative path, "
-            "for example /backgrounds/default.gif."
-        )
-    if _leaves_the_root(url):
-        raise ValueError("The background image URL must stay inside the app.")
-    return url
+    return _validate_reference(
+        value,
+        "background image",
+        "https://picsum.photos/2560/1440",
+        "/backgrounds/default.gif",
+    )
+
+
+def validate_focus_music_track(value: str) -> str:
+    """Return the validated focus overlay music track reference.
+
+    The reference of the track the fullscreen focus overlay loops
+    while it is up. It has the shape of the background's reference
+    (ADR-049):
+
+    - an absolute http(s) URL, for a track that lives somewhere
+      else;
+    - an app-relative path, one of the app's own tracks, for example
+      ``/music/night-hum.mp3``.
+
+    An empty value is valid and counts as unset: an account that has
+    chosen no track has silence. The rules are the background's
+    rules, and they live in one place, so the two messages do not
+    drift.
+
+    Args:
+        value: The reference the user typed, or empty for silence.
+
+    Returns:
+        The value, stripped of surrounding whitespace. The empty
+        value is returned as is: it is the unset value, not a
+        mistake.
+
+    Raises:
+        ValueError: When the value holds whitespace, is an absolute
+            URL that is not http(s) or has no host, is
+            scheme-relative, or is a path that leaves the app's root.
+            Nothing is written when this is raised.
+    """
+    return _validate_reference(
+        value,
+        "focus music",
+        "https://example.com/night-hum.mp3",
+        "/music/night-hum.mp3",
+    )
 
 
 def _leaves_the_root(path: str) -> bool:

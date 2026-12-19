@@ -1,8 +1,9 @@
 """Domain entities for genesis productivity system."""
 
+from .activity import ActivityEvent, ActivityEventCreate, ActivityEventKind
 from .contact import Contact, ContactCreate, ContactUpdate
 from .event import Event, EventCreate, EventStatus, EventUpdate
-from .project import Project, ProjectCreate, ProjectStatus, ProjectUpdate
+from .project import BacklogSpec, Project, ProjectCreate, ProjectStatus, ProjectUpdate
 from .recurrence import (
     MAX_MATERIALIZED_FUTURE_COUNT,
     MIN_MATERIALIZED_FUTURE_COUNT,
@@ -50,6 +51,9 @@ __all__ = [
     "occurrence_role",
     "SERIES_STATUSES",
     "series_status",
+    "ActivityEvent",
+    "ActivityEventCreate",
+    "ActivityEventKind",
     "MAX_MATERIALIZED_FUTURE_COUNT",
     "MIN_MATERIALIZED_FUTURE_COUNT",
     "ROLE_CURRENT",
@@ -66,6 +70,7 @@ __all__ = [
     "EventCreate",
     "EventStatus",
     "EventUpdate",
+    "BacklogSpec",
     "Project",
     "ProjectCreate",
     "ProjectStatus",

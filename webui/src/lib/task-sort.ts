@@ -55,6 +55,7 @@ export const TASK_COLUMN_IDS = [
   "assigned",
   "scheduled",
   "recurrence",
+  "tags",
 ] as const;
 
 /** The id of one task-table column. */
@@ -77,6 +78,7 @@ export const DEFAULT_TASK_COLUMNS: TaskColumnId[] = [
   "project",
   "scheduled",
   "recurrence",
+  "tags",
 ];
 
 /** The column of a sort field, when the field is a column. */

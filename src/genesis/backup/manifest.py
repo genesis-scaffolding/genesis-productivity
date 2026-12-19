@@ -39,6 +39,7 @@ class Counts(BaseModel):
     profile: int = 0
     contacts: int = 0
     recurrences: int = 0
+    activity: int = 0
 
     model_config = ConfigDict(extra="ignore")
 

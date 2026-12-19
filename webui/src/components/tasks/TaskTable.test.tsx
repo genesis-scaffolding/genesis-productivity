@@ -10,6 +10,7 @@ import { useTaskList } from "@/api/queries";
 import type { ViewChoice } from "@/lib/view-mode";
 import { formatDayLabel } from "@/lib/format";
 import type { TaskColumnId } from "@/lib/task-sort";
+import type { TaskFilters } from "@/lib/filters";
 import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
@@ -52,6 +53,7 @@ function task(
     created: null,
     modified: null,
     recurrence: null,
+  tags: [],
   };
 }
 
@@ -67,7 +69,15 @@ const TASKS: Record<string, TaskOut> = {
 /** The day of a deadline, as the table's dates write it. */
 const DEADLINE_DAY = formatDayLabel(new Date("2026-01-15T12:00:00Z"));
 
-const EMPTY_FILTERS = { status: [], project: "", q: "", from: "", to: "" };
+const EMPTY_FILTERS: TaskFilters = {
+  status: [],
+  project: "",
+  hasProject: "any",
+  hasSeries: "any",
+  q: "",
+  from: "",
+  to: "",
+};
 
 function renderTable(
   rows: TaskOut[],
@@ -616,7 +626,7 @@ describe("the task table's columns", () => {
   it("keeps a choice the human made", () => {
     window.localStorage.setItem(
       "genesis.tasks.columns",
-      JSON.stringify({ v: 2, columns: ["title", "status"] }),
+      JSON.stringify({ v: 3, columns: ["title", "status"] }),
     );
     renderTable([TASKS["t-1"] as TaskOut]);
 

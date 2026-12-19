@@ -167,7 +167,7 @@ export function ProjectDetail() {
           sort={effectiveSort}
           onSortChange={setSort}
           defaultSort={TASK_TABLE_DEFAULT_SORT}
-          hiddenFilters={["project"]}
+          hiddenFilters={["project", "hasProject", "hasSeries"]}
           hiddenColumns={["project"]}
           selectable
           openHref={(task) => {

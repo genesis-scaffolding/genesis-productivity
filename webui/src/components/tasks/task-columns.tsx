@@ -16,6 +16,7 @@ import {
   formatMinutes,
 } from "@/lib/format";
 import { splitProjectName } from "@/lib/project";
+import { currentBacklogState, stateFromBacklogTag } from "@/lib/backlogState";
 import { cn } from "@/lib/utils";
 import { TASK_STATUSES, statusLabel, statusTone } from "@/lib/status";
 
@@ -92,6 +93,53 @@ export function recurrenceLabel(task: TaskOut): string {
 const NO_PROJECT = "none";
 
 /**
+ * The tags of a task, split into the backlog state and the rest.
+ *
+ * A backlog project's task carries its phase as a `state:` tag. The
+ * column renders that chip first, distinct from the free-form tags,
+ * so a backlog view is informative and a normal view still shows the
+ * tags (the reviewer's lean). A task with no state tag has all its
+ * tags as free-form.
+ */
+function splitTags(task: TaskOut): { state: string | null; free: string[] } {
+  const state = currentBacklogState(task.tags);
+  const free = task.tags.filter((tag) => stateFromBacklogTag(tag) === null);
+  return { state, free };
+}
+
+/**
+ * The chips of a task's tags, state first.
+ *
+ * The state chip carries the brand tint so the phase reads as the
+ * phase; the free-form chips are the app's quiet chip. A task with no
+ * tags renders nothing, so the cell is empty rather than a dash.
+ */
+function TagChips({ task, wrap = false }: { task: TaskOut; wrap?: boolean }) {
+  const { state, free } = splitTags(task);
+  if (!state && free.length === 0) return null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+      {state ? (
+        <span className="shrink-0 rounded-[var(--radius-sm)] bg-brand/10 px-1 text-label whitespace-nowrap text-brand">
+          {state}
+        </span>
+      ) : null}
+      {free.map((tag) => (
+        <span
+          key={tag}
+          className={cn(
+            "shrink-0 rounded-[var(--radius-sm)] bg-panel-muted px-1 text-label whitespace-nowrap text-ink-muted",
+            wrap ? "" : "max-w-24 truncate",
+          )}
+        >
+          {tag}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
  * The widths of the task columns, in pixels.
  *
  * They are absolute. A share
@@ -133,6 +181,8 @@ const ASSIGNED_WIDTH = 100;
 const SCHEDULED_WIDTH = 180;
 // Recurrence: the header needs 99px; the rule is in the title.
 const RECURRENCE_WIDTH = 100;
+// Tags: the header needs 60px; the chips are the content.
+const TAGS_WIDTH = 140;
 
 /**
  * The width of the actions column.
@@ -655,6 +705,17 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
           </span>
         );
       },
+    },
+    {
+      id: "tags",
+      header: "Tags",
+      width: TAGS_WIDTH,
+      // The tags are on the card: a task's tags (and its backlog
+      // state) are facts a person scans a list for, the way the
+      // project and the deadline are.
+      cardAlways: true,
+      render: (task) => <TagChips task={task} />,
+      cardRender: (task) => <TagChips task={task} wrap />,
     },
   );
 

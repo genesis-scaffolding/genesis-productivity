@@ -14,7 +14,7 @@ import { TextSkeleton } from "@/components/LoadingStates";
 import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
-import { focusBackgroundUrl, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
+import { focusBackgroundUrl, focusMusicAutoplay, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
 import { useToast } from "@/providers/toast-provider";
 
 /** The short break: five minutes. */
@@ -87,10 +87,17 @@ export function Focus() {
   }
   const overlayImageUrl = focusBackgroundUrl(backgroundValues, overlaySession?.category ?? "");
   // The overlay's music, from the user's configuration: the track the
-  // account has chosen, or nothing (ADR-048). The catalogue travels
-  // with the document, in the field's own options.
+  // session's own category plays, else the default track, else
+  // nothing (ADR-049). The catalogue travels with the document, in
+  // the field's own options.
   const musicField = (config.data?.fields ?? []).find((field) => field.path === "focus.music_track");
-  const overlayMusic = focusMusicTrack(backgroundValues, musicField?.options ?? []);
+  const overlayMusic = focusMusicTrack(
+    backgroundValues,
+    musicField?.options ?? [],
+    overlaySession?.category ?? "",
+  );
+  // Whether the music starts by itself when the overlay opens.
+  const overlayAutoplay = focusMusicAutoplay(backgroundValues);
 
   function openFullscreen() {
     const params = new URLSearchParams(searchParams);
@@ -257,6 +264,7 @@ export function Focus() {
           imageUrl={typeof overlayImageUrl === "string" ? overlayImageUrl : ""}
           musicUrl={overlayMusic.url}
           musicLabel={overlayMusic.label}
+          musicAutoplay={overlayAutoplay}
           onClose={closeFullscreen}
           onStopped={setCompleting}
         />

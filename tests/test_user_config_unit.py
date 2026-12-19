@@ -70,16 +70,27 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.attempts",
         "focus.background_url",
         "focus.music_track",
+        "focus.music_autoplay",
         "focus.background_work",
+        "focus.music_work",
         "focus.background_learning",
+        "focus.music_learning",
         "focus.background_workout",
+        "focus.music_workout",
         "focus.background_family",
+        "focus.music_family",
         "focus.background_personal",
+        "focus.music_personal",
         "focus.background_housework",
+        "focus.music_housework",
         "focus.background_break",
+        "focus.music_break",
         "focus.background_sleep",
+        "focus.music_sleep",
         "focus.background_play",
+        "focus.music_play",
         "focus.background_other",
+        "focus.music_other",
     ]
 
 
@@ -489,7 +500,7 @@ def test_an_invalid_category_background_is_rejected(facade: SettingsFacade, conf
 
 
 # ---------------------------------------------------------------------------
-# The focus music (ADR-048)
+# The focus music (ADR-049)
 # ---------------------------------------------------------------------------
 
 
@@ -513,11 +524,13 @@ def test_the_focus_music_field_offers_the_built_in_tracks(facade: SettingsFacade
         "/music/focus-flow.mp3",
         "/music/deep-rain.mp3",
         "/music/night-hum.mp3",
+        "",
     ]
     assert [option.label for option in field.options] == [
         "Focus Flow",
         "Deep Rain",
         "Night Hum",
+        "None (silent)",
     ]
 
 
@@ -584,6 +597,135 @@ def test_an_invalid_focus_music_track_is_rejected(facade: SettingsFacade, config
     ):
         with pytest.raises(ConfigFieldError):
             facade.patch_config({"focus": {"music_track": bad}})
+    assert "focus" not in _raw(config_path)
+
+
+def test_a_category_music_track_defaults_to_the_default_track(facade: SettingsFacade) -> None:
+    """A category with no track of its own plays the default one."""
+    facade.patch_config({"focus": {"music_track": "/music/night-hum.mp3"}})
+
+    field = facade.user_config().field("focus.music_work")
+    assert field is not None
+    assert field.type == "music"
+    assert field.value == "/music/night-hum.mp3"
+    assert field.stored is None
+    # The layer is the layer the default's value came from.
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_category_music_track_wins_over_the_default(facade: SettingsFacade) -> None:
+    """A category's own track sits above the default in the chain."""
+    facade.patch_config(
+        {
+            "focus": {
+                "music_track": "/music/night-hum.mp3",
+                "music_work": "/music/deep-rain.mp3",
+            }
+        }
+    )
+
+    field = facade.user_config().field("focus.music_work")
+    assert field is not None
+    assert field.value == "/music/deep-rain.mp3"
+    assert field.stored == "/music/deep-rain.mp3"
+    assert field.source is ConfigSource.YAML
+    assert _raw(facade.config_path)["focus"]["music_work"] == "/music/deep-rain.mp3"
+
+
+def test_a_category_music_track_is_silent_without_a_default(facade: SettingsFacade) -> None:
+    """No track of its own and no default: the overlay is silent."""
+    field = facade.user_config().field("focus.music_work")
+    assert field is not None
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_empty_category_music_track_counts_as_unset(facade: SettingsFacade, config_path: Path) -> None:
+    """An empty value in a layer is unset, so the chain walks on."""
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "focus": {
+                    "music_track": "/music/night-hum.mp3",
+                    "music_work": "",
+                }
+            }
+        )
+    )
+
+    field = facade.user_config().field("focus.music_work")
+    assert field is not None
+    assert field.value == "/music/night-hum.mp3"
+    assert field.stored == ""
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_category_music_field_offers_the_default_track(facade: SettingsFacade) -> None:
+    """The unset choice of a category's own track is the default one."""
+    field = facade.user_config().field("focus.music_work")
+    assert field is not None
+    assert [option.value for option in field.options] == [
+        "/music/focus-flow.mp3",
+        "/music/deep-rain.mp3",
+        "/music/night-hum.mp3",
+        "",
+    ]
+    assert field.options[-1].label == "Use the default track"
+
+
+def test_a_category_music_track_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"focus": {"music_work": "/music/focus-flow.mp3"}})
+    assert _raw(config_path)["focus"]["music_work"] == "/music/focus-flow.mp3"
+
+    document = facade.patch_config({"focus": {"music_work": None}})
+    assert "music_work" not in _raw(config_path)["focus"]
+    field = document.field("focus.music_work")
+    assert field is not None
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_invalid_category_music_track_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    with pytest.raises(ConfigFieldError):
+        facade.patch_config({"focus": {"music_work": "not a url"}})
+    assert "focus" not in _raw(config_path)
+
+
+def test_the_music_autoplay_is_on_by_default(facade: SettingsFacade) -> None:
+    """The music starts by itself: an account that has said nothing has it on."""
+    field = facade.user_config().field("focus.music_autoplay")
+    assert field is not None
+    assert field.type == "boolean"
+    assert field.value is True
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.clearable is True
+
+
+def test_the_music_autoplay_is_turned_off(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"focus": {"music_autoplay": False}})
+
+    field = facade.user_config().field("focus.music_autoplay")
+    assert field is not None
+    assert field.value is False
+    assert field.stored is False
+    assert field.source is ConfigSource.YAML
+    assert _raw(config_path)["focus"]["music_autoplay"] is False
+
+
+def test_a_cleared_music_autoplay_falls_back_to_on(facade: SettingsFacade) -> None:
+    facade.patch_config({"focus": {"music_autoplay": False}})
+    document = facade.patch_config({"focus": {"music_autoplay": None}})
+
+    field = document.field("focus.music_autoplay")
+    assert field is not None
+    assert field.value is True
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_a_wrong_music_autoplay_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    with pytest.raises(ConfigFieldError, match="must be a boolean"):
+        facade.patch_config({"focus": {"music_autoplay": "yes"}})
     assert "focus" not in _raw(config_path)
 
 

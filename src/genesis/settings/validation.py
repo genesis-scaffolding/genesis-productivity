@@ -7,7 +7,7 @@ to be an http(s) URL with a host.
 
 The focus background is a reference: an http(s) URL or an
 app-relative path, the app's own backgrounds among them (ADR-045).
-The focus music track is a reference of the same shape (ADR-048).
+The focus music track is a reference of the same shape (ADR-049).
 
 Every validator raises :class:`ValueError` with a message that is
 meant to be shown to the user as is.
@@ -64,7 +64,7 @@ def _validate_reference(value: str, noun: str, host_example: str, path_example: 
 
     The shared rules of the two reference fields of the focus
     section: the background image and the music track (ADR-045,
-    ADR-048). The wording is the same for both, so the messages do
+    ADR-049). The wording is the same for both, so the messages do
     not drift; only the noun and the examples differ.
 
     Args:
@@ -148,7 +148,7 @@ def validate_focus_music_track(value: str) -> str:
 
     The reference of the track the fullscreen focus overlay loops
     while it is up. It has the shape of the background's reference
-    (ADR-048):
+    (ADR-049):
 
     - an absolute http(s) URL, for a track that lives somewhere
       else;

@@ -80,6 +80,53 @@ const DOCUMENT = {
       options: [{ value: "/backgrounds/default.gif", label: "Default" }],
     },
     {
+      path: "focus.music_track",
+      section: "focus",
+      key: "music_track",
+      label: "Music: Default",
+      type: "music",
+      value: "/music/night-hum.mp3",
+      stored: "/music/night-hum.mp3",
+      source: "yaml",
+      env_var: "GENESIS__FOCUS__MUSIC_TRACK",
+      clearable: true,
+      readonly: false,
+      options: [
+        { value: "/music/night-hum.mp3", label: "Night Hum" },
+        { value: "", label: "None (silent)" },
+      ],
+    },
+    {
+      path: "focus.music_autoplay",
+      section: "focus",
+      key: "music_autoplay",
+      label: "Music: Autoplay",
+      type: "boolean",
+      value: true,
+      stored: null,
+      source: "default",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+    },
+    {
+      path: "focus.music_work",
+      section: "focus",
+      key: "music_work",
+      label: "Music: Work",
+      type: "music",
+      value: "",
+      stored: null,
+      source: "default",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+      options: [
+        { value: "/music/night-hum.mp3", label: "Night Hum" },
+        { value: "", label: "Use the default track" },
+      ],
+    },
+    {
       path: "onboarding.completed",
       section: "onboarding",
       key: "completed",
@@ -179,6 +226,33 @@ describe("the settings page", () => {
     expect(await screen.findByText("Default background")).toBeInTheDocument();
     expect(screen.getByText("Category backgrounds")).toBeInTheDocument();
     expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  /**
+   * The music on the focus tab.
+   *
+   * The music lives where the other focus settings live: the focus
+   * tab (ADR-049). The default track and the autoplay switch are
+   * settings of their own, and a category's own track is a list of
+   * choices, the way the category backgrounds are.
+   */
+  it("shows the music on the focus tab", async () => {
+    renderSettings("/settings?tab=focus");
+
+    expect(await screen.findByText("Music")).toBeInTheDocument();
+    expect(screen.getByText("Music by category")).toBeInTheDocument();
+    expect(await screen.findByText("Music: Default")).toBeInTheDocument();
+    expect(screen.getByText("Music: Autoplay")).toBeInTheDocument();
+    expect(screen.getByText("Music: Work")).toBeInTheDocument();
+  });
+
+  it("keeps the music out of the background groups", async () => {
+    renderSettings("/settings?tab=focus");
+
+    const title = await screen.findByText("Category backgrounds");
+    const card = title.closest('[data-slot="card"]');
+    // The category backgrounds group holds the backgrounds only.
+    expect(card?.textContent).not.toContain("Music: Work");
   });
 
   it("shows the setup state on the setup tab", async () => {

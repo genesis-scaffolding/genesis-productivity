@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FocusMusic } from "./FocusMusic";
 
 /**
- * The music of the fullscreen focus overlay (ADR-048).
+ * The music of the fullscreen focus overlay (ADR-049).
  *
  * The component owns the audio element, so the music plays for
  * exactly as long as the overlay is up: the mount starts it, the
@@ -81,6 +81,30 @@ describe("the focus music", () => {
     unmount();
 
     expect(paused).toBe(true);
+  });
+
+  /**
+   * The autoplay switch.
+   *
+   * With it off, the overlay asks for nothing: the element is there,
+   * the button is there, and the music waits for the tap (ADR-049).
+   */
+  it("does not play on mount when the autoplay is off", async () => {
+    render(<FocusMusic url="/music/night-hum.mp3" label="Night Hum" autoplay={false} />);
+
+    await waitFor(() => expect(screen.getByLabelText("Music off")).toBeInTheDocument());
+    expect(plays).toBe(0);
+    expect(document.querySelector("audio")).not.toBeNull();
+  });
+
+  it("plays on the tap when the autoplay is off", async () => {
+    const user = userEvent.setup();
+    render(<FocusMusic url="/music/night-hum.mp3" label="Night Hum" autoplay={false} />);
+
+    await user.click(screen.getByLabelText("Music off"));
+
+    await waitFor(() => expect(plays).toBe(1));
+    expect(await screen.findByLabelText("Music on")).toBeInTheDocument();
   });
 
   it("offers a tap when the browser refuses the playback", async () => {

@@ -1,4 +1,7 @@
+import { useState } from "react";
+
 import type { ConfigOption } from "@/api/types";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -11,10 +14,13 @@ import {
 /**
  * The value of the select when no track is chosen.
  *
- * The select cannot carry an empty value, so the silence has a name
- * of its own and the empty value is what the field stores.
+ * The select cannot carry an empty value, so the unset choice has a
+ * name of its own and the empty value is what the field stores.
  */
-const NONE = "none";
+const UNSET = "none";
+
+/** The value of the select when the user wants a track of their own. */
+const CUSTOM = "custom";
 
 export interface MusicPickerProps {
   /** The id of the control, so a label can point at it. */
@@ -23,7 +29,7 @@ export interface MusicPickerProps {
   label: string;
   /** The current value: an app-relative path or an http(s) URL. */
   value: string;
-  /** The tracks the catalogue offers. */
+  /** The choices the field offers: the app's own tracks and the unset choice. */
   options: ConfigOption[];
   /** The change: the value the user chose. */
   onChange: (value: string) => void;
@@ -32,45 +38,86 @@ export interface MusicPickerProps {
 /**
  * The control of a music field.
  *
- * One choice: the app's own tracks by name, or no track at all.
- * There is no custom URL field here: the value shape accepts a
- * remote URL, so a later source (a radio stream, a playlist) can be
- * stored without a new shape, but the picker does not offer one yet
- * (ADR-048).
+ * Three parts, one choice:
+ *
+ * - the **tracks**, the app's own tracks by name;
+ * - a **custom URL**, for a track that lives somewhere else. The URL
+ *   field is only there when the user is in custom mode: a URL box
+ *   under every picker is a box nobody reads;
+ * - the **unset choice**, which the field's own options name. The
+ *   default track's unset choice is the silence, and a category's
+ *   unset choice is the default track (ADR-049).
  *
  * The picker is a control and nothing more: the value and the change
- * are props, so the field card keeps owning the draft, the save and
+ * are props, so the field row keeps owning the draft, the save and
  * the clear.
  */
 export function MusicPicker({ id, label, value, options, onChange }: MusicPickerProps) {
-  const known = options.some((option) => option.value === value);
-  // A stored track that is not in the catalogue keeps its own entry,
-  // so the picker shows what is chosen instead of pretending the
-  // account has chosen nothing.
-  const choices = known || value === "" ? options : [...options, { value, label: value }];
-  const selected = value === "" ? NONE : value;
+  // The unset choice: the option with an empty value, if the field
+  // offers one. The field's own options name it, so the picker says
+  // what the empty value means in this field.
+  const unset = options.find((option) => option.value === "");
+  const tracks = options.filter((option) => option.value !== "");
+  const builtin = tracks.find((option) => option.value === value);
+  // The custom mode is the user's own doing: the empty value is the
+  // unset choice, and only a URL of their own makes it a custom
+  // track. The mode is local, so the field's value stays the value
+  // the account has stored.
+  const [customMode, setCustomMode] = useState(false);
+  const isCustom = customMode || (value !== "" && !builtin);
+  const selected = builtin ? builtin.value : isCustom ? CUSTOM : UNSET;
 
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{`${label}, track`}</Label>
-      <Select
-        value={selected}
-        onValueChange={(next) => onChange(next === NONE ? "" : next)}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <span className="min-w-0 truncate">
-            <SelectValue />
-          </span>
-        </SelectTrigger>
-        <SelectContent>
-          {choices.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-          <SelectItem value={NONE}>None (silent)</SelectItem>
-        </SelectContent>
-      </Select>
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={id}>{`${label}, track`}</Label>
+        <Select
+          value={selected}
+          onValueChange={(next) => {
+            if (next === CUSTOM) {
+              // The user wants a track of their own: the choice goes,
+              // the URL field is theirs to fill.
+              setCustomMode(true);
+              if (builtin) onChange("");
+              return;
+            }
+            setCustomMode(false);
+            if (next === UNSET) {
+              onChange("");
+              return;
+            }
+            onChange(next);
+          }}
+        >
+          <SelectTrigger id={id} className="w-full">
+            <span className="min-w-0 truncate">
+              <SelectValue />
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {tracks.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>Custom URL</SelectItem>
+            <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isCustom ? (
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-url`}>{`${label}, custom URL`}</Label>
+          <Input
+            id={`${id}-url`}
+            type="text"
+            placeholder="https://example.com/night-hum.mp3"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

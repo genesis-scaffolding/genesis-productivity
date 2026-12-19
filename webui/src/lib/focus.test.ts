@@ -7,6 +7,7 @@ import {
   countdownProgress,
   elapsedSeconds,
   focusBackgroundUrl,
+  focusMusicAutoplay,
   focusMusicTrack,
   formatClock,
   minutesToNextMilestone,
@@ -180,8 +181,8 @@ describe("the focus background", () => {
  * The music of a focus session.
  *
  * The account's choice, read from the configuration document the way
- * the background is (ADR-048). There is no built-in default: an
- * account that has chosen no track has silence.
+ * the background is (ADR-049). The chain is the category's own
+ * track, else the default track, else silence.
  */
 describe("the focus music", () => {
   const OPTIONS = [
@@ -193,23 +194,77 @@ describe("the focus music", () => {
   it("returns the track and the name the catalogue gives it", () => {
     const values = { "focus.music_track": "/music/night-hum.mp3" };
 
-    expect(focusMusicTrack(values, OPTIONS)).toEqual({
+    expect(focusMusicTrack(values, OPTIONS, "work")).toEqual({
+      url: "/music/night-hum.mp3",
+      label: "Night Hum",
+    });
+  });
+
+  it("uses the track of the session's own category", () => {
+    const values = {
+      "focus.music_track": "/music/night-hum.mp3",
+      "focus.music_work": "/music/deep-rain.mp3",
+    };
+
+    expect(focusMusicTrack(values, OPTIONS, "work")).toEqual({
+      url: "/music/deep-rain.mp3",
+      label: "Deep Rain",
+    });
+  });
+
+  it("falls back to the default track", () => {
+    const values = {
+      "focus.music_track": "/music/night-hum.mp3",
+      "focus.music_work": "/music/deep-rain.mp3",
+    };
+
+    expect(focusMusicTrack(values, OPTIONS, "sleep")).toEqual({
+      url: "/music/night-hum.mp3",
+      label: "Night Hum",
+    });
+  });
+
+  it("falls back to the default for a category the document does not know", () => {
+    const values = { "focus.music_track": "/music/night-hum.mp3" };
+
+    expect(focusMusicTrack(values, OPTIONS, "hobby")).toEqual({
       url: "/music/night-hum.mp3",
       label: "Night Hum",
     });
   });
 
   it("is silent when the account has chosen no track", () => {
-    expect(focusMusicTrack({}, OPTIONS)).toEqual({ url: "", label: "" });
-    expect(focusMusicTrack({ "focus.music_track": "" }, OPTIONS)).toEqual({ url: "", label: "" });
+    expect(focusMusicTrack({}, OPTIONS, "work")).toEqual({ url: "", label: "" });
+    expect(focusMusicTrack({ "focus.music_track": "" }, OPTIONS, "work")).toEqual({ url: "", label: "" });
+    expect(focusMusicTrack({ "focus.music_work": "" }, OPTIONS, "work")).toEqual({ url: "", label: "" });
   });
 
   it("keeps a track the catalogue does not know as its own label", () => {
     const values = { "focus.music_track": "https://example.com/track.mp3" };
 
-    expect(focusMusicTrack(values, OPTIONS)).toEqual({
+    expect(focusMusicTrack(values, OPTIONS, "work")).toEqual({
       url: "https://example.com/track.mp3",
       label: "https://example.com/track.mp3",
     });
+  });
+});
+
+/**
+ * The autoplay switch.
+ *
+ * The music starts by itself unless the account has turned the switch
+ * off (ADR-049).
+ */
+describe("the focus music autoplay", () => {
+  it("is on when the account has said nothing", () => {
+    expect(focusMusicAutoplay({})).toBe(true);
+  });
+
+  it("is off when the account has turned it off", () => {
+    expect(focusMusicAutoplay({ "focus.music_autoplay": false })).toBe(false);
+  });
+
+  it("is on when the account has turned it on", () => {
+    expect(focusMusicAutoplay({ "focus.music_autoplay": true })).toBe(true);
   });
 });

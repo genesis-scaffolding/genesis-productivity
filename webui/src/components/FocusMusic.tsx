@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Music, Volume2, VolumeX } from "lucide-react";
 
 /**
- * The music of the fullscreen focus overlay (ADR-048).
+ * The music of the fullscreen focus overlay (ADR-049).
  *
  * The component owns the audio element, so the lifecycle is the
  * overlay's own: the element is mounted with the overlay and dropped
@@ -29,6 +29,14 @@ export interface FocusMusicProps {
   url: string;
   /** The name of the track, for the media session's metadata. */
   label: string;
+  /**
+   * Whether the music starts by itself when the overlay opens.
+   *
+   * It does, unless the account has turned the autoplay off
+   * (ADR-049). With it off, the button starts the music and the
+   * overlay asks for nothing.
+   */
+  autoplay?: boolean;
 }
 
 /**
@@ -64,9 +72,11 @@ function stateForError(error: unknown): MusicState {
 /**
  * The music of the overlay, and the button that says what it is doing.
  *
- * The overlay asks for playback as soon as it is up. A refusal is a
- * state, not a fault: the button offers to start the music, and that
- * click is the gesture the browser's policy wants.
+ * The overlay asks for playback as soon as it is up, unless the
+ * account has turned the autoplay off (ADR-049): with it off, the
+ * music waits for the button. A refusal is a state, not a fault: the
+ * button offers to start the music, and that click is the gesture
+ * the browser's policy wants.
  *
  * The Media Session API is used where the browser has it, and only
  * where there is a track to show: the track's name as the metadata,
@@ -77,7 +87,7 @@ function stateForError(error: unknown): MusicState {
  * not playing, and an account that has chosen no track leaves the
  * media session alone entirely.
  */
-export function FocusMusic({ url, label }: FocusMusicProps) {
+export function FocusMusic({ url, label, autoplay = true }: FocusMusicProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [state, setState] = useState<MusicState>("off");
 
@@ -103,19 +113,34 @@ export function FocusMusic({ url, label }: FocusMusicProps) {
     setState("off");
   }, []);
 
-  // The element's own lifecycle: the music starts with the overlay
-  // and stops with it.
+  // The element's own lifecycle: the music stops with the overlay.
+  //
+  // The element is mounted either way, so the button always has
+  // something to play, and the volume is set before the first note.
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !url) return;
 
     audio.volume = VOLUME;
-    play();
 
     return () => {
       audio.pause();
     };
-  }, [url, play]);
+  }, [url]);
+
+  // The autoplay: the overlay asks for playback as soon as it is up,
+  // unless the account has turned the autoplay off (ADR-049). With it
+  // off, the music waits for the button.
+  //
+  // The start is an effect of its own, not a branch of the lifecycle
+  // above: the element is prepared and stopped by one effect, and
+  // the decision to start is made by the other. The two do not
+  // disagree, and the button still starts the music either way.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !url || !autoplay) return;
+    play();
+  }, [autoplay, url, play]);
 
   // The media session, where the browser has one. The playback state
   // follows the element, and the handlers are removed with the

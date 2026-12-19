@@ -14,7 +14,7 @@ The files live in ``src/genesis/assets/backgrounds/``. An operator
 can serve their own images instead by pointing
 ``GENESIS_BACKGROUNDS_DIR`` at a directory of their own.
 
-Since ADR-048 the app owns its background music too: three tracks
+Since ADR-049 the app owns its background music too: three tracks
 that the fullscreen focus overlay loops while it is up. The music is
 served the same way the images are (a declared catalogue, a static
 mount of the app's own origin, a dev proxy), and the tracks live in

@@ -143,6 +143,14 @@
      is substituted where it is used, so it follows the theme. */
   --row-hover: color-mix(in oklab, var(--panel-muted) 50%, var(--canvas));
 
+  /* The scrim over the focus overlay's background image.
+     The theme decides which way it goes. The light theme lightens the
+     image: the ink is dark, and dark text needs a light ground under
+     it. The dark theme darkens it: the ink is light, and light text
+     needs a dark ground under it. One token, two themes, and the
+     overlay asks for nothing else. */
+  --focus-scrim: color-mix(in oklab, color-mix(in oklab, var(--canvas) 75%, var(--ink)) 62%, transparent);
+
   /* The shadcn tokens, derived from the template palette. See ADR-008. */
   --background: var(--canvas);
   --foreground: var(--ink);
@@ -193,6 +201,11 @@
   --success: oklch(72% 0.15 150);
   --bar-shadow: 0 10px 28px -10px oklch(0% 0 0 / 0.65);
   --mark-shadow: 0 4px 10px -2px oklch(0% 0 0 / 0.65);
+
+  /* The scrim over the focus overlay's background image, in the dark
+     theme. It darkens the image: the ink is light here, and light
+     text needs a dark ground under it. */
+  --focus-scrim: color-mix(in oklab, color-mix(in oklab, var(--canvas) 92%, var(--ink)) 72%, transparent);
 }
 
 @layer base {

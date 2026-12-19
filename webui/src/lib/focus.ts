@@ -235,3 +235,94 @@ export function focusBackgroundUrl(values: Record<string, unknown>, category: st
   if (typeof fallback === "string" && fallback !== "") return fallback;
   return "";
 }
+
+/**
+ * One choice of the music catalogue.
+ *
+ * The shape of the API's `ConfigOption`, declared here because
+ * `lib/` is a leaf and may not import the API layer.
+ */
+export interface MusicChoice {
+  value: string;
+  label: string;
+}
+
+/**
+ * The music track of a focus session.
+ *
+ * The track is a reference, the app's own path or a remote URL, and
+ * the label is the name the catalogue gives it.
+ */
+export interface FocusMusic {
+  /** The URL of the track. Empty when the account has chosen none. */
+  url: string;
+  /** The name of the track. Empty when the account has chosen none. */
+  label: string;
+}
+
+/**
+ * The path of a category's own music field.
+ *
+ * The document carries one music field per session category, the
+ * way it carries one background field per category (ADR-045,
+ * ADR-049). The path is spelled here, so the settings page and the
+ * focus page name a category's field the same way.
+ */
+export function focusMusicFieldPath(category: string): string {
+  return `focus.music_${category}`;
+}
+
+/**
+ * The track a focus session plays.
+ *
+ * The chain is the category's own track, else the default track, else
+ * silence (ADR-049). There is no built-in track: an account that has
+ * chosen nothing has silence.
+ *
+ * The document already resolves the chain, so the category's own
+ * value is the whole answer for a known category. The fallback to
+ * the default is the safety net for a category the document does not
+ * know, and the empty string is the silence: the last step of the
+ * chain.
+ */
+export function focusMusicUrl(values: Record<string, unknown>, category: string): string {
+  const own = values[focusMusicFieldPath(category)];
+  if (typeof own === "string" && own !== "") return own;
+  const fallback = values["focus.music_track"];
+  if (typeof fallback === "string" && fallback !== "") return fallback;
+  return "";
+}
+
+/**
+ * The music track the fullscreen overlay plays.
+ *
+ * The account's choice, read from the configuration document the way
+ * the background is (ADR-049).
+ *
+ * A stored value that is not one of the catalogue's tracks keeps its
+ * own value as its label: a remote track has no name in the
+ * catalogue, and the reference says which one it is.
+ */
+export function focusMusicTrack(
+  values: Record<string, unknown>,
+  options: ReadonlyArray<MusicChoice>,
+  category: string,
+): FocusMusic {
+  const url = focusMusicUrl(values, category);
+  if (url === "") return { url: "", label: "" };
+  const choice = options.find((option) => option.value === url);
+  return { url, label: choice ? choice.label : url };
+}
+
+/**
+ * Whether the music starts by itself when the overlay opens.
+ *
+ * It does, unless the account has said otherwise (ADR-049): the
+ * switch is off when the account wants the button to start the
+ * music.
+ */
+export function focusMusicAutoplay(values: Record<string, unknown>): boolean {
+  const value = values["focus.music_autoplay"];
+  if (typeof value === "boolean") return value;
+  return true;
+}

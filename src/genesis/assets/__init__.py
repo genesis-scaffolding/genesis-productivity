@@ -13,6 +13,13 @@ category gets by default is a decision too (see
 The files live in ``src/genesis/assets/backgrounds/``. An operator
 can serve their own images instead by pointing
 ``GENESIS_BACKGROUNDS_DIR`` at a directory of their own.
+
+Since ADR-049 the app owns its background music too: three tracks
+that the fullscreen focus overlay loops while it is up. The music is
+served the same way the images are (a declared catalogue, a static
+mount of the app's own origin, a dev proxy), and the tracks live in
+``src/genesis/assets/music/``. An operator can serve their own
+tracks by pointing ``GENESIS_MUSIC_DIR`` at a directory of their own.
 """
 
 from __future__ import annotations
@@ -28,6 +35,12 @@ BACKGROUNDS_DIR_ENV_VAR = "GENESIS_BACKGROUNDS_DIR"
 
 BACKGROUNDS_URL_PREFIX = "/backgrounds"
 """The path the API mounts the background directory at."""
+
+MUSIC_DIR_ENV_VAR = "GENESIS_MUSIC_DIR"
+"""The environment override for the directory the tracks are served from."""
+
+MUSIC_URL_PREFIX = "/music"
+"""The path the API mounts the music directory at."""
 
 
 @dataclass(frozen=True)
@@ -96,6 +109,40 @@ association; the association only fills the gap the account left.
 """
 
 
+@dataclass(frozen=True)
+class MusicOption:
+    """One music track the app ships.
+
+    Attributes:
+        value: What the settings store: the app-relative path of
+            the track, which the browser resolves against the app's
+            own origin.
+        label: What the picker shows.
+        file: The file name inside the music directory.
+    """
+
+    value: str
+    label: str
+    file: str
+
+
+def _track(label: str, file: str) -> MusicOption:
+    """One catalogue entry: the label, and the file it names."""
+    return MusicOption(value=f"{MUSIC_URL_PREFIX}/{file}", label=label, file=file)
+
+
+FOCUS_FLOW_TRACK = _track("Focus Flow", "focus-flow.mp3")
+DEEP_RAIN_TRACK = _track("Deep Rain", "deep-rain.mp3")
+NIGHT_HUM_TRACK = _track("Night Hum", "night-hum.mp3")
+
+BUILTIN_MUSIC: tuple[MusicOption, ...] = (
+    FOCUS_FLOW_TRACK,
+    DEEP_RAIN_TRACK,
+    NIGHT_HUM_TRACK,
+)
+"""The tracks the app ships, in the order the picker shows them."""
+
+
 def backgrounds_dir() -> Path:
     """The directory the background images are served from.
 
@@ -107,3 +154,16 @@ def backgrounds_dir() -> Path:
     if override:
         return Path(override).expanduser()
     return Path(__file__).resolve().parent / "backgrounds"
+
+
+def music_dir() -> Path:
+    """The directory the music tracks are served from.
+
+    The environment variable wins, so an operator can supply their
+    own tracks without touching the app. Otherwise it is the
+    package's own directory, the one the tracks ship in.
+    """
+    override = os.environ.get(MUSIC_DIR_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    return Path(__file__).resolve().parent / "music"

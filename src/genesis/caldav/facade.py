@@ -123,10 +123,11 @@ class CalDAVFacade:
         search: str | None = None,
         tag: str | None = None,
         is_backlog: bool | None = None,
+        backlog_type: str | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ):
-        return projects.list_projects(self, status, search, tag, is_backlog, sort_by, sort_order)
+        return projects.list_projects(self, status, search, tag, is_backlog, backlog_type, sort_by, sort_order)
 
     def update_project(self, uid: str, data):
         return projects.update_project(self, uid, data)

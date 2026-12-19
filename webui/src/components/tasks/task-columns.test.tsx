@@ -441,7 +441,7 @@ describe("the task column widths", () => {
     // recurrence, tags, actions. The project comes after the
     // deadline: the deadline is the fact a person scans for.
     const widths = heads.slice(2).map((head) => head.style.width);
-    expect(widths).toEqual(["112px", "96px", "100px", "94px", "118px", "180px", "100px", "140px", "46px"]);
+    expect(widths).toEqual(["112px", "96px", "100px", "94px", "118px", "180px", "100px", "168px", "46px"]);
   });
 
   it("is never narrower than its columns and the least the title is worth", () => {
@@ -449,7 +449,7 @@ describe("the task column widths", () => {
 
     // The fixed columns, the selection strip and the title's floor.
     expect(screen.getByRole("table").style.minWidth).toBe(
-      `${40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 140 + 46 + TITLE_MIN_WIDTH}px`,
+      `${40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 168 + 46 + TITLE_MIN_WIDTH}px`,
     );
   });
 
@@ -462,7 +462,28 @@ describe("the task column widths", () => {
       (sum, head) => sum + (head.style.width === "" ? 0 : Number.parseFloat(head.style.width)),
       0,
     );
-    expect(fixed).toBe(40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 140 + 46);
+    expect(fixed).toBe(40 + 112 + 96 + 100 + 94 + 118 + 180 + 100 + 168 + 46);
+  });
+});
+
+/**
+ * The tags cell.
+ *
+ * A backlog state's tag is written `state:<state>`, and the chip
+ * shows the whole tag: the task's own page shows the whole tag too,
+ * and one tag has to read the same in both places.
+ */
+describe("the tags cell", () => {
+  it("renders the whole state tag, not the bare state", () => {
+    renderColumn("tags", vi.fn(), {
+      task: { ...TASK, tags: ["state:planned", "se"] },
+    });
+
+    expect(screen.getAllByText("state:planned")[0]).toBeInTheDocument();
+    expect(screen.queryByText("planned")).toBeNull();
+
+    // The free-form tags stay free-form.
+    expect(screen.getAllByText("se")[0]).toBeInTheDocument();
   });
 });
 

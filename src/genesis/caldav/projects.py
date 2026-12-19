@@ -103,6 +103,7 @@ def list_projects(
     search: str | None = None,
     tag: str | None = None,
     is_backlog: bool | None = None,
+    backlog_type: str | None = None,
     sort_by: list[str] | None = None,
     sort_order: str = "asc",
 ) -> list[Project]:
@@ -123,6 +124,10 @@ def list_projects(
           carry a backlog designation. No server-side property filter:
           the presence of X-BACKLOG-TYPE is not a construct we rely on
           Radicale matching, and the collection is small.
+        - backlog_type -> projects whose backlog designation names this
+          kind. The kind is the free-form name of the backlog
+          (``se``, ``cc``, ``oss``). A project with no designation
+          never matches.
 
     DESCRIPTION substring search is not exposed; see list_events.
     """
@@ -157,6 +162,8 @@ def list_projects(
         projects = [p for p in projects if tag in p.tags]
     if is_backlog is not None:
         projects = [p for p in projects if (p.backlog is not None) is is_backlog]
+    if backlog_type is not None:
+        projects = [p for p in projects if p.backlog is not None and p.backlog.type == backlog_type]
 
     if sort_by:
         for key in reversed(sort_by):

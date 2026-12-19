@@ -14,7 +14,7 @@
 export type ConfigLayer = "environment" | "yaml" | "default";
 
 /** The type of a configuration field, mirrored from the API. */
-export type ConfigFieldKind = "string" | "integer" | "boolean" | "background";
+export type ConfigFieldKind = "string" | "integer" | "boolean" | "background" | "music";
 
 /** The human label of a layer. */
 export function configSourceLabel(source: ConfigLayer): string {
@@ -51,13 +51,17 @@ export function configStoredLabel(stored: unknown): string {
  * The effective value of a field, rendered for a human.
  *
  * A background field with no value has no image: the overlay paints
- * its gradient. The API reports that as an empty value (ADR-045), so
- * the card says what the empty value means instead of showing a
- * blank.
+ * its gradient. A music field with no value has no track: the
+ * overlay is silent. The API reports both as an empty value
+ * (ADR-045, ADR-049), so the card says what the empty value means
+ * instead of showing a blank.
  */
 export function configEffectiveLabel(type: ConfigFieldKind, value: unknown): string {
   if (type === "background" && (value === null || value === undefined || value === "")) {
     return "the gradient";
+  }
+  if (type === "music" && (value === null || value === undefined || value === "")) {
+    return "silent";
   }
   return configValueLabel(value);
 }

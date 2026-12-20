@@ -37,12 +37,13 @@ function stubDesktop() {
   }));
 }
 
-function renderBar() {
+function renderBar(answer?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-    async () => jsonResponse({ items: [], errors: [] }),
+    async () => jsonResponse(answer ?? { items: [], errors: [] }),
   );
   vi.stubGlobal("fetch", fetchMock);
+  const onClear = vi.fn();
 
   const view = render(
     <QueryClientProvider client={client}>
@@ -53,14 +54,14 @@ function renderBar() {
             selectedTasks={[]}
             visibleIds={new Set(["t-1"])}
             projects={[]}
-            onClear={vi.fn()}
+            onClear={onClear}
           />
         </ToastProvider>
       </LayoutProvider>
     </QueryClientProvider>,
   );
 
-  return { fetchMock, ...view };
+  return { fetchMock, onClear, ...view };
 }
 
 /** The bar of the current layout. */
@@ -106,6 +107,40 @@ describe("the bulk bar on the phone", () => {
     const list = await screen.findByText("Set the status");
     expect(list).toBeInTheDocument();
     expect(screen.getByText("Delete the tasks")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The refusal.
+ *
+ * The batch is not atomic: the server applies the items in order and
+ * reports the refused one. The surface stays open, so the choice can
+ * be changed and the apply retried, and the selection stays.
+ */
+describe("the refusal of a task", () => {
+  it("keeps the surface open, names the refused task and keeps the selection", async () => {
+    const user = userEvent.setup();
+    const { onClear } = renderBar({
+      items: [{ uid: "t-1", title: "One" }],
+      errors: [{ uid: "t-2", detail: "Task not found" }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.click(await screen.findByRole("button", { name: /Set the status/ }));
+    await user.click(screen.getByText("In progress"));
+    await user.click(screen.getByRole("button", { name: "Apply to 2 tasks" }));
+
+    // The toast names the refused task.
+    expect(await screen.findByText("t-2: Task not found")).toBeInTheDocument();
+    expect(screen.getByText("1 applied, 1 failed")).toBeInTheDocument();
+
+    // The surface stays open, so the choice can be changed and the
+    // apply retried.
+    expect(document.querySelector("[data-slot='sheet-content']")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Apply to 2 tasks" })).toBeInTheDocument();
+
+    // The selection stays: the refused task is still selected.
+    expect(onClear).not.toHaveBeenCalled();
   });
 });
 

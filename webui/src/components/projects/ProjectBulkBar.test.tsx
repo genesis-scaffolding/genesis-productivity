@@ -37,12 +37,13 @@ function stubDesktop() {
   }));
 }
 
-function renderBar() {
+function renderBar(answer?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
-    async () => jsonResponse({ items: [], errors: [] }),
+    async () => jsonResponse(answer ?? { items: [], errors: [] }),
   );
   vi.stubGlobal("fetch", fetchMock);
+  const onClear = vi.fn();
 
   const view = render(
     <QueryClientProvider client={client}>
@@ -52,14 +53,14 @@ function renderBar() {
             selectedIds={new Set(["p-1", "p-2"])}
             selectedProjects={[]}
             visibleIds={new Set(["p-1"])}
-            onClear={vi.fn()}
+            onClear={onClear}
           />
         </ToastProvider>
       </LayoutProvider>
     </QueryClientProvider>,
   );
 
-  return { fetchMock, ...view };
+  return { fetchMock, onClear, ...view };
 }
 
 /** The bar of the current layout. */
@@ -95,6 +96,41 @@ describe("the project's bulk bar on the phone", () => {
     await user.click(screen.getByRole("button", { name: "Actions" }));
 
     expect(await screen.findByText("Set the status")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The refusal.
+ *
+ * The batch is not atomic: the server applies the items in order and
+ * reports the refused one. The surface stays open, so the choice can
+ * be changed and the apply retried, and the selection stays, so the
+ * refused project is still there to be looked at.
+ */
+describe("the refusal of a project", () => {
+  it("keeps the surface open, names the refused project and keeps the selection", async () => {
+    const user = userEvent.setup();
+    const { onClear } = renderBar({
+      items: [{ uid: "p-1", name: "One", status: "in-progress" }],
+      errors: [{ uid: "p-2", detail: "Project not found" }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.click(await screen.findByRole("button", { name: /Set the status/ }));
+    await user.click(screen.getByText("In progress"));
+    await user.click(screen.getByRole("button", { name: "Apply to 2 projects" }));
+
+    // The toast names the refused project.
+    expect(await screen.findByText("p-2: Project not found")).toBeInTheDocument();
+    expect(screen.getByText("1 applied, 1 failed")).toBeInTheDocument();
+
+    // The surface stays open, so the choice can be changed and the
+    // apply retried.
+    expect(document.querySelector("[data-slot='sheet-content']")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Apply to 2 projects" })).toBeInTheDocument();
+
+    // The selection stays: the refused project is still selected.
+    expect(onClear).not.toHaveBeenCalled();
   });
 });
 

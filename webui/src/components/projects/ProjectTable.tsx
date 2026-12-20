@@ -159,9 +159,10 @@ export function ProjectTable({
             label: "Open",
             href: projectHref(project),
           },
-          // The row's checkbox is the selection's home, so the
-          // selection has a home of its own in the menu too: one
-          // tap adds the row. This is how a selection is started.
+          // The selection has a home of its own in the menu too:
+          // one tap adds the row. The list draws the selection's
+          // strip as well, so both ways work; the menu is how a
+          // selection is started from a table row.
           {
             label: effectiveSelectedIds.has(project.uid) ? "Remove from selection" : "Select",
             icon: <Check aria-hidden="true" className="size-4" />,

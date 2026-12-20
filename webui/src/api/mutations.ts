@@ -501,8 +501,10 @@ export function useUpdateProject() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       // A project that goes to a terminal status takes its open
       // tasks with it (ADR-022), so the task list is stale after
-      // the write.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      // that write. The other statuses leave the tasks alone.
+      if (variables.body.status === "completed" || variables.body.status === "canceled") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      }
       // A status change records an activity event, so the project's
       // log follows the write. The other patches leave it alone.
       if (variables.body.status !== undefined) {

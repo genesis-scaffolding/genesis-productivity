@@ -86,10 +86,16 @@ The task list keeps `components/tasks/task-bulk.ts` and
 project-bulk.ts` and `ProjectBulkSheet.tsx`. Both render the shared
 bar and the shared surface.
 
-### 2. The steps of a surface are data too
+### 2. The menu of a surface is data; the step bodies are the list's own
 
-A surface is a menu of actions and the steps behind them. A step is
-one of three shapes:
+The **menu** of a surface is generated from the action registry: an
+entry is an id, a label, a hint and an icon, and the shared
+`BulkActionList` draws the rows. A new action is a registry entry
+and a payload builder; it is not a new bar and it is not a new
+surface.
+
+The **step behind an action** is the list's own code, and it stays
+there for now. The shapes a step takes are known:
 
 - a **choice**: a list of options the reader picks one of (the
   status, a project, a tag);
@@ -97,9 +103,11 @@ one of three shapes:
 - a **custom body**: the list renders the body itself (the task
   dates panel).
 
-A new bulk action is a registry entry, a payload builder and, at
-most, one custom body. It is not a new bar and it is not a new
-surface.
+The shared surface offers the three shapes as building blocks - the
+choice rows, the action rows and a slot for a body the list renders
+- and a surface composes them in its own step code. Making the
+step bodies themselves a data structure is a later change, and it is
+not needed for the next action: the shape is already there.
 
 ### 3. One action, one request
 

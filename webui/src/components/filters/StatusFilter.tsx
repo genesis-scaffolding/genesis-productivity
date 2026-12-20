@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 
-import { FilterChip } from "@/components/filters/FilterChip";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
 /**
@@ -78,24 +78,53 @@ export function StatusFilterPanel({
   );
 }
 
-export interface StatusFilterChipProps {
+export interface StatusFilterListProps {
   /** The statuses the list can be filtered by. */
   options: Array<StatusOption>;
-  /** The status that is on. Empty means every status. */
-  value: string;
-  /** The status changes. */
-  onChange: (value: string) => void;
+  /**
+   * The selected statuses.
+   *
+   * An empty list means every status: the filter is off, and the
+   * list shows everything the list can show.
+   */
+  value: string[];
+  /**
+   * The selection changes.
+   *
+   * Ticking a status adds it, unticking it takes it away. An empty
+   * selection means every status.
+   */
+  onChange: (next: string[]) => void;
 }
 
 /**
- * The chip of the active status.
+ * The status filter of a list, as a multi-select.
  *
- * It says which status is on and takes it off when it is tapped.
+ * The list shows one status or every status, so the panel is a list
+ * of the statuses with the one that is on marked.
  */
-export function StatusFilterChip({ options, value, onChange }: StatusFilterChipProps) {
-  const option = options.find((candidate) => candidate.value === value);
-  if (!option) return null;
+export function StatusFilterList({ options, value, onChange }: StatusFilterListProps) {
+  function toggle(option: string) {
+    const next = value.includes(option)
+      ? value.filter((candidate) => candidate !== option)
+      : [...value, option];
+    onChange(next);
+  }
+
   return (
-    <FilterChip label={`Status: ${option.label}`} onRemove={() => onChange("")} />
+    <ul className="space-y-0.5" data-filter-status-list="">
+      {options.map((option) => (
+        <li key={option.value}>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 hover:bg-panel-muted">
+            <Checkbox
+              checked={value.includes(option.value)}
+              onCheckedChange={() => toggle(option.value)}
+              aria-label={option.label}
+            />
+            <span className="min-w-0 truncate text-body text-ink">{option.label}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }

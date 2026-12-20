@@ -66,6 +66,18 @@ Step 4 is the only one that is a judgement call, and it has a test. A provider i
 
 Anything else stays local.
 
+## The list page owns its default filter
+
+A list page that filters by a status starts with a default (the open
+statuses), and it writes that default into the URL on the first
+render. The URL therefore always says what the list is showing, and
+a shared link restores the list as it was. The default lives in the
+page, not in the API: the pickers and the wizard want the closed
+records too.
+
+The status filter of a list is a multi-select, and "every status" is
+a marker in the URL only (`status=all`). It never reaches the API.
+
 ## The provider rules
 
 - One file per provider.

@@ -6,13 +6,15 @@ import { useDeleteProject } from "@/api/mutations";
 import type { ProjectOut } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
+import { ConditionRow, type ConditionChip } from "@/components/filters/FilterChip";
+import { StatusFilterList } from "@/components/filters/StatusFilter";
 import { ListTable } from "@/components/table/ListTable";
 import { rowActionsColumn } from "@/components/table/row-actions";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
+import type { StatusFilter } from "@/lib/filters";
 import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
 import { useToast } from "@/providers/toast-provider";
-import { StatusFilterPanel } from "@/components/filters/StatusFilter";
 import { buildProjectColumns, projectHref } from "./project-columns";
 
 /** The statuses the projects can be filtered by. */
@@ -62,7 +64,13 @@ export interface ProjectTableProps {
   /** The search. */
   search?: { value: string; onCommit: (value: string) => void; placeholder?: string };
   /** The status filter. */
-  statusFilter?: { value: string; onChange: (value: string) => void };
+  statusFilter?: { value: StatusFilter; onChange: (value: StatusFilter) => void };
+  /**
+   * Every filter goes.
+   *
+   * Absent means the status filter goes on its own.
+   */
+  onClearFilters?: () => void;
 }
 
 /**
@@ -93,12 +101,29 @@ export function ProjectTable({
   caption,
   search,
   statusFilter,
+  onClearFilters,
 }: ProjectTableProps) {
   const deleteProject = useDeleteProject();
   const toast = useToast();
 
   const [editing, setEditing] = useState<ProjectOut | null>(null);
   const [deleting, setDeleting] = useState<ProjectOut | null>(null);
+
+  // The conditions: the chips of the active filters. They are the
+  // reader's evidence that the list is filtered.
+  const statusChips = useMemo<Array<ConditionChip>>(() => {
+    if (!statusFilter || statusFilter.value.all) return [];
+    return statusFilter.value.statuses.map((value) => ({
+      id: `status:${value}`,
+      label: statusLabel(value),
+      remove: () => {
+        const selected = statusFilter.value.statuses.filter((candidate) => candidate !== value);
+        statusFilter.onChange(
+          selected.length === 0 ? { statuses: [], all: true } : { statuses: selected, all: false },
+        );
+      },
+    }));
+  }, [statusFilter]);
 
   const columns = useMemo(() => {
     const projectColumns = buildProjectColumns({ openHref: projectHref });
@@ -153,16 +178,30 @@ export function ProjectTable({
             : undefined,
           filters: statusFilter
             ? {
-                count: statusFilter.value === "" ? 0 : 1,
+                count: statusChips.length,
                 content: (
-                  <StatusFilterPanel
-                    options={PROJECT_STATUS_OPTIONS}
-                    value={statusFilter.value}
-                    onChange={statusFilter.onChange}
-                    everyLabel="Every status"
-                  />
+                  <section className="space-y-1.5">
+                    <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">
+                      Status
+                    </h3>
+                    <StatusFilterList
+                      options={PROJECT_STATUS_OPTIONS}
+                      value={statusFilter.value.all ? [] : statusFilter.value.statuses}
+                      onChange={(next) =>
+                        statusFilter.onChange(
+                          next.length === 0
+                            ? { statuses: [], all: true }
+                            : { statuses: next, all: false },
+                        )
+                      }
+                    />
+                  </section>
                 ),
-                onClear: () => statusFilter.onChange(""),
+                // Every filter goes: every status is shown again, and
+                // the text filter with it. The tasks page does the
+                // same, so the two surfaces read alike.
+                onClear:
+                  onClearFilters ?? (() => statusFilter.onChange({ statuses: [], all: true })),
               }
             : undefined,
           sort: { levels: sort, onChange: onSortChange },
@@ -170,6 +209,7 @@ export function ProjectTable({
             view: { choice: view, onChange: onViewChange },
             group: onGroupByChange ? { value: groupBy ?? null, onChange: onGroupByChange } : undefined,
           },
+          conditions: statusChips.length > 0 ? <ConditionRow chips={statusChips} /> : undefined,
         }}
       />
 

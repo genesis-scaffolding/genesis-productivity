@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,20 @@ const PROJECTS = [
   },
 ];
 
+/** The viewport is the desktop one: the media query matches. */
+function stubDesktop() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("48rem"),
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
 function stubFetch() {
   const calls: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -68,6 +82,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The URL of the page, so the tests can read what it says. */
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-location="">{`${location.pathname}${location.search}`}</span>;
+}
+
 function renderProjects(entry = "/projects") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -77,6 +97,7 @@ function renderProjects(entry = "/projects") {
       <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
           <Projects />
+          <LocationProbe />
         </ToastProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -117,6 +138,86 @@ describe("the projects page", () => {
 
     await waitFor(() => {
       expect(calls.some((url) => url.includes("status=in-progress"))).toBe(true);
+    });
+  });
+
+  it("shows the open projects by default, and says so in the URL", async () => {
+    const calls = stubFetch();
+    renderProjects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    // The closed projects are out of the way until they are asked for.
+    const call = calls.find((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+    expect(call).toContain("status=needs-action");
+    expect(call).toContain("status=in-progress");
+    expect(call).not.toContain("status=completed");
+    expect(call).not.toContain("status=canceled");
+
+    // The URL says it too.
+    await waitFor(() => {
+      expect(screen.getByText(/\/projects\?/)).toHaveTextContent("status=needs-action");
+    });
+    expect(screen.getByText(/\/projects\?/)).toHaveTextContent("status=in-progress");
+  });
+
+  it("sends no status filter when the URL says every status", async () => {
+    const calls = stubFetch();
+    renderProjects("/projects?status=all");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/projects"))).toBe(true);
+    });
+    const call = calls.find((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+    // The marker is a URL-only thing: it never reaches the API.
+    expect(call).not.toContain("status=");
+  });
+
+  it("sends every status the URL names", async () => {
+    const calls = stubFetch();
+    renderProjects("/projects?status=needs-action&status=completed");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.includes("status=needs-action"))).toBe(true);
+    });
+    const call = calls.find((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+    expect(call).toContain("status=needs-action");
+    expect(call).toContain("status=completed");
+  });
+
+  it("adds a second status in the filter panel", async () => {
+    const calls = stubFetch();
+    stubDesktop();
+    renderProjects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Completed" }));
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.includes("status=completed"))).toBe(true);
+    });
+  });
+
+  it("takes a status away with its chip", async () => {
+    const calls = stubFetch();
+    stubDesktop();
+    renderProjects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove the filter In progress" }));
+
+    await waitFor(() => {
+      const call = calls.findLast((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+      expect(call).not.toContain("status=in-progress");
     });
   });
 

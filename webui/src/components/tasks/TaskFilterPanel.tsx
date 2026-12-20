@@ -1,6 +1,6 @@
 import { useProjects } from "@/api/queries";
 import type { ProjectOut } from "@/api/types";
-import { FilterChip } from "@/components/filters/FilterChip";
+import { ConditionRow, type ConditionChip } from "@/components/filters/FilterChip";
 import {
   TaskDeadlineWindow,
   TaskProjectList,
@@ -10,21 +10,11 @@ import {
 import {
   EMPTY_TASK_FILTERS,
   type TaskFilters,
-  type TaskStatusFilter,
+  type StatusFilter,
 } from "@/lib/filters";
 import { statusLabel } from "@/lib/status";
 
-/**
- * One chip of an active condition.
- */
-export interface ConditionChip {
-  /** The chip's identity. */
-  id: string;
-  /** What the chip says. */
-  label: string;
-  /** The chip is tapped. Absent means the chip is read only. */
-  remove?: () => void;
-}
+export type { ConditionChip };
 
 export interface TaskFilterPanelProps {
   /** The filters. */
@@ -32,9 +22,9 @@ export interface TaskFilterPanelProps {
   /** The filters change. */
   onFiltersChange: (filters: TaskFilters) => void;
   /** The status filter. */
-  status: TaskStatusFilter;
+  status: StatusFilter;
   /** The status filter changes. */
-  onStatusChange: (status: TaskStatusFilter) => void;
+  onStatusChange: (status: StatusFilter) => void;
   /** The filters the caller fixed; their controls are hidden. */
   hiddenFilters?: Array<keyof TaskFilters>;
 }
@@ -127,13 +117,7 @@ export interface TaskConditionsProps {
  * removable.
  */
 export function TaskConditions({ chips }: TaskConditionsProps) {
-  return (
-    <div className="flex items-center gap-2" data-conditions-row="">
-      {chips.map((chip) => (
-        <FilterChip key={chip.id} label={chip.label} onRemove={chip.remove} />
-      ))}
-    </div>
-  );
+  return <ConditionRow chips={chips} />;
 }
 
 /**
@@ -144,12 +128,12 @@ export function TaskConditions({ chips }: TaskConditionsProps) {
  */
 export function buildTaskConditions(options: {
   filters: TaskFilters;
-  status: TaskStatusFilter;
+  status: StatusFilter;
   projects: ProjectOut[];
   hiddenFilters: Array<keyof TaskFilters>;
   fixedFilters?: TaskFilters;
   onFiltersChange: (filters: TaskFilters) => void;
-  onStatusChange: (status: TaskStatusFilter) => void;
+  onStatusChange: (status: StatusFilter) => void;
 }): { chips: ConditionChip[]; filterCount: number } {
   const {
     filters,
@@ -232,7 +216,7 @@ export function buildTaskConditions(options: {
 export function clearTaskFilters(
   filters: TaskFilters,
   onFiltersChange: (filters: TaskFilters) => void,
-  onStatusChange: (status: TaskStatusFilter) => void,
+  onStatusChange: (status: StatusFilter) => void,
 ) {
   onFiltersChange({ ...EMPTY_TASK_FILTERS, status: filters.status });
   onStatusChange({ statuses: [], all: true });

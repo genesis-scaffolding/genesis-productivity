@@ -428,6 +428,22 @@ def test_a_repeated_status_is_the_union(api_server: TestClient) -> None:
     assert len(response.json()["items"]) == 2
 
 
+def test_a_repeated_project_status_is_the_union(api_server: TestClient) -> None:
+    """The project list's status filter is a multi-select."""
+    token = _login(api_server)
+    _create_project(client=api_server, token=token, name="Open")
+    _create_project(client=api_server, token=token, name="Done", status="completed")
+
+    response = api_server.get(
+        "/api/v1/productivity/projects?status=needs-action&status=completed",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()["items"]) == 2
+    assert response.json()["total"] == 2
+
+
 def test_a_repeated_journal_type_is_the_union(api_server: TestClient) -> None:
     """The journal list's type filter is a multi-select."""
     token = _login(api_server)

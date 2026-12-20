@@ -21,7 +21,11 @@
     "spans two nights. The 'done' and 'markdown' tasks carry",
     "The 'done' and 'markdown' tasks are completed, so the",
     "seeder stamps them with now: the statistics page has a",
-    "tasks_completed count."
+    "tasks_completed count.",
+    "",
+    "Two projects are closed (one completed, one canceled), so the",
+    "projects page's default view has something to hide. They carry no",
+    "task: closing a project closes its open tasks."
   ],
   "user": {
     "username": "dev_user",
@@ -64,6 +68,22 @@
       "description": "No prefix, a short name, no deadline.",
       "start": null,
       "deadline": null
+    },
+    {
+      "key": "closed-completed",
+      "name": "The finished project",
+      "description": "A closed project: it carries no task, because closing a project closes its open tasks.",
+      "start": "-60d",
+      "deadline": "-10d",
+      "status": "completed"
+    },
+    {
+      "key": "closed-canceled",
+      "name": "The abandoned project",
+      "description": "The other closed status. It is out of the projects page's default view.",
+      "start": "-60d",
+      "deadline": "-5d",
+      "status": "canceled"
     }
   ],
   "tasks": [

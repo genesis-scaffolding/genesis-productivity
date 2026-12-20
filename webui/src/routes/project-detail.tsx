@@ -9,10 +9,10 @@ import {
   pageFromSearchParams,
   pageToOffset,
   taskFiltersFromSearchParams,
-  taskStatusFilterFromSearchParams,
-  taskStatusFilterToSearchParams,
+  statusFilterFromSearchParams,
+  statusFilterToSearchParams,
   type TaskFilters as TaskFilterSet,
-  type TaskStatusFilter,
+  type StatusFilter,
 } from "@/lib/filters";
 import { DEFAULT_LIMIT, type SortSpec } from "@/lib/query-params";
 import { safeInternalPath } from "@/lib/navigation";
@@ -48,7 +48,7 @@ export function ProjectDetail() {
   const summaryQuery = useProjectSummary(uid);
 
   const filters = taskFiltersFromSearchParams(searchParams);
-  const status = taskStatusFilterFromSearchParams(searchParams);
+  const status = statusFilterFromSearchParams(searchParams);
   const sort = taskSortFromSearchParams(searchParams);
   const page = pageFromSearchParams(searchParams);
 
@@ -115,10 +115,10 @@ export function ProjectDetail() {
     });
   }
 
-  function setStatus(next: TaskStatusFilter) {
+  function setStatus(next: StatusFilter) {
     writeParams((params) => {
       params.delete("status");
-      for (const [key, value] of taskStatusFilterToSearchParams(next)) params.append(key, value);
+      for (const [key, value] of statusFilterToSearchParams(next)) params.append(key, value);
     });
   }
 

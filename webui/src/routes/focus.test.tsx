@@ -202,25 +202,28 @@ describe("the strip follows a session that ends", () => {
   });
 
   it("does not refetch the statistics while the session runs", async () => {
-    const state = { sessions: [RUNNING_SESSION], completed: 1 };
-    const calls = stubStatsFetch(state);
-    const { client } = renderFocus();
+    vi.useFakeTimers();
+    try {
+      const state = { sessions: [RUNNING_SESSION], completed: 1 };
+      const calls = stubStatsFetch(state);
+      renderFocus();
 
-    await waitFor(() => {
+      // The first answer lands.
+      await vi.advanceTimersByTimeAsync(1);
       expect(stripValue("Sessions today")).toBe("1");
-    });
 
-    // Two more poll ticks, and nothing ends.
-    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
-    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
+      // The clock passes the poll interval twice, so the 5s poll runs
+      // twice on its own. Nothing ends, so nothing is refetched.
+      await vi.advanceTimersByTimeAsync(11_000);
 
-    await waitFor(() => {
       expect(
         calls.filter((url) => url.includes("/productivity/time_log/active")).length,
       ).toBeGreaterThanOrEqual(3);
-    });
-    expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(1);
-    expect(stripValue("Sessions today")).toBe("1");
+      expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(1);
+      expect(stripValue("Sessions today")).toBe("1");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,5 +1,13 @@
 # Plan: t-ownv0r - the focus page's stats strip must update when a focus session ends
 
+Status: implemented on the branch `se/t-ownv0r-focus-stats-strip`, the
+implementation commit 4a3792e, with the review round folded in (this
+status paragraph, a test that pins the statistics-page call site, and
+a fake-clock version of the "no wasteful polling" test). The text
+below is the plan as it was written at planning time, before the
+work: it describes the state of the repository then, and its "What did
+not finish" section is a record of that moment, not of the state now.
+
 Branch: `se/t-ownv0r-focus-stats-strip` (worktree at
 `/home/gentran/Documents/worktrees/t-ownv0r-focus-stats-strip/genesis-productivity`).
 Sync done: `git fetch origin && git merge origin/master` said "Already up to date".

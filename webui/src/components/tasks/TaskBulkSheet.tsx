@@ -2,8 +2,6 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CalendarDays,
-  Check,
-  ChevronRight,
   FolderX,
   ListChecks,
   Tag,
@@ -11,22 +9,9 @@ import {
 } from "lucide-react";
 
 import type { ProjectOut, TaskStatus } from "@/api/types";
+import { BulkActionList, BulkChoiceList, type BulkActionEntry } from "@/components/bulk/BulkActionList";
+import { BulkSurface } from "@/components/bulk/BulkSurface";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 import { TaskBulkDates } from "./TaskBulkDates";
 import {
@@ -64,20 +49,6 @@ export interface TaskBulkSheetProps {
 /** The steps of the surface. */
 type BulkStep = "menu" | "status" | "project" | "dates" | "unassign" | "delete";
 
-/** One action of the surface. */
-interface ActionEntry {
-  /** The identity of the action. */
-  id: TaskBulkActionId;
-  /** The label of the row. */
-  label: string;
-  /** The hint under the label: what the action does. */
-  hint: string;
-  /** The icon of the row. */
-  icon: ReactNode;
-  /** The step the row opens. */
-  step: BulkStep;
-}
-
 /**
  * The actions of the surface.
  *
@@ -85,7 +56,7 @@ interface ActionEntry {
  * that change the task itself, the dates, and then the two that
  * throw something away.
  */
-const ACTIONS: ActionEntry[] = [
+const ACTIONS: Array<BulkActionEntry & { step: BulkStep }> = [
   {
     id: "status",
     label: "Set the status",
@@ -134,74 +105,11 @@ const STEP_TITLES: Record<BulkStep, string> = {
 };
 
 /**
- * One row of the action list.
+ * The bulk action surface of the tasks.
  *
- * The row is the whole width of the surface and it is 48 pixels
- * tall: on a phone it is a target a thumb can hit, and nothing of it
- * is ever hidden behind a scroller.
- */
-function ActionRow({
-  label,
-  hint,
-  icon,
-  onClick,
-}: {
-  label: string;
-  hint: string;
-  icon: ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-sm)] border border-line bg-panel px-3 py-2 text-left hover:bg-panel-muted"
-      onClick={onClick}
-    >
-      <span className="shrink-0 text-ink-muted">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium text-ink">{label}</span>
-        <span className="block text-label text-ink-muted">{hint}</span>
-      </span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
-    </button>
-  );
-}
-
-/**
- * One row of a choice list: a status or a project.
- *
- * The chosen row says so: the check is the mark of the choice, and
- * the row is pressed for the screen reader.
- */
-function ChoiceRow({
-  label,
-  selected,
-  onClick,
-}: {
-  label: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      className="flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-sm)] border border-line bg-panel px-3 py-2 text-left hover:bg-panel-muted"
-      onClick={onClick}
-    >
-      <span className="min-w-0 flex-1 truncate text-body text-ink">{label}</span>
-      {selected ? <Check aria-hidden="true" className="size-4 shrink-0 text-brand" /> : null}
-    </button>
-  );
-}
-
-/**
- * The bulk action surface.
- *
- * It is one component with two placements: a bottom sheet on the
- * phone and a centred dialog on the desktop. The placement is
- * decided by the viewport (`useMediaQuery(MD_UP)`), the same way the
- * calendar page picks its layout.
+ * It is the task-specific surface: it knows the task's actions, its
+ * steps and its date panel. The chrome - the placement, the header,
+ * the body and the footer - is the shared one (ADR-050).
  *
  * The surface is presentational. It collects the choice and reports
  * it; the bar turns the choice into a request and says what
@@ -221,7 +129,6 @@ export function TaskBulkSheet({
   actions,
   onChoose,
 }: TaskBulkSheetProps) {
-  const isDesktop = useMediaQuery(MD_UP);
   const [step, setStep] = useState<BulkStep>("menu");
   const [statusChoice, setStatusChoice] = useState<TaskStatus | null>(null);
   const [projectChoice, setProjectChoice] = useState<string | null>(null);
@@ -229,7 +136,7 @@ export function TaskBulkSheet({
   const [busy, setBusy] = useState(false);
 
   const offered = (action: TaskBulkActionId) => actions === undefined || actions.includes(action);
-  const entries = ACTIONS.filter((entry) => offered(entry.id));
+  const entries = ACTIONS.filter((entry) => offered(entry.id as TaskBulkActionId));
 
   /** The choice of the current step, or null when it is not made yet. */
   function currentChoice(): TaskBulkChoice | null {
@@ -261,9 +168,8 @@ export function TaskBulkSheet({
   /**
    * The change is sent.
    *
-   * When it worked, the surface goes back to its first step and
-   * every date field goes back to "not changed": the panel is ready
-   * for the next round.
+   * When it worked, the surface closes and every field goes back to
+   * "not changed": the panel is ready for the next round.
    */
   async function apply() {
     if (!choice || busy) return;
@@ -271,6 +177,7 @@ export function TaskBulkSheet({
     try {
       const applied = await onChoose(choice);
       if (!applied) return;
+      onOpenChange(false);
       setStep("menu");
       setStatusChoice(null);
       setProjectChoice(null);
@@ -289,34 +196,23 @@ export function TaskBulkSheet({
   function content(): ReactNode {
     if (step === "menu") {
       return (
-        <ul className="space-y-2" data-bulk-action-list="">
-          {entries.map((entry) => (
-            <li key={entry.id}>
-              <ActionRow
-                label={entry.label}
-                hint={entry.hint}
-                icon={entry.icon}
-                onClick={() => setStep(entry.step)}
-              />
-            </li>
-          ))}
-        </ul>
+        <BulkActionList
+          actions={entries}
+          onSelect={(id) => {
+            const entry = entries.find((candidate) => candidate.id === id);
+            if (entry) setStep(entry.step);
+          }}
+        />
       );
     }
 
     if (step === "status") {
       return (
-        <ul className="space-y-2">
-          {TASK_STATUSES.map((status) => (
-            <li key={status}>
-              <ChoiceRow
-                label={statusLabel(status)}
-                selected={statusChoice === status}
-                onClick={() => setStatusChoice(status)}
-              />
-            </li>
-          ))}
-        </ul>
+        <BulkChoiceList
+          options={TASK_STATUSES.map((status) => ({ id: status, label: statusLabel(status) }))}
+          selectedId={statusChoice}
+          onSelect={(id) => setStatusChoice(id as TaskStatus)}
+        />
       );
     }
 
@@ -325,17 +221,11 @@ export function TaskBulkSheet({
         return <p className="text-body text-ink-muted">There is no project to assign.</p>;
       }
       return (
-        <ul className="space-y-2">
-          {projects.map((project) => (
-            <li key={project.uid}>
-              <ChoiceRow
-                label={project.name}
-                selected={projectChoice === project.uid}
-                onClick={() => setProjectChoice(project.uid)}
-              />
-            </li>
-          ))}
-        </ul>
+        <BulkChoiceList
+          options={projects.map((project) => ({ id: project.uid, label: project.name }))}
+          selectedId={projectChoice}
+          onSelect={setProjectChoice}
+        />
       );
     }
 
@@ -360,104 +250,62 @@ export function TaskBulkSheet({
     );
   }
 
-  const back = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label="Back to the actions"
-      className="size-12 shrink-0 md:size-8"
-      onClick={() => setStep("menu")}
-    >
-      <ArrowLeft aria-hidden="true" className="size-4" />
-    </Button>
-  );
+  const back =
+    step === "menu" ? undefined : (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Back to the actions"
+        className="size-12 shrink-0 md:size-8"
+        onClick={() => setStep("menu")}
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+      </Button>
+    );
 
-  const body = (
-    <div className="min-h-0 max-h-[60vh] flex-1 overflow-y-auto px-4 py-3">{content()}</div>
-  );
-
-  const footer = (
-    <div className="flex flex-col gap-2 border-t border-line p-4 md:flex-row md:justify-end">
-      {step === "menu" ? (
+  const footer =
+    step === "menu" ? (
+      <Button
+        type="button"
+        variant="outline"
+        className="h-12 w-full md:h-8 md:w-auto"
+        onClick={() => onOpenChange(false)}
+      >
+        Close
+      </Button>
+    ) : (
+      <>
         <Button
           type="button"
           variant="outline"
           className="h-12 w-full md:h-8 md:w-auto"
           onClick={() => onOpenChange(false)}
         >
-          Close
+          Cancel
         </Button>
-      ) : (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-12 w-full md:h-8 md:w-auto"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant={step === "delete" ? "destructive" : "default"}
-            className="h-12 w-full md:h-8 md:w-auto"
-            disabled={!canApply}
-            onClick={() => void apply()}
-          >
-            {busy ? "Working..." : applyLabel()}
-          </Button>
-        </>
-      )}
-    </div>
-  );
-
-  /**
-   * The phone's surface: a bottom sheet.
-   *
-   * The sheet is as tall as it needs to be and no taller: the body
-   * scrolls, the footer stays where the thumb is.
-   */
-  if (!isDesktop) {
-    return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        /* The sheet reaches the bottom of the phone, so its last row
-           clears the home indicator. The indicator is not the app's,
-           and a button under it is a button that cannot be pressed. */
-        <SheetContent side="bottom" className="max-h-[85vh] gap-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <SheetHeader className="gap-1 border-b border-line p-4">
-            <div className="flex items-center gap-2">
-              {step === "menu" ? null : back}
-              <SheetTitle className="min-w-0 flex-1 truncate">{STEP_TITLES[step]}</SheetTitle>
-            </div>
-            <SheetDescription className="text-label text-ink-muted">{subtitle}</SheetDescription>
-          </SheetHeader>
-          {body}
-          {footer}
-        </SheetContent>
-      </Sheet>
+        <Button
+          type="button"
+          variant={step === "delete" ? "destructive" : "default"}
+          className="h-12 w-full md:h-8 md:w-auto"
+          disabled={!canApply}
+          onClick={() => void apply()}
+        >
+          {busy ? "Working..." : applyLabel()}
+        </Button>
+      </>
     );
-  }
 
-  /**
-   * The desktop's surface: a centred dialog.
-   *
-   * The same surface, the same steps and the same payloads: only the
-   * placement is different.
-   */
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-md">
-        <DialogHeader className="gap-1 border-b border-line p-4">
-          <div className="flex items-center gap-2">
-            {step === "menu" ? null : back}
-            <DialogTitle className="min-w-0 flex-1 truncate">{STEP_TITLES[step]}</DialogTitle>
-          </div>
-          <DialogDescription className="text-label text-ink-muted">{subtitle}</DialogDescription>
-        </DialogHeader>
-        {body}
-        {footer}
-      </DialogContent>
-    </Dialog>
+    <BulkSurface
+      open={open}
+      onOpenChange={onOpenChange}
+      title={STEP_TITLES[step]}
+      subtitle={subtitle}
+      back={back}
+      footer={footer}
+    >
+      {content()}
+    </BulkSurface>
   );
 }

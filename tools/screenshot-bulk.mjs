@@ -39,11 +39,29 @@ for (const width of WIDTHS) {
     // checkbox: its row checkbox is the complete control, and the
     // selection goes through the row menu's Select item, so that is
     // what a finger would do.
-    const selectBox = page.locator('[aria-label^="Select "]:visible').first();
+    //
+    // A card list draws its selection checkbox invisible and
+    // pointer-transparent, so a click on it cannot land. Only a box
+    // that takes the pointer is a way in; the others are skipped and
+    // the row menu's Select item is used instead.
+    const selectBoxes = page.locator('[aria-label^="Select "]');
+    const selectBoxCount = await selectBoxes.count();
+    let selectBox = null;
+    for (let index = 0; index < selectBoxCount; index += 1) {
+      const candidate = selectBoxes.nth(index);
+      const takesPointer = await candidate.evaluate((element) => {
+        const styles = window.getComputedStyle(element);
+        return styles.pointerEvents !== "none" && styles.visibility !== "hidden";
+      });
+      if (takesPointer) {
+        selectBox = candidate;
+        break;
+      }
+    }
     const rowActions = page.locator('[aria-label^="The actions of "]:visible').first();
     const description = page.locator("[role='listitem']:visible p").first();
     const card = page.locator("[role='listitem']:visible").first();
-    if ((await selectBox.count()) > 0) {
+    if (selectBox !== null) {
       await selectBox.click();
     } else if ((await rowActions.count()) > 0) {
       await rowActions.click();

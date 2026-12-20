@@ -2006,6 +2006,91 @@ def test_patch_tags_on_task_and_project(api_server: TestClient) -> None:
     assert patched_project.json()["tags"] == ["backlog"]
 
 
+def test_project_batch_update_applies_every_item(api_server: TestClient) -> None:
+    """One request updates every project and reports no error."""
+    token = _login(api_server)
+    headers = _auth(token)
+    first = _create_project(api_server, token, name="One")
+    second = _create_project(api_server, token, name="Two")
+
+    response = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={
+            "items": [
+                {"uid": first["uid"], "status": "in-progress"},
+                {"uid": second["uid"], "name": "Renamed"},
+            ]
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["errors"] == []
+    assert [item["uid"] for item in body["items"]] == [first["uid"], second["uid"]]
+    assert body["items"][0]["status"] == "in-progress"
+    assert body["items"][1]["name"] == "Renamed"
+
+
+def test_project_batch_update_stops_at_the_first_failure(api_server: TestClient) -> None:
+    """The failing item is reported; the items before it stay applied."""
+    token = _login(api_server)
+    headers = _auth(token)
+    first = _create_project(api_server, token, name="One")
+
+    response = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={
+            "items": [
+                {"uid": first["uid"], "status": "in-progress"},
+                {"uid": "does-not-exist", "status": "in-progress"},
+                {"uid": first["uid"], "name": "never applied"},
+            ]
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["uid"] for item in body["items"]] == [first["uid"]]
+    assert body["errors"] == [{"uid": "does-not-exist", "detail": "Project not found"}]
+
+    # The applied item stays applied, the later one was never touched.
+    fetched = api_server.get(f"/api/v1/productivity/projects/{first['uid']}", headers=headers).json()
+    assert fetched["status"] == "in-progress"
+    assert fetched["name"] == "One"
+
+
+def test_project_batch_update_of_a_missing_project_is_reported(api_server: TestClient) -> None:
+    """A project that is not there is refused, and the batch says so."""
+    token = _login(api_server)
+
+    response = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={"items": [{"uid": "does-not-exist", "status": "completed"}]},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["items"] == []
+    assert body["errors"] == [{"uid": "does-not-exist", "detail": "Project not found"}]
+
+
+def test_project_batch_update_with_no_items(api_server: TestClient) -> None:
+    """An empty batch is a no-op."""
+    token = _login(api_server)
+
+    response = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={"items": []},
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"items": [], "errors": []}
+
+
 def test_null_backlog_clears_the_designation(api_server: TestClient) -> None:
     token = _login(api_server)
     project = _create_project(

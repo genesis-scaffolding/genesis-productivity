@@ -23,6 +23,7 @@ import type {
   ProfileRestoreOut,
   ProfileTarget,
   ProfileWriteOut,
+  ProjectBatchUpdateOut,
   ProjectCreateBody,
   ProjectOut,
   ProjectUpdateBody,
@@ -498,10 +499,47 @@ export function useUpdateProject() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.summary(project.uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      // A project that goes to a terminal status takes its open
+      // tasks with it (ADR-022), so the task list is stale after
+      // the write.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
       // A status change records an activity event, so the project's
       // log follows the write. The other patches leave it alone.
       if (variables.body.status !== undefined) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.activity.project(variables.uid) });
+      }
+    },
+  });
+}
+
+/**
+ * Apply a batch of project updates in one request.
+ *
+ * The batch is not atomic: the server applies the items in order and
+ * reports the refused one per item. The list is invalidated, because
+ * the batch touches rows the caller may not be looking at.
+ *
+ * The task list is invalidated too: a project that goes to
+ * ``completed`` or ``canceled`` takes its open tasks with it
+ * (ADR-022), so the task list is stale otherwise.
+ */
+export function useBatchUpdateProjects() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: { items: Array<ProjectUpdateBody & { uid: string }> }) =>
+      apiSend<ProjectBatchUpdateOut>("/productivity/projects/batch", "PATCH", body),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      // The cascade moves the tasks of the projects that went to a
+      // terminal status (ADR-022).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      // A status change records an activity event, so the logs of
+      // the projects that changed status follow the write.
+      for (const item of variables.items) {
+        if (item.status !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.activity.project(item.uid) });
+        }
       }
     },
   });

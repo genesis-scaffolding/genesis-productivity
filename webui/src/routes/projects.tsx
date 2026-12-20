@@ -177,6 +177,7 @@ export function Projects() {
         onGroupByChange={setGroupBy}
         search={{ value: q, onCommit: onSearch, placeholder: "Name or description" }}
         statusFilter={{ value: status, onChange: setStatus }}
+        selectable
       />
 
       <ProjectFormDialog open={creating} onOpenChange={setCreating} />

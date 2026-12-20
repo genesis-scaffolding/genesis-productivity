@@ -36,6 +36,7 @@ from genesis.api.query import (
 from genesis.api.schemas import (
     ContactUpdateIn,
     JournalEntryUpdateIn,
+    ProjectBatchUpdateIn,
     ProjectUpdateIn,
     RecurrenceSeriesUpdateIn,
     StatUpdateIn,
@@ -70,6 +71,7 @@ PATCH_MODELS: tuple[tuple[str, type[PatchBody]], ...] = (
     ("/api/v1/productivity/tasks/{uid}", TaskUpdateIn),
     ("/api/v1/productivity/tasks/batch", TaskBatchUpdateIn),
     ("/api/v1/productivity/projects/{uid}", ProjectUpdateIn),
+    ("/api/v1/productivity/projects/batch", ProjectBatchUpdateIn),
     ("/api/v1/productivity/journals/{uid}", JournalEntryUpdateIn),
     ("/api/v1/productivity/contacts/{uid}", ContactUpdateIn),
     ("/api/v1/productivity/recurrences/{series_uid}", RecurrenceSeriesUpdateIn),
@@ -783,6 +785,54 @@ def test_the_batch_delete_route_is_declared_before_the_uid_route() -> None:
     ]
     assert "/productivity/tasks/batch" in paths
     assert paths.index("/productivity/tasks/batch") < paths.index("/productivity/tasks/{uid}")
+
+
+def test_the_project_batch_route_is_declared_before_the_uid_route() -> None:
+    """The declaration order is the guarantee; the test pins it."""
+    from genesis.api.routers.productivity import router as productivity_router
+
+    paths = [
+        route.path
+        for route in productivity_router.routes
+        if isinstance(route, APIRoute)
+        and "PATCH" in (route.methods or set())
+        and route.path.startswith("/productivity/projects")
+    ]
+    assert "/productivity/projects/batch" in paths
+    assert paths.index("/productivity/projects/batch") < paths.index("/productivity/projects/{uid}")
+
+
+def test_the_project_batch_route_follows_the_patch_convention(api_server: TestClient) -> None:
+    """The batch route patches like every other patch route."""
+    token = _login(api_server)
+    project = _create_project(client=api_server, token=token, description="Keep me")
+
+    # A body that omits a field leaves it alone.
+    patched = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={"items": [{"uid": project["uid"], "name": "Renamed"}]},
+        headers=_auth(token),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["items"][0]["name"] == "Renamed"
+    assert patched.json()["items"][0]["description"] == "Keep me"
+
+    # An explicit null clears the field.
+    cleared = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={"items": [{"uid": project["uid"], "description": None}]},
+        headers=_auth(token),
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["items"][0]["description"] is None
+
+    # An unknown key is a 422.
+    unknown = api_server.patch(
+        "/api/v1/productivity/projects/batch",
+        json={"items": [{"uid": project["uid"], "nope": 1}]},
+        headers=_auth(token),
+    )
+    assert unknown.status_code == 422
 
 
 def test_the_journal_period_route_reaches_the_period_handler(api_server: TestClient) -> None:

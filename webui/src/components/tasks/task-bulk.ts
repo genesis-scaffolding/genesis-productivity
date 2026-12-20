@@ -2,6 +2,15 @@ import type { TaskStatus, TaskUpdateBody } from "@/api/types";
 import { parseDateTimeInput, parseDayInput } from "@/lib/datetime";
 
 /**
+ * The summary of a batch outcome.
+ *
+ * It lives in the shared module, so every bar says the same thing
+ * (ADR-050). It is re-exported here for the callers that already
+ * know this module.
+ */
+export { summarizeBatch } from "@/components/bulk/bulk-summary";
+
+/**
  * The bulk actions of the task table.
  *
  * The identifiers are the actions the bulk bar offers. The payload
@@ -56,18 +65,6 @@ export function buildUnassignProjectItems(uids: string[]): Array<TaskBatchItem &
 /** The body of the batch delete. */
 export function buildDeleteBody(uids: string[]): { uids: string[] } {
   return { uids };
-}
-
-/**
- * The summary of a batch outcome.
- *
- * The batch is not atomic: the server applies the items in order and
- * reports the refused one per item. The summary is what the toast
- * says: "8 applied, 1 failed".
- */
-export function summarizeBatch(applied: number, errors: number): string {
-  if (errors === 0) return `${applied} applied`;
-  return `${applied} applied, ${errors} failed`;
 }
 
 // ---------------------------------------------------------------------------

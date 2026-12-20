@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
+import { LayoutProvider } from "@/providers/layout-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -75,9 +76,11 @@ function renderProjects(entry = "/projects") {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
-        <ToastProvider>
-          <Projects />
-        </ToastProvider>
+        <LayoutProvider>
+          <ToastProvider>
+            <Projects />
+          </ToastProvider>
+        </LayoutProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -118,6 +121,23 @@ describe("the projects page", () => {
     await waitFor(() => {
       expect(calls.some((url) => url.includes("status=in-progress"))).toBe(true);
     });
+  });
+
+  it("selects a project with a tap, and the bulk bar comes up", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderProjects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    // The projects are cards, and the card is the touch surface: a
+    // tap on the card's text selects the row.
+    await user.click(screen.getByText("Read the book"));
+
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions" })).toBeInTheDocument();
   });
 
   it("writes the default group into the URL, so the URL says what the list shows", async () => {

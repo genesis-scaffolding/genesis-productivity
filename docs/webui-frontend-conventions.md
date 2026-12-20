@@ -77,6 +77,9 @@ records too.
 
 The status filter of a list is a multi-select, and "every status" is
 a marker in the URL only (`status=all`). It never reaches the API.
+New list pages use the multi-select; the series page is the known
+single-select exception (`StatusFilterPanel`), and it keeps it until
+it is brought to parity.
 
 ## The provider rules
 

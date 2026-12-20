@@ -100,8 +100,10 @@ export interface StatusFilterListProps {
 /**
  * The status filter of a list, as a multi-select.
  *
- * The list shows one status or every status, so the panel is a list
- * of the statuses with the one that is on marked.
+ * Every status is a checkbox: ticking one adds it to the selection,
+ * unticking it takes it away, and the selection can hold several
+ * statuses at once. An empty selection means every status: the filter
+ * is off, and the list shows everything it can show.
  */
 export function StatusFilterList({ options, value, onChange }: StatusFilterListProps) {
   function toggle(option: string) {

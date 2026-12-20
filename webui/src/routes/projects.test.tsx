@@ -221,6 +221,48 @@ describe("the projects page", () => {
     });
   });
 
+  it("falls back to every status when the last status chip goes", async () => {
+    const calls = stubFetch();
+    stubDesktop();
+    renderProjects("/projects?status=in-progress");
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove the filter In progress" }));
+
+    // The last chip goes, so the selection is empty, which means
+    // every status: the URL says so, and no status filter goes out.
+    await waitFor(() => {
+      expect(screen.getByText(/\/projects\?/)).toHaveTextContent("status=all");
+    });
+    const call = calls.findLast((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+    expect(call).not.toContain("status=");
+  });
+
+  it("clears every filter, and says every status in the URL", async () => {
+    const calls = stubFetch();
+    stubDesktop();
+    renderProjects("/projects?status=in-progress&q=Reading");
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear all the filters" }));
+
+    // Every status, and no text filter.
+    await waitFor(() => {
+      expect(screen.getByText(/\/projects\?/)).toHaveTextContent("status=all");
+    });
+    expect(screen.getByText(/\/projects\?/)).not.toHaveTextContent("q=");
+    const call = calls.findLast((url) => url.startsWith("/api/v1/productivity/projects")) ?? "";
+    expect(call).not.toContain("status=");
+    expect(call).not.toContain("q=");
+  });
+
   it("writes the default group into the URL, so the URL says what the list shows", async () => {
     stubFetch();
     renderProjects();

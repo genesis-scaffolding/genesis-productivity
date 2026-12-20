@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { useStatistics } from "@/api/queries";
+import { useRefreshStatisticsOnSessionEnd, useStatistics } from "@/api/queries";
 import type { StatisticsPeriod } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { LogSessionDialog } from "@/components/LogSessionDialog";
@@ -75,6 +75,9 @@ export function Statistics() {
   const [searchParams, setSearchParams] = useSearchParams();
   const period = periodFromSearchParams(searchParams);
   const query = useStatistics(period);
+  // The rollup counts the completed sessions, so it follows a session
+  // that ends on the server. The running-session poll is the signal.
+  useRefreshStatisticsOnSessionEnd();
   const [logging, setLogging] = useState(false);
 
   const stats = query.data;

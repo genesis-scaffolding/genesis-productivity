@@ -147,6 +147,9 @@ function stubFetch() {
     if (url.startsWith("/api/v1/productivity/statistics")) {
       return jsonResponse(ROLLUP);
     }
+    if (url.startsWith("/api/v1/productivity/time_log/active")) {
+      return jsonResponse({ sessions: [], count: 0 });
+    }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);

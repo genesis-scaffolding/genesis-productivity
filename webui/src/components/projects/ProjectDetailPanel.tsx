@@ -92,8 +92,17 @@ export function ProjectDetailPanel({ project, backTo, tasks }: ProjectDetailPane
       // section carries its own action. The page's header does not
       // carry a second one: the page has one add task affordance of
       // its own, and it is the one that knows the project.
+      //
+      // It stays on the phone. It carries the project, and that is
+      // the whole point of it: the capture button in the bottom bar
+      // does not know the project.
       action: (
-        <AddTaskButton defaultProjectId={project.uid} variant="outline" size="sm" />
+        <AddTaskButton
+          defaultProjectId={project.uid}
+          variant="outline"
+          size="sm"
+          alwaysVisible
+        />
       ),
       content: tasks,
     },

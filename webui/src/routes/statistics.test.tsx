@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { queryKeys } from "@/api/keys";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { Statistics } from "./statistics";
@@ -147,6 +148,33 @@ function stubFetch() {
     if (url.startsWith("/api/v1/productivity/statistics")) {
       return jsonResponse(ROLLUP);
     }
+    if (url.startsWith("/api/v1/productivity/time_log/active")) {
+      return jsonResponse({ sessions: [], count: 0 });
+    }
+    return jsonResponse({ detail: "Not Found" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+/**
+ * A stub whose running list the test can change.
+ *
+ * The page follows a session that ends on the server, and the
+ * running-session poll is the signal. The stub answers that poll with
+ * a list the test controls.
+ */
+function stubRunningFetch(state: { sessions: Array<{ uid: string }> }) {
+  const calls: string[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.startsWith("/api/v1/productivity/statistics")) {
+      return jsonResponse(ROLLUP);
+    }
+    if (url.startsWith("/api/v1/productivity/time_log/active")) {
+      return jsonResponse({ sessions: state.sessions, count: state.sessions.length });
+    }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -161,7 +189,7 @@ function renderStatistics(entry = "/statistics") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
@@ -170,6 +198,7 @@ function renderStatistics(entry = "/statistics") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...result, client };
 }
 
 /** The value of the KPI card with this label. */
@@ -237,6 +266,38 @@ describe("the statistics page", () => {
     // The by-task table and the recent sessions.
     expect(screen.getAllByText("Write the report").length).toBeGreaterThan(0);
     expect(screen.getByText("Writing")).toBeInTheDocument();
+  });
+
+  /**
+   * The rollup follows a session that ends.
+   *
+   * The page reads the same statistics query as the focus page, so it
+   * follows the end of a session the same way: the running-session
+   * poll is the signal, and the rollup is refetched once.
+   */
+  it("refetches the rollup when a session leaves the running list", async () => {
+    const state = { sessions: [{ uid: "l-1" }] };
+    const calls = stubRunningFetch(state);
+    const { client } = renderStatistics();
+
+    await waitFor(() => {
+      expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(1);
+    });
+    // The poll has answered: the session is running.
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.timeLog.active)).toEqual({
+        sessions: [{ uid: "l-1" }],
+        count: 1,
+      });
+    });
+
+    // The server stopped the session: it is not running any more.
+    state.sessions = [];
+    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
+
+    await waitFor(() => {
+      expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(2);
+    });
   });
 
   it("draws the daily chart as SVG, without a canvas", async () => {

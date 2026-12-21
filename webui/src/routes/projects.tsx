@@ -7,7 +7,14 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
 import { ProjectTable } from "@/components/projects/ProjectTable";
 import { Button } from "@/components/ui/button";
-import { pageFromSearchParams, pageToOffset } from "@/lib/filters";
+import {
+  pageFromSearchParams,
+  pageToOffset,
+  STATUS_FILTER_ALL,
+  statusFilterFromSearchParams,
+  statusFilterToSearchParams,
+  type StatusFilter,
+} from "@/lib/filters";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
@@ -25,6 +32,13 @@ import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice }
 
 /** The page size of the list. */
 const PAGE_SIZE = DEFAULT_LIMIT;
+
+/**
+ * The statuses the list starts with: the two open ones.
+ *
+ * The closed projects are one click away, never in the way.
+ */
+const DEFAULT_STATUSES = ["needs-action", "in-progress"];
 
 /**
  * The column the rows are grouped by when the reader has not chosen.
@@ -50,7 +64,7 @@ export function Projects() {
   const params = searchParams;
   const [creating, setCreating] = useState(false);
 
-  const status = params.get("status") ?? "";
+  const status = statusFilterFromSearchParams(params);
   const q = params.get("q") ?? "";
   const page = pageFromSearchParams(params);
   const sort = sortFromSearchParams(params);
@@ -59,27 +73,37 @@ export function Projects() {
   const view = viewChoiceFromSearchParams(params) ?? "cards";
 
   const hasSort = params.getAll("sort").length > 0;
+  const hasStatus = params.has("status");
   const hasGroup = params.has("group");
 
-  // The URL always says what the list is showing: the default sort
-  // and the default group are written into it on the first render,
-  // with a replace, so the history keeps one entry.
+  // The URL always says what the list is showing: the default sort,
+  // the default status selection and the default group are written
+  // into it on the first render, with a replace, so the history keeps
+  // one entry.
+  const needsDefaults = !hasSort || !hasStatus || !hasGroup;
   useEffect(() => {
-    if (hasSort && hasGroup) return;
+    if (!needsDefaults) return;
     const next = new URLSearchParams(params);
     if (!hasSort) next.set("sort", `${DEFAULT_SORT[0]?.field}:${DEFAULT_SORT[0]?.direction}`);
-
+    if (!hasStatus) {
+      for (const value of DEFAULT_STATUSES) next.append("status", value);
+    }
     if (!hasGroup) next.set("group", DEFAULT_GROUP);
     setSearchParams(next, { replace: true });
-  }, [hasSort, hasGroup, params, setSearchParams]);
+  }, [needsDefaults, hasSort, hasStatus, hasGroup, params, setSearchParams]);
 
   const effectiveSort = hasSort ? sort : DEFAULT_SORT;
+  // The closed projects are out of the way until they are asked for.
+  const effectiveStatusFilter: StatusFilter = hasStatus
+    ? status
+    : { statuses: DEFAULT_STATUSES, all: false };
+  const effectiveStatus = effectiveStatusFilter.all ? undefined : effectiveStatusFilter.statuses;
 
   const query = useProjectList({
     limit: PAGE_SIZE,
     offset: pageToOffset(page, PAGE_SIZE),
     sort: effectiveSort,
-    status: status === "" ? undefined : [status],
+    status: effectiveStatus,
     q: q === "" ? undefined : q,
   });
 
@@ -103,10 +127,25 @@ export function Projects() {
     setSearchParams(next);
   }
 
-  function setStatus(next: string) {
+  function setStatus(next: StatusFilter) {
     writeParams((params) => {
-      if (next === "") params.delete("status");
-      else params.set("status", next);
+      params.delete("status");
+      for (const [key, value] of statusFilterToSearchParams(next)) params.append(key, value);
+    });
+  }
+
+  /**
+   * Every filter goes.
+   *
+   * Every status is shown again, and the text filter with it, in one
+   * write: the tasks page does the same, so the two surfaces read
+   * alike.
+   */
+  function clearFilters() {
+    writeParams((params) => {
+      params.delete("q");
+      params.delete("status");
+      params.append("status", STATUS_FILTER_ALL);
     });
   }
 
@@ -176,7 +215,8 @@ export function Projects() {
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
         search={{ value: q, onCommit: onSearch, placeholder: "Name or description" }}
-        statusFilter={{ value: status, onChange: setStatus }}
+        statusFilter={{ value: effectiveStatusFilter, onChange: setStatus }}
+        onClearFilters={clearFilters}
         selectable
       />
 

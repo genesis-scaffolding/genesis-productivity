@@ -26,8 +26,8 @@ export interface AddTaskButtonProps {
    *
    * The page level buttons hide on the phone, because the capture
    * button in the bottom bar does the adding there. A button that
-   * carries a context (the day it was pressed on) stays: that
-   * context is the whole point of it.
+   * carries a context (the day it was pressed on, the project it
+   * goes into) stays: that context is the whole point of it.
    */
   alwaysVisible?: boolean;
   /** The classes of the button. */

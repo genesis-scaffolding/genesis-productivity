@@ -182,6 +182,24 @@ describe("the add task button", () => {
     expect(link.getAttribute("href")).toBe("/tasks/new?returnTo=%2Ftasks");
   });
 
+  it("keeps the button on the phone when it is always visible", () => {
+    stubViewport(false);
+    stubFetch();
+    renderButton("/tasks", { alwaysVisible: true });
+
+    const link = screen.getByRole("link", { name: "Add task" });
+    expect(link.className.split(/\s+/)).not.toContain("hidden");
+  });
+
+  it("hides the button on the phone by default", () => {
+    stubViewport(false);
+    stubFetch();
+    renderButton();
+
+    const link = screen.getByRole("link", { name: "Add task" });
+    expect(link.className.split(/\s+/)).toContain("hidden");
+  });
+
   it("links to the page, with the assigned day and the scheduled moment", () => {
     stubViewport(false);
     stubFetch();

@@ -1,12 +1,31 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Trash2, X } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MD_UP, useMediaQuery } from "@/hooks/use-media-query";
 import { useLayout } from "@/providers/layout-provider";
 import { cn } from "@/lib/utils";
+import {
+  BulkFieldControl,
+  BulkFieldGroup,
+  emptyBulkFieldState,
+  type BulkFieldState,
+} from "./BulkField";
+import {
+  bulkDraftsHaveError,
+  bulkPayload,
+  type BulkActionDescriptor,
+  type BulkDeleteAction,
+  type BulkFieldDraft,
+  type BulkFieldValue,
+  type BulkPayload,
+  type BulkSetAction,
+} from "./bulk-action";
 
 /**
  * One selected row, as the bar names it.
@@ -16,28 +35,6 @@ export interface BulkBarItem {
   id: string;
   /** The name of the row. */
   label: string;
-}
-
-/**
- * What the surface needs to know about the selection.
- */
-export interface BulkBarSurfaceContext {
-  /** The surface is open. */
-  open: boolean;
-  /** The surface was opened or closed. */
-  onOpenChange: (open: boolean) => void;
-  /** The number of the selected rows. */
-  count: number;
-  /** The number of the selected rows that are not on the current page. */
-  offPage: number;
-  /**
-   * The session counter.
-   *
-   * The surface is a new session every time it opens: the step and
-   * the drafts of the last session are gone. The counter is the
-   * session's name, and the key of the surface.
-   */
-  session: number;
 }
 
 /**
@@ -51,78 +48,86 @@ export interface BulkBarSurfaceContext {
  * - on the phone it is two rows - the count, the list of the
  *   selected rows and the clear button on the first row, and one
  *   full-width "Actions" button on the second. The button opens the
- *   action surface, a bottom sheet, where every action is a
- *   full-width row of 48 pixels. Nothing is hidden behind a
- *   horizontal scroller;
+ *   form, a bottom sheet, where every action is a field. Nothing is
+ *   hidden behind a horizontal scroller;
  * - on the desktop it is one row: the count, the list, the inline
- *   fast path - the one-click selects - and an "Actions" button that
- *   opens the same surface as a centred dialog.
+ *   fast path - the one-click controls - and an "Actions" button that
+ *   opens the same form as a centred dialog.
  *
  * A bulk action applies to **every selected row**, including the
  * ones that are not on the current page: the bar says how many of
- * them are off the page, and the surface says how many the action
- * reaches.
+ * them are off the page.
  *
- * The bar knows nothing about tasks or projects: the list fills it
- * with the rows to name, the fast path and the surface (ADR-050).
+ * The bar knows nothing about tasks or projects: the caller hands it
+ * the action descriptors and the apply, and the bar draws them
+ * (ADR-050).
  */
 export interface BulkBarProps {
-  /** The selected row ids. */
+  /** The selected row ids. The count comes from them. */
   selectedIds: ReadonlySet<string>;
-  /** The selected rows, for the list in the popover. */
+  /** The selected rows, named in the "Show" popover. */
   items: BulkBarItem[];
-  /** The uids of the rows on the current page. */
+  /** The ids of the rows on the current page. The bar marks the rows that are not. */
   visibleIds: ReadonlySet<string>;
+  /** The number of the selected rows that are not on the current page. The caller counts them. */
+  offPageCount: number;
   /** The noun of the rows: "task" or "project". */
-  noun: string;
+  entityName: string;
+  /** The actions the bar offers. */
+  actions: BulkActionDescriptor[];
   /**
-   * The inline fast path.
+   * The form's Apply, and the fast action's immediate apply.
    *
-   * It is shown on the desktop only: on the phone every action is
-   * behind the "Actions" button and the sheet.
+   * One call, one request for the whole selection. The promise
+   * answers true when the change was applied: the surface closes and
+   * the selection is cleared. It answers false when the write was
+   * refused: the surface stays open, the draft stays, and the
+   * selection stays.
    */
-  fastPath?: ReactNode;
-  /**
-   * The action surface.
-   *
-   * The bar owns the surface's open state and the session counter,
-   * and the list fills it with its own surface.
-   */
-  renderSurface: (context: BulkBarSurfaceContext) => ReactNode;
+  onApply: (payload: BulkPayload, ids: string[]) => boolean | Promise<boolean>;
   /** The selection is cleared. */
   onClear: () => void;
 }
+
+/** The id of the form. The Apply button is outside it and submits it. */
+const FORM_ID = "bulk-form";
 
 export function BulkBar({
   selectedIds,
   items,
   visibleIds,
-  noun,
-  fastPath,
-  renderSurface,
+  offPageCount,
+  entityName,
+  actions,
+  onApply,
   onClear,
 }: BulkBarProps) {
   const isDesktop = useMediaQuery(MD_UP);
   const { setBulkSelectionActive, sidebarCollapsed } = useLayout();
   const [surfaceOpen, setSurfaceOpen] = useState(false);
-  // The surface is a new session every time it opens: the step and
-  // the drafts of the last session are gone. The counter is the
-  // session's name, and the key of the surface.
-  const [surfaceSession, setSurfaceSession] = useState(0);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // The drafts of the form, by field id. The bar owns them and
+  // resets them when the surface closes.
+  const [formStates, setFormStates] = useState<Record<string, BulkFieldState>>({});
+  // The states of the fast controls, by field id. They are their own
+  // states: a fast action applies alone and never carries the form's
+  // draft.
+  const [fastStates, setFastStates] = useState<Record<string, BulkFieldState>>({});
 
   const count = selectedIds.size;
-  const offPage = [...selectedIds].filter((uid) => !visibleIds.has(uid)).length;
+  const setActions = actions.filter((action): action is BulkSetAction => action.type !== "delete");
+  const deleteAction = actions.find((action): action is BulkDeleteAction => action.type === "delete");
 
-  /**
-   * The surface opens.
-   *
-   * The session counter goes up, so the surface is mounted afresh:
-   * the steps and the drafts of the last session are gone.
-   */
-  function openSurface() {
-    setSurfaceSession((session) => session + 1);
-    setSurfaceOpen(true);
+  /** The drafts of the form, by field id. */
+  const drafts: Record<string, BulkFieldDraft> = {};
+  for (const action of setActions) {
+    for (const field of action.fields) {
+      drafts[field.id] = formStates[field.id]?.draft ?? { kind: "untouched" };
+    }
   }
+  const payload = bulkPayload(drafts);
+  const canApply = Object.keys(payload).length > 0 && !bulkDraftsHaveError(drafts) && !busy;
 
   /**
    * The bar takes the bottom of the phone.
@@ -137,6 +142,77 @@ export function BulkBar({
     setBulkSelectionActive(true);
     return () => setBulkSelectionActive(false);
   }, [count, setBulkSelectionActive]);
+
+  /**
+   * The surface closes.
+   *
+   * The drafts go with it: the next session starts from a clean form.
+   * The selection stays: the reader closed the form, they did not
+   * throw the selection away.
+   */
+  function closeSurface() {
+    setSurfaceOpen(false);
+    setFormStates({});
+  }
+
+  /**
+   * The form's Apply.
+   *
+   * One call, one request for the whole selection. A refusal leaves
+   * the surface open and the draft in it, so the reader can change
+   * the change and try again.
+   */
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canApply) return;
+    setBusy(true);
+    try {
+      const applied = await onApply(payload, [...selectedIds]);
+      if (!applied) return;
+      closeSurface();
+      onClear();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * A fast action applies.
+   *
+   * It applies alone: its payload carries its own field and never
+   * the form's draft. The control goes back to its placeholder
+   * afterwards, so the same value can be picked again.
+   */
+  async function applyFast(fieldId: string, value: BulkFieldValue) {
+    setBusy(true);
+    try {
+      const applied = await onApply({ [fieldId]: value }, [...selectedIds]);
+      setFastStates((states) => ({ ...states, [fieldId]: emptyBulkFieldState() }));
+      if (applied) onClear();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * The delete.
+   *
+   * It is its own request and its own confirmation. When it worked,
+   * the surface closes and the selection goes with the rows.
+   */
+  async function confirmDelete() {
+    if (!deleteAction) return;
+    setBusy(true);
+    try {
+      const deleted = await deleteAction.onDelete([...selectedIds]);
+      if (!deleted) return;
+      setConfirmOpen(false);
+      closeSurface();
+      onClear();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (count === 0) return null;
 
@@ -161,12 +237,110 @@ export function BulkBar({
           </ul>
           {items.length < count ? (
             <p className="pt-2 text-label text-ink-muted">
-              {count - items.length} of the selected {noun}s could not be read.
+              {count - items.length} of the selected {entityName}s could not be read.
             </p>
           ) : null}
         </ScrollArea>
       </PopoverContent>
     </Popover>
+  );
+
+  /** The fast controls of the desktop: one per fast action. */
+  const fastControls = setActions
+    .filter((action) => action.fast === true && action.fields.length === 1)
+    .map((action) => {
+      const field = action.fields[0];
+      if (!field) return null;
+      return (
+        <div key={action.id} className="w-40 shrink-0">
+          <BulkFieldControl
+            field={field}
+            state={fastStates[field.id] ?? emptyBulkFieldState()}
+            disabled={busy}
+            fast
+            placeholder={action.label}
+            ariaLabel={`Set the ${field.label.toLowerCase()} of the selected ${entityName}s`}
+            onChange={(state) => {
+              setFastStates((states) => ({ ...states, [field.id]: state }));
+              if (state.draft.kind !== "set") return;
+              void applyFast(field.id, state.draft.value);
+            }}
+          />
+        </div>
+      );
+    });
+
+  /** The body of the surface: the fields of the form. */
+  const formBody = (
+    <div className="min-h-0 max-h-[60vh] flex-1 overflow-y-auto px-4 py-3">
+      {setActions.map((action) => (
+        <fieldset key={action.id} className="space-y-3" data-bulk-action={action.id}>
+          <legend className="text-lead font-medium text-ink">{action.label}</legend>
+          {action.hint ? <p className="text-label text-ink-muted">{action.hint}</p> : null}
+          {action.fields.map((field) => (
+            <BulkFieldGroup
+              key={field.id}
+              field={field}
+              state={formStates[field.id] ?? emptyBulkFieldState()}
+              disabled={busy}
+              idPrefix="bulk-form"
+              onChange={(state) => setFormStates((states) => ({ ...states, [field.id]: state }))}
+            />
+          ))}
+        </fieldset>
+      ))}
+
+      {deleteAction ? (
+        <div className="space-y-2 border-t border-line pt-4">
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-12 w-full md:h-8 md:w-auto"
+            onClick={() => setConfirmOpen(true)}
+          >
+            {bulkActionIcon(deleteAction)}
+            {deleteAction.label}
+          </Button>
+          {deleteAction.hint ? <p className="text-label text-ink-muted">{deleteAction.hint}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  /** The foot of the surface: the buttons that send and cancel. */
+  const formFooter = (
+    <div className="flex flex-col gap-2 border-t border-line p-4 md:flex-row md:justify-end">
+      <Button
+        type="button"
+        variant="outline"
+        className="h-12 w-full md:h-8 md:w-auto"
+        onClick={closeSurface}
+      >
+        Cancel
+      </Button>
+      <Button type="submit" className="h-12 w-full md:h-8 md:w-auto" disabled={!canApply}>
+        {busy ? "Working..." : `Apply to ${count} ${entityName}${count === 1 ? "" : "s"}`}
+      </Button>
+    </div>
+  );
+
+  /**
+   * The form of the surface.
+   *
+   * It is one form and one Apply: the fields of every action are in
+   * it, and the payload of the Apply carries the ones the reader
+   * touched.
+   */
+  const form = (
+    <form
+      id={FORM_ID}
+      data-bulk-form=""
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={submit}
+    >
+      {formBody}
+      {formFooter}
+    </form>
   );
 
   return (
@@ -186,22 +360,22 @@ export function BulkBar({
         >
           {/* The bar's row lines up with the content column, so the
               count sits where the content starts. */}
-          <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 sm:max-w-6xl sm:px-6 lg:px-8 2xl:max-w-7xl">
+          <div data-bulk-row="main" className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 sm:max-w-6xl sm:px-6 lg:px-8 2xl:max-w-7xl">
             <span className="shrink-0 text-body font-medium text-ink">{count} selected</span>
-            {offPage > 0 ? (
-              <span className="shrink-0 text-body text-ink-muted">{offPage} not on this page</span>
+            {offPageCount > 0 ? (
+              <span className="shrink-0 text-body text-ink-muted">{offPageCount} not on this page</span>
             ) : null}
 
             {showList}
 
-            {fastPath}
+            {fastControls}
 
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="shrink-0"
-              onClick={openSurface}
+              onClick={() => setSurfaceOpen(true)}
             >
               Actions
             </Button>
@@ -219,13 +393,13 @@ export function BulkBar({
           className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-2">
-            <div className="flex items-center gap-2">
+            <div data-bulk-row="count" className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
                 {count} selected
               </span>
-              {offPage > 0 ? (
+              {offPageCount > 0 ? (
                 <span className="min-w-0 truncate text-body text-ink-muted">
-                  {offPage} not on this page
+                  {offPageCount} not on this page
                 </span>
               ) : null}
 
@@ -246,8 +420,9 @@ export function BulkBar({
             <Button
               type="button"
               variant="outline"
+              data-bulk-row="actions"
               className="h-12 w-full"
-              onClick={openSurface}
+              onClick={() => setSurfaceOpen(true)}
             >
               Actions
             </Button>
@@ -255,13 +430,50 @@ export function BulkBar({
         </div>
       )}
 
-      {renderSurface({
-        open: surfaceOpen,
-        onOpenChange: setSurfaceOpen,
-        count,
-        offPage,
-        session: surfaceSession,
-      })}
+      {isDesktop ? (
+        <Dialog open={surfaceOpen} onOpenChange={setSurfaceOpen}>
+          <DialogContent className="gap-0 p-0 sm:max-w-md">
+            <DialogHeader className="gap-1 border-b border-line p-4">
+              <DialogTitle>Bulk actions</DialogTitle>
+            </DialogHeader>
+            {form}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <Sheet open={surfaceOpen} onOpenChange={setSurfaceOpen}>
+          <SheetContent
+            side="bottom"
+            className="max-h-[85vh] gap-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          >
+            <SheetHeader className="gap-1 border-b border-line p-4">
+              <SheetTitle>Bulk actions</SheetTitle>
+            </SheetHeader>
+            {form}
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {deleteAction ? (
+        <ConfirmDialog
+          open={confirmOpen}
+          title={`Delete ${count} ${entityName}${count === 1 ? "" : "s"}?`}
+          description={`The ${entityName}s are deleted. This cannot be undone.`}
+          confirmLabel="Delete"
+          busy={busy}
+          onConfirm={() => void confirmDelete()}
+          onOpenChange={setConfirmOpen}
+        />
+      ) : null}
     </>
   );
+}
+
+/**
+ * The icon of an action.
+ *
+ * The descriptors carry their own icon; the delete action falls back
+ * to the house one, so the destructive button always looks like one.
+ */
+function bulkActionIcon(action: BulkActionDescriptor): ReactNode {
+  return action.icon ?? (action.type === "delete" ? <Trash2 aria-hidden="true" className="size-4" /> : null);
 }

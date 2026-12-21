@@ -1,39 +1,89 @@
-import type { ProjectStatus } from "@/api/types";
+import type { ProjectStatus, ProjectUpdateBody } from "@/api/types";
+import type { BulkActionDescriptor, BulkPayload } from "@/components/bulk/bulk-action";
+import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 
 /**
  * The bulk actions of the project table.
  *
- * The identifiers are the actions the bulk bar offers. The payload
- * builders are pure functions, so the shape of every bulk request is
- * unit tested without a browser.
+ * The action set is data: an action is a descriptor, and the shared
+ * bar draws the descriptors (ADR-050). The payload builder is a pure
+ * function, so the shape of every bulk request is unit tested
+ * without a browser.
  *
- * The union is where the next action goes: "delete", "deadline",
- * "tags".
+ * The projects page has no delete: there is no
+ * `DELETE /api/v1/productivity/projects/batch` route, and adding one
+ * is API work of its own.
  */
-export type ProjectBulkActionId = "status";
-
-/** One item of a batch update. */
-export interface ProjectBatchItem {
-  uid: string;
+export function projectActions(): BulkActionDescriptor[] {
+  return [
+    {
+      id: "status",
+      type: "status",
+      label: "Set the status",
+      hint: "Needs action, in progress, completed or canceled. Completed and canceled take the project's open tasks with them.",
+      fast: true,
+      fields: [
+        {
+          id: "status",
+          kind: "status",
+          label: "Status",
+          options: PROJECT_STATUSES.map((status) => ({ value: status, label: statusLabel(status) })),
+        },
+      ],
+    },
+    {
+      id: "deadline",
+      type: "date",
+      label: "Set the deadline",
+      hint: "The end of the day the project is due.",
+      fields: [
+        {
+          id: "deadline",
+          kind: "date",
+          label: "Deadline",
+          hint: "A day, for example 2026-12-08.",
+        },
+      ],
+    },
+  ];
 }
 
 /**
- * The payload of the "set the status" action.
+ * The patch of the touched fields.
  *
- * One request carries every selected project: the items are the same
- * shape the single-item patch uses.
+ * Only the touched fields are in the patch: a field the reader did
+ * not touch is absent, so the server does not patch it. A cleared
+ * field carries an explicit `null`, never a `clear_*` flag: the flags
+ * are retired (ADR-038, convention P).
  */
-export function buildProjectStatusItems(
+export function projectPatch(payload: BulkPayload): ProjectUpdateBody {
+  const patch: ProjectUpdateBody = {};
+
+  const status = payload.status;
+  if (status?.kind === "status") {
+    // The descriptor offers the project's statuses and nothing else,
+    // so the value is one of them.
+    patch.status = status.value as ProjectStatus;
+  }
+
+  const deadline = payload.deadline;
+  if (deadline?.kind === "date") {
+    patch.deadline = deadline.value;
+  }
+
+  return patch;
+}
+
+/**
+ * The items of a batch update.
+ *
+ * One request carries every selected project, and every item carries
+ * the same patch: the fields the reader touched and nothing else.
+ */
+export function projectBatchItems(
   uids: string[],
-  status: ProjectStatus,
-): Array<ProjectBatchItem & { status: ProjectStatus }> {
-  return uids.map((uid) => ({ uid, status }));
+  payload: BulkPayload,
+): Array<ProjectUpdateBody & { uid: string }> {
+  const patch = projectPatch(payload);
+  return uids.map((uid) => ({ uid, ...patch }));
 }
-
-/**
- * What the user chose in the bulk surface.
- *
- * The surface is presentational: it collects the choice and reports
- * it, and the bar turns it into a request.
- */
-export type ProjectBulkChoice = { kind: "status"; status: ProjectStatus };

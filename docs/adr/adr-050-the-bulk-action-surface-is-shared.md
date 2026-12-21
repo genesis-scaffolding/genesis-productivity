@@ -7,13 +7,7 @@ tap more rows to extend the selection, and a bar fixed to the bottom
 of the screen offers the actions. The bar has two layouts (one row
 with an inline fast path on the desktop, two rows and an action
 surface on the phone), and the surface is a bottom sheet on the phone
-and a centred dialog on the desktop. The pattern is implemented in
-three places:
-
-- `webui/src/components/tasks/TaskBulkBar.tsx` — the bar;
-- `webui/src/components/tasks/TaskBulkSheet.tsx` — the surface;
-- `webui/src/components/tasks/task-bulk.ts` — the action ids and the
-  pure payload builders.
+and a centred dialog on the desktop.
 
 The projects page has the same need and none of the machinery.
 Changing a project's status today means: the row's menu, Edit, scroll
@@ -34,8 +28,9 @@ Two ways to bring the pattern across:
 2. **Share it.** One generic bar and one generic surface, and each
    list supplies what is specific to it: the actions it offers, the
    payload each action sends, and the words it uses. The task list
-   keeps its actions (status, assign a project, dates, unassign,
-   delete) and the project list gets its own (status first).
+   keeps its actions (status, project, deadline, assigned date,
+   appointment, delete) and the project list gets its own (status and
+   deadline).
 
 The second is what the rest of the SPA already does. `ListTable` is
 "not a task list and not a project list", `DataTable` owns the
@@ -46,12 +41,25 @@ one task-specific copy of a generic idea is the odd one out.
 The backend has the same shape. The tasks page sends one request for
 the whole selection: `PATCH /api/v1/productivity/tasks/batch`. ADR-036
 decided that route because the agent CLI used to loop over the items
-with one request each, and the loop was slow. The projects API has
-no batch route: `PATCH /api/v1/productivity/projects/{uid}` is the
-only write. A bulk action on the projects page therefore has no route
-to call, and the browser would have to send one request per selected
-project - the loop ADR-036 removed, back again, in the browser and
-over HTTP.
+with one request each, and the loop was slow. The projects API has a
+batch route of its own now: `PATCH /api/v1/productivity/projects/batch`.
+A bulk action is one request for the whole selection, and the browser
+never loops.
+
+The first cut of this decision put a **wizard** in the surface: a
+menu of the actions, a step per action, a back arrow, and a step's
+own apply. It was tried on the tasks page and it was rejected. The
+reader has to walk into an action, come back out, and repeat it for
+every field they want to change; the steps hide the other actions
+while one of them is open; and the phone's surface is a sheet that
+the reader has to scroll to find the apply. A bulk action is one
+change to many rows, and the reader's intent is usually one payload
+with several fields in it: a status and a deadline, a project and an
+assigned date. The wizard asks for that intent one field at a time.
+
+So the surface is a **form**: every action's fields are in it, one
+apply sends them all, and the payload of the apply is the fields the
+reader touched.
 
 ## Decision
 
@@ -60,56 +68,91 @@ send every bulk action as one request to the API.
 
 ### 1. One surface, many lists
 
-The bar and the action surface move to `webui/src/components/bulk/`,
-and they know nothing about tasks or projects:
+The bar and the surface move to `webui/src/components/bulk/`, and
+they know nothing about tasks or projects:
 
+- `bulk-action.ts` owns the contract: the action descriptors, the
+  field kinds, the value types, the payload and the two pure
+  helpers that turn the drafts of a form into a payload;
 - `BulkBar.tsx` owns the two layouts, the count, the "not on this
-  page" count, the list of the selected rows, the clear button and
-  the session counter that remounts the surface;
-- `BulkSurface.tsx` owns the placement (a bottom sheet on the phone, a
-  centred dialog on the desktop), the header, the scrolling body and
-  the footer;
-- `BulkActionList.tsx` owns the menu of the actions: a full-width row
-  of 48 pixels per action, never behind a scroller.
+  page" count, the list of the selected rows, the clear button, the
+  fast controls, the form and the delete confirmation;
+- `BulkField.tsx` owns the field widgets: the select of the status
+  and the project, the day input, the datetime input with its
+  duration, and the clear button that sends the explicit null.
 
 A list supplies three things:
 
-- the **action registry**: the actions it offers, each with an id, a
-  label, a hint and an icon;
-- the **payload builder** of each action: a pure function from the
-  selection to the request body, unit tested without a browser;
-- the **choice**: what the surface reports when the reader applies an
-  action.
+- the **action descriptors**: the actions it offers, each with an id,
+  a type, a label, a hint and its fields;
+- the **payload builder**: a pure function from the payload to the
+  request body, unit tested without a browser;
+- the **apply**: the request, the toast and the refusal.
 
-The task list keeps `components/tasks/task-bulk.ts` and
-`TaskBulkSheet.tsx`; the project list gets `components/projects/
-project-bulk.ts` and `ProjectBulkSheet.tsx`. Both render the shared
-bar and the shared surface.
+The caller renders `<BulkBar ... />` and nothing else: there is no
+factory, no render prop and no surface component for the caller to
+know about.
 
-### 2. The menu of a surface is data; the step bodies are the list's own
+### 2. The surface is a form, not a wizard
 
-The **menu** of a surface is generated from the action registry: an
-entry is an id, a label, a hint and an icon, and the shared
-`BulkActionList` draws the rows. A new action is a registry entry
-and a payload builder; it is not a new bar and it is not a new
-surface.
+The surface is one `<form>` with one Apply. There is no menu, no step
+and no back arrow.
 
-The **step behind an action** is the list's own code, and it stays
-there for now. The shapes a step takes are known:
+- Every set action is a group in the form: its label is the title of
+  the group, its fields are the group's fields.
+- Every field is a proper field: a label, a control, a hint and an
+  error. The control is picked by the kind of the field: a `Select`
+  for the status and the project, an `Input` of type `date` for a
+  day, an `Input` of type `datetime-local` with a number input for
+  the appointment.
+- The Apply is disabled when nothing was touched, or when a field
+  carries an error the reader has to fix.
+- The Apply sends one request for the whole selection, including the
+  rows that are not on the current page.
 
-- a **choice**: a list of options the reader picks one of (the
-  status, a project, a tag);
-- a **confirmation**: a sentence and an apply button (the delete);
-- a **custom body**: the list renders the body itself (the task
-  dates panel).
+A **fast** action has its control on the desktop bar as well: the
+reader picks a value and the change is applied at once, with no
+Apply and no surface. The fast control is the same widget the form
+uses, without the label and the hint, and it is not on the phone:
+the phone's bar has two rows and no room for it, and a breakpoint
+never removes a capability. The fast action's field is in the form
+too, so the phone reaches it.
 
-The shared surface offers the three shapes as building blocks - the
-choice rows, the action rows and a slot for a body the list renders
-- and a surface composes them in its own step code. Making the
-step bodies themselves a data structure is a later change, and it is
-not needed for the next action: the shape is already there.
+### 3. The payload is keyed by the field id, and the caller owns the wire
 
-### 3. One action, one request
+The bar is entity-agnostic: it does not know that a deadline is
+`hard_deadline_date` and an assigned date is `assigned_date`. The
+payload is a flat map keyed by the field id ("status", "project",
+"deadline", "assigned-date", "appointment"), and the caller's pure
+builder turns it into the wire body.
+
+The three states of a field are three different things (ADR-038,
+convention P):
+
+- the reader did not touch the field: the field id is **absent** from
+  the payload, and the wire key is absent from the patch. "Leave
+  unchanged";
+- the reader chose the explicit unset (the project field's "No
+  project") or pressed the clear button: the value is `null`, and the
+  wire key carries an explicit `null`. "Clear";
+- the reader chose a value: the wire key carries the value.
+
+A `null` never means "leave unchanged", and a `clear_*` flag is never
+sent.
+
+### 4. The delete asks first, and it is its own request
+
+The delete is the destructive zone at the bottom of the form. It is
+not a patch, so it is not the form's Apply: it has its own request
+(`DELETE /api/v1/productivity/tasks/batch`) and it goes through the
+house `ConfirmDialog`, the one confirmation every destructive action
+in the SPA asks for.
+
+The projects page has no delete: there is no
+`DELETE /api/v1/productivity/projects/batch` route, and adding one is
+API work of its own.
+
+### 5. One action, one request
 
 A bulk action is one request for the whole selection, and the request
 carries every selected row, including the ones that are not on the
@@ -120,9 +163,11 @@ Every entity that offers a bulk write has a batch route, on the
 model of `PATCH /api/v1/productivity/tasks/batch` (ADR-036 section
 5): the items are applied in order, the first failing item stops the
 batch and is reported, the items applied before it stay applied, and
-the batch is not atomic.
+the batch is not atomic. A refusal leaves the surface open, so the
+reader can change the change and try again, and it leaves the
+selection alone, so the refused row is still there to be looked at.
 
-### 4. The batch route is declared before the row route
+### 6. The batch route is declared before the row route
 
 A literal path declared after a `{uid}` path is read as the uid of a
 row named "batch" (ADR-038, the route-ordering rule). Every batch
@@ -132,39 +177,50 @@ route is declared before the route it would shadow.
 
 Proposed
 
+Amended in place on 2026-12-21 (the rework of the bulk surface, task
+`t-axbym0`): the surface is a form and not a wizard, the payload is
+keyed by the field id, and the fast action's field is in the form as
+well. The decision was never accepted, so it is amended and not
+superseded.
+
 ## Consequences
 
 Positive:
 
 - One implementation of the bulk pattern. The two layouts, the
   placements, the 48 pixel targets, the wording of the counts and the
-  session reset of the surface are decided once.
-- The next bulk action is small. A status action on the projects page
-  is a registry entry and a payload builder; the next one after that
-  is the same.
+  form are decided once.
+- The next bulk action is small. A deadline action on the projects
+  page is a descriptor and a patch builder; the next one after that is
+  the same.
 - The bar and the surface are testable once, for every list.
 - One request per bulk action, on the projects page as on the tasks
   page. The browser does not loop.
+- One apply for the fields the reader wants to change together, and
+  one request that carries them all.
 - The batch route is on the API, so the agent extension can use it too
   (ADR-036's reason for the task batch).
 
 Negative:
 
 - The tasks page is touched. The extraction is a move, and the task
-  tests (`TaskBulkBar.test.tsx`, `TaskBulkSheet.test.tsx`,
-  `task-bulk.test.ts`) are the net under it, but the change is not
-  free.
+  tests (`TaskBulkBar.test.tsx`, `task-bulk.test.ts`) are the net
+  under it, but the change is not free.
 - The shared surface is a piece of abstraction. It pays for itself
   when the second list uses it, and the projects page is the second
   list.
 - A batch route is a public contract. Once the agent extension knows
   about `PATCH /api/v1/productivity/projects/batch`, it is there to
   stay.
+- The fast control is one tap away from everything else, so it cannot
+  carry a clear: the fast copy of a field has no clear button, and
+  the project action is never fast for the same reason.
 
 Neutral:
 
 - The selection stays where it is: local state in the list, or the
-  caller's when a page draws more than one list.
+  caller's when a page draws more than one list. A successful apply
+  clears it.
 - The project status change keeps its cascade to the project's open
   tasks (ADR-022). The bulk action is not a different rule, it is the
   same rule applied to many projects at once.

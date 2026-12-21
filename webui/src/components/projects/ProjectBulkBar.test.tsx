@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,11 +9,10 @@ import { ToastProvider } from "@/providers/toast-provider";
 import { ProjectBulkBar } from "./ProjectBulkBar";
 
 /**
- * The project's bulk bar.
+ * The bulk bar of the projects.
  *
- * The phone's bar is two rows and the actions live in a bottom
- * sheet; the desktop's bar is one row and keeps the inline status
- * select as its fast path.
+ * The bar itself is the shared one (ADR-050); what is the project's
+ * own is the action set, the payload, the request and the toast.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -53,6 +52,7 @@ function renderBar(answer?: unknown) {
             selectedIds={new Set(["p-1", "p-2"])}
             selectedProjects={[]}
             visibleIds={new Set(["p-1"])}
+            offPageCount={1}
             onClear={onClear}
           />
         </ToastProvider>
@@ -89,13 +89,24 @@ describe("the project's bulk bar on the phone", () => {
     expect(screen.queryByLabelText("Set the status of the selected projects")).toBeNull();
   });
 
-  it("opens the action surface, where the status action is a row of its own", async () => {
+  it("opens the surface, where the status and the deadline are fields", async () => {
     const user = userEvent.setup();
     renderBar();
 
     await user.click(screen.getByRole("button", { name: "Actions" }));
 
-    expect(await screen.findByText("Set the status")).toBeInTheDocument();
+    expect(await screen.findByText("Bulk actions")).toBeInTheDocument();
+    expect(screen.getByLabelText("Status")).toBeInTheDocument();
+    expect(screen.getByLabelText("Deadline")).toBeInTheDocument();
+  });
+
+  it("offers no delete: there is no batch delete route for the projects", async () => {
+    const user = userEvent.setup();
+    renderBar();
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+
+    expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
   });
 });
 
@@ -116,8 +127,8 @@ describe("the refusal of a project", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Actions" }));
-    await user.click(await screen.findByRole("button", { name: /Set the status/ }));
-    await user.click(screen.getByText("In progress"));
+    await user.click(screen.getByLabelText("Status"));
+    await user.click(screen.getByRole("option", { name: "In progress" }));
     await user.click(screen.getByRole("button", { name: "Apply to 2 projects" }));
 
     // The toast names the refused project.
@@ -126,7 +137,7 @@ describe("the refusal of a project", () => {
 
     // The surface stays open, so the choice can be changed and the
     // apply retried.
-    expect(document.querySelector("[data-slot='sheet-content']")).not.toBeNull();
+    expect(document.querySelector("[data-bulk-form]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Apply to 2 projects" })).toBeInTheDocument();
 
     // The selection stays: the refused project is still selected.
@@ -163,6 +174,42 @@ describe("the project's bulk bar on the desktop", () => {
       items: [
         { uid: "p-1", status: "completed" },
         { uid: "p-2", status: "completed" },
+      ],
+    });
+  });
+});
+
+/**
+ * The form's Apply.
+ *
+ * One Apply is one request, and the request carries every field the
+ * reader touched.
+ */
+describe("the form's apply", () => {
+  it("sends one request with the merged patch", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = renderBar();
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+
+    await user.click(screen.getByLabelText("Status"));
+    await user.click(screen.getByRole("option", { name: "Completed" }));
+
+    fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2026-12-08" } });
+
+    await user.click(screen.getByRole("button", { name: "Apply to 2 projects" }));
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe("/api/v1/productivity/projects/batch");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      items: [
+        { uid: "p-1", status: "completed", deadline: "2026-12-08" },
+        { uid: "p-2", status: "completed", deadline: "2026-12-08" },
       ],
     });
   });

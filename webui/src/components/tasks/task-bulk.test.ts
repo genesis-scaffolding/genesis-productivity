@@ -1,45 +1,111 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  bulkDateFields,
-  buildAssignProjectItems,
-  buildDateItems,
-  buildDeleteBody,
-  buildStatusItems,
-  buildUnassignProjectItems,
-  emptyBulkDateDrafts,
-  parseBulkDateDraft,
-  summarizeBatch,
-} from "./task-bulk";
+import type { BulkPayload } from "@/components/bulk/bulk-action";
+import { summarizeBatch, taskActions, taskBatchItems, taskPatch } from "./task-bulk";
 
-describe("the bulk payloads", () => {
+/**
+ * The bulk payloads of the tasks.
+ *
+ * The builders are pure functions, so the shape of the request is
+ * pinned without a browser.
+ */
+
+/** A payload with the status set. */
+const STATUS: BulkPayload = { status: { kind: "status", value: "completed" } };
+
+describe("the task bulk payloads", () => {
   it("sends one item per selected task", () => {
-    const items = buildStatusItems(["t-1", "t-2"], "completed");
+    const items = taskBatchItems(["t-1", "t-2"], STATUS);
+
     expect(items).toEqual([
       { uid: "t-1", status: "completed" },
       { uid: "t-2", status: "completed" },
     ]);
   });
 
-  it("assigns a project", () => {
-    expect(buildAssignProjectItems(["t-1"], "p-1")).toEqual([{ uid: "t-1", project_id: "p-1" }]);
+  it("sends nothing for an empty selection", () => {
+    expect(taskBatchItems([], STATUS)).toEqual([]);
   });
 
-  it("unassigns a project with an explicit null", () => {
-    const items = buildUnassignProjectItems(["t-1", "t-2"]);
-    expect(items).toEqual([
-      { uid: "t-1", project_id: null },
-      { uid: "t-2", project_id: null },
-    ]);
-    // The retired spelling must not come back.
-    for (const item of items) {
-      expect(Object.keys(item)).toEqual(["uid", "project_id"]);
-      expect("clear_project_id" in item).toBe(false);
+  it("leaves a field the reader did not touch out of the patch", () => {
+    const patch = taskPatch(STATUS);
+
+    expect(Object.keys(patch)).toEqual(["status"]);
+    expect("project_id" in patch).toBe(false);
+    expect("assigned_date" in patch).toBe(false);
+    expect("hard_deadline_date" in patch).toBe(false);
+    expect("scheduled_start" in patch).toBe(false);
+  });
+
+  it("never sends a clear_* key", () => {
+    const patch = taskPatch({
+      status: { kind: "status", value: "completed" },
+      project: { kind: "project", value: null },
+      deadline: { kind: "date", value: null },
+      appointment: { kind: "appointment", value: null },
+    });
+
+    for (const key of Object.keys(patch)) {
+      expect(key.startsWith("clear_")).toBe(false);
     }
   });
 
-  it("sends the uids of a delete", () => {
-    expect(buildDeleteBody(["t-1", "t-2"])).toEqual({ uids: ["t-1", "t-2"] });
+  it("unsets the project with an explicit null, not with an absent key", () => {
+    const patch = taskPatch({ project: { kind: "project", value: null } });
+
+    expect(patch).toEqual({ project_id: null });
+  });
+
+  it("assigns the project with its uid", () => {
+    expect(taskPatch({ project: { kind: "project", value: "p-1" } })).toEqual({ project_id: "p-1" });
+  });
+
+  it("clears the deadline with an explicit null", () => {
+    expect(taskPatch({ deadline: { kind: "date", value: null } })).toEqual({
+      hard_deadline_date: null,
+    });
+  });
+
+  it("sends the deadline as the day form, never as hard_deadline", () => {
+    const patch = taskPatch({ deadline: { kind: "date", value: "2026-12-08" } });
+
+    expect(patch).toEqual({ hard_deadline_date: "2026-12-08" });
+    expect("hard_deadline" in patch).toBe(false);
+  });
+
+  it("sends the assigned date as the day form", () => {
+    expect(taskPatch({ "assigned-date": { kind: "date", value: "2026-12-08" } })).toEqual({
+      assigned_date: "2026-12-08",
+    });
+  });
+
+  it("sends the appointment's start and its duration together", () => {
+    const patch = taskPatch({
+      appointment: {
+        kind: "appointment",
+        value: { start: "2026-12-08T09:30.000Z", durationMinutes: 30 },
+      },
+    });
+
+    expect(patch).toEqual({
+      scheduled_start: "2026-12-08T09:30.000Z",
+      duration_minutes: 30,
+    });
+  });
+
+  it("clears the appointment with two explicit nulls", () => {
+    const patch = taskPatch({ appointment: { kind: "appointment", value: null } });
+
+    expect(patch).toEqual({ scheduled_start: null, duration_minutes: null });
+  });
+
+  it("sets one field and clears another in one patch", () => {
+    const patch = taskPatch({
+      status: { kind: "status", value: "in-progress" },
+      deadline: { kind: "date", value: null },
+    });
+
+    expect(patch).toEqual({ status: "in-progress", hard_deadline_date: null });
   });
 
   it("summarizes the outcome of a batch", () => {
@@ -49,109 +115,39 @@ describe("the bulk payloads", () => {
 });
 
 /**
- * The bulk date payloads.
+ * The action set of the tasks.
  *
- * The three date fields are independent, and each of them has three
- * states: untouched (the key is absent from the body), set (the key
- * carries a value) and cleared (the key carries an explicit `null`).
+ * The set is data: the bar draws the descriptors and nothing else.
  */
-describe("the bulk date payloads", () => {
-  it("sends one item per selected task, with only the touched fields", () => {
-    const items = buildDateItems(["t-1", "t-2"], {
-      assigned: { kind: "set", value: "2026-12-08" },
-    });
+describe("the task action set", () => {
+  const actions = taskActions({ projects: [], count: 3, onDelete: () => true });
 
-    expect(items).toEqual([
-      { uid: "t-1", assigned_date: "2026-12-08" },
-      { uid: "t-2", assigned_date: "2026-12-08" },
+  it("offers the six actions of the tasks", () => {
+    expect(actions.map((action) => action.id)).toEqual([
+      "status",
+      "project",
+      "deadline",
+      "assigned-date",
+      "appointment",
+      "delete",
     ]);
   });
 
-  it("leaves a field the user did not touch out of the body", () => {
-    const items = buildDateItems(["t-1"], {
-      assigned: { kind: "set", value: "2026-12-08" },
-    });
+  it("makes the status and the assigned date fast, and the rest slow", () => {
+    const fast = actions.filter((action) => action.type !== "delete" && action.fast === true);
 
-    expect(Object.keys(items[0] as object)).toEqual(["uid", "assigned_date"]);
-    expect("hard_deadline_date" in (items[0] as object)).toBe(false);
-    expect("scheduled_start" in (items[0] as object)).toBe(false);
+    expect(fast.map((action) => action.id)).toEqual(["status", "assigned-date"]);
   });
 
-  it("clears a field with an explicit null", () => {
-    const items = buildDateItems(["t-1"], {
-      deadline: { kind: "cleared" },
-    });
+  it("never makes the project fast: an unset is one stray tap away", () => {
+    const project = actions.find((action) => action.id === "project");
 
-    expect(items).toEqual([{ uid: "t-1", hard_deadline_date: null }]);
+    expect(project?.type !== "delete" && project?.fast).toBeFalsy();
   });
 
-  it("never sends a clear_* key", () => {
-    const items = buildDateItems(["t-1"], {
-      assigned: { kind: "set", value: "2026-12-08" },
-      deadline: { kind: "cleared" },
-      scheduled: { kind: "cleared" },
-    });
+  it("names the count in the delete button", () => {
+    const remove = actions.find((action) => action.type === "delete");
 
-    for (const item of items) {
-      for (const key of Object.keys(item)) {
-        expect(key.startsWith("clear_")).toBe(false);
-      }
-    }
-  });
-
-  it("sets one field and clears another in one request", () => {
-    const items = buildDateItems(["t-1", "t-2"], {
-      assigned: { kind: "set", value: "2026-12-08" },
-      deadline: { kind: "cleared" },
-    });
-
-    expect(items).toEqual([
-      { uid: "t-1", assigned_date: "2026-12-08", hard_deadline_date: null },
-      { uid: "t-2", assigned_date: "2026-12-08", hard_deadline_date: null },
-    ]);
-  });
-
-  it("sends the deadline as the day form, never as hard_deadline", () => {
-    const items = buildDateItems(["t-1"], {
-      deadline: { kind: "set", value: "2026-12-08" },
-    });
-
-    expect(items[0]).toEqual({ uid: "t-1", hard_deadline_date: "2026-12-08" });
-    expect("hard_deadline" in (items[0] as object)).toBe(false);
-  });
-
-  it("reads the days and the local datetime with the shared parser", () => {
-    expect(parseBulkDateDraft("assigned", "2026-12-08")).toEqual({
-      raw: "2026-12-08",
-      touched: true,
-      value: "2026-12-08",
-    });
-
-    // The scheduled start is a local datetime in, a UTC instant out.
-    const scheduled = parseBulkDateDraft("scheduled", "2026-12-08T09:30");
-    expect(scheduled.value).toBe(new Date(2026, 11, 8, 9, 30).toISOString());
-  });
-
-  it("refuses a value that is not a date", () => {
-    const draft = parseBulkDateDraft("assigned", "the eighth of December");
-    expect(draft.error).toBeDefined();
-    expect(draft.value).toBeUndefined();
-  });
-
-  it("turns the drafts into the three states", () => {
-    const drafts = {
-      ...emptyBulkDateDrafts(),
-      assigned: parseBulkDateDraft("assigned", "2026-12-08"),
-      deadline: { raw: "", touched: true },
-    };
-
-    expect(bulkDateFields(drafts)).toEqual({
-      assigned: { kind: "set", value: "2026-12-08" },
-      deadline: { kind: "cleared" },
-    });
-  });
-
-  it("leaves an untouched field out of the states", () => {
-    expect(bulkDateFields(emptyBulkDateDrafts())).toEqual({});
+    expect(remove?.label).toBe("Delete the 3 tasks");
   });
 });

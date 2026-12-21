@@ -16,7 +16,6 @@ import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
 import { useToast } from "@/providers/toast-provider";
 import { ProjectBulkBar } from "./ProjectBulkBar";
-import type { ProjectBulkActionId } from "./project-bulk";
 import { buildProjectColumns, projectHref } from "./project-columns";
 import { useSelectedProjects } from "./use-selected-projects";
 
@@ -94,8 +93,6 @@ export interface ProjectTableProps {
    * cover each other.
    */
   bulkBar?: boolean;
-  /** The bulk actions the bar offers. */
-  bulkActions?: ProjectBulkActionId[];
 }
 
 /**
@@ -131,7 +128,6 @@ export function ProjectTable({
   selectedIds,
   onSelectionChange,
   bulkBar = true,
-  bulkActions,
 }: ProjectTableProps) {
   const deleteProject = useDeleteProject();
   const toast = useToast();
@@ -221,6 +217,14 @@ export function ProjectTable({
   // bar can name them before it acts on them.
   const { selectedProjects, visibleIds } = useSelectedProjects(rows, effectiveSelectedIds);
 
+  // The count of the selected rows that are not on the page. The bar
+  // prints it as it is given: only the caller knows how many of the
+  // selected rows are off the page.
+  const offPageCount = useMemo(
+    () => [...effectiveSelectedIds].filter((uid) => !visibleIds.has(uid)).length,
+    [effectiveSelectedIds, visibleIds],
+  );
+
   // The bulk bar is fixed to the bottom of the screen, so the list
   // needs room under it: without the room the last row of the table
   // hides behind the bar.
@@ -295,7 +299,7 @@ export function ProjectTable({
           selectedIds={effectiveSelectedIds}
           selectedProjects={selectedProjects}
           visibleIds={visibleIds}
-          actions={bulkActions}
+          offPageCount={offPageCount}
           onClear={() => changeSelection(new Set())}
         />
       ) : null}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,11 +9,10 @@ import { ToastProvider } from "@/providers/toast-provider";
 import { TaskBulkBar } from "./TaskBulkBar";
 
 /**
- * The bulk bar's two layouts.
+ * The bulk bar of the tasks.
  *
- * The phone's bar is two rows and the actions live in a bottom
- * sheet; the desktop's bar is one row and keeps the inline selects
- * as its fast path.
+ * The bar itself is the shared one (ADR-050); what is the task's own
+ * is the action set, the payloads, the two requests and the toast.
  */
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -53,6 +52,7 @@ function renderBar(answer?: unknown) {
             selectedIds={new Set(["t-1", "t-2"])}
             selectedTasks={[]}
             visibleIds={new Set(["t-1"])}
+            offPageCount={1}
             projects={[]}
             onClear={onClear}
           />
@@ -95,18 +95,19 @@ describe("the bulk bar on the phone", () => {
     renderBar();
 
     expect(screen.queryByLabelText("Set the status of the selected tasks")).toBeNull();
-    expect(screen.queryByLabelText("Assign the selected tasks to a project")).toBeNull();
   });
 
-  it("opens the action surface, where every action is a row of its own", async () => {
+  it("opens the surface, where the actions are fields of one form", async () => {
     const user = userEvent.setup();
     renderBar();
 
     await user.click(screen.getByRole("button", { name: "Actions" }));
 
-    const list = await screen.findByText("Set the status");
-    expect(list).toBeInTheDocument();
-    expect(screen.getByText("Delete the tasks")).toBeInTheDocument();
+    const form = await screen.findByText("Bulk actions");
+    expect(form).toBeInTheDocument();
+    expect(document.querySelector("[data-bulk-form]")).not.toBeNull();
+    expect(screen.getByLabelText("Status")).toBeInTheDocument();
+    expect(screen.getByLabelText("Deadline")).toBeInTheDocument();
   });
 });
 
@@ -126,8 +127,8 @@ describe("the refusal of a task", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Actions" }));
-    await user.click(await screen.findByRole("button", { name: /Set the status/ }));
-    await user.click(screen.getByText("In progress"));
+    await user.click(screen.getByLabelText("Status"));
+    await user.click(screen.getByRole("option", { name: "In progress" }));
     await user.click(screen.getByRole("button", { name: "Apply to 2 tasks" }));
 
     // The toast names the refused task.
@@ -136,7 +137,7 @@ describe("the refusal of a task", () => {
 
     // The surface stays open, so the choice can be changed and the
     // apply retried.
-    expect(document.querySelector("[data-slot='sheet-content']")).not.toBeNull();
+    expect(document.querySelector("[data-bulk-form]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Apply to 2 tasks" })).toBeInTheDocument();
 
     // The selection stays: the refused task is still selected.
@@ -145,13 +146,13 @@ describe("the refusal of a task", () => {
 });
 
 describe("the bulk bar on the desktop", () => {
-  it("is one row, and keeps the inline selects as its fast path", () => {
+  it("is one row, and keeps the inline select as its fast path", () => {
     stubDesktop();
     renderBar();
 
     expect(bar()).toHaveAttribute("data-bulk-layout", "desktop");
     expect(screen.getByLabelText("Set the status of the selected tasks")).toBeInTheDocument();
-    expect(screen.getByLabelText("Assign the selected tasks to a project")).toBeInTheDocument();
+    expect(screen.getByLabelText("Set the assigned date of the selected tasks")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actions" })).toBeInTheDocument();
   });
 
@@ -174,6 +175,42 @@ describe("the bulk bar on the desktop", () => {
       items: [
         { uid: "t-1", status: "completed" },
         { uid: "t-2", status: "completed" },
+      ],
+    });
+  });
+});
+
+/**
+ * The form's Apply.
+ *
+ * One Apply is one request, and the request carries every field the
+ * reader touched.
+ */
+describe("the form's apply", () => {
+  it("sends one request with the merged patch", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = renderBar();
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+
+    await user.click(screen.getByLabelText("Status"));
+    await user.click(screen.getByRole("option", { name: "Completed" }));
+
+    fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2026-12-08" } });
+
+    await user.click(screen.getByRole("button", { name: "Apply to 2 tasks" }));
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe("/api/v1/productivity/tasks/batch");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      items: [
+        { uid: "t-1", status: "completed", hard_deadline_date: "2026-12-08" },
+        { uid: "t-2", status: "completed", hard_deadline_date: "2026-12-08" },
       ],
     });
   });

@@ -140,20 +140,35 @@ for (const width of WIDTHS) {
         const dialog = document.querySelector("[data-slot='dialog-content']");
         const element = sheet ?? dialog;
         if (!element) return null;
-        const list = document.querySelector("[data-bulk-action-list]");
-        const rows = list ? Array.from(list.querySelectorAll("button")) : [];
+        // The surface is a form: the fields of the actions and the
+        // Apply that sends them.
+        const form = document.querySelector("[data-bulk-form]");
+        const fields = form ? Array.from(form.querySelectorAll("[data-bulk-field]")) : [];
+        const submit = form ? form.querySelector("button[type='submit']") : null;
+        const remove = form
+          ? Array.from(form.querySelectorAll("button")).find((button) =>
+              (button.textContent ?? "").trim().startsWith("Delete"),
+            )
+          : null;
         return {
           placement: sheet ? "sheet" : "dialog",
           width: Math.round(element.getBoundingClientRect().width),
           height: Math.round(element.getBoundingClientRect().height),
-          rows: rows.length,
-          scroller: Boolean(list?.querySelector(".overflow-x-auto")),
+          fields: fields.map((field) => field.getAttribute("data-bulk-field")),
+          apply: submit ? (submit.textContent ?? "").trim() : null,
+          remove: remove ? (remove.textContent ?? "").trim() : null,
+          scroller: Boolean(element.querySelector(".overflow-x-auto")),
         };
       });
 
       console.log(
         `     ${" ".repeat(4)} ${surfaceFile}` +
-          `  surface: ${surface ? `${surface.placement} ${surface.width}x${surface.height} rows:${surface.rows} scroller:${surface.scroller}` : "none"}`,
+          `  surface: ${
+            surface
+              ? `${surface.placement} ${surface.width}x${surface.height} fields:${surface.fields.length}` +
+                ` apply:${surface.apply ?? "none"} delete:${surface.remove ?? "none"} scroller:${surface.scroller}`
+              : "none"
+          }`,
       );
     }
     await app.close();

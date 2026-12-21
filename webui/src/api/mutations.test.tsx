@@ -5,14 +5,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "./keys";
 import {
   useBatchDeleteTasks,
+  useBatchUpdateProjects,
   useBatchUpdateTasks,
   useCancelSeries,
   useCreateTask,
   useDeleteTask,
+  useUpdateProject,
   useUpdateSeries,
   useUpdateTask,
 } from "./mutations";
-import type { CollectionPage, EventOut, TaskOut } from "./types";
+import type { CollectionPage, EventOut, ProjectOut, TaskOut } from "./types";
 
 /**
  * The task mutations and the calendar's event list.
@@ -45,6 +47,29 @@ const CREATED: TaskOut = {
 
 const WEEK = queryKeys.events.week("2026-12-14");
 
+/**
+ * The task list.
+ *
+ * A project that goes to a terminal status takes its open tasks with
+ * it (ADR-022), so the task list is stale after that write. The
+ * list is a query of its own, and the mutation that invalidates it
+ * is pinned here.
+ */
+const TASK_LIST = queryKeys.tasks.list({ q: "" });
+
+const PROJECT: ProjectOut = {
+  uid: "p-1",
+  name: "A project",
+  description: null,
+  status: "in-progress",
+  start_date: null,
+  deadline: null,
+  created: null,
+  modified: null,
+  tags: [],
+  backlog: null,
+};
+
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -69,6 +94,12 @@ function seededClient(): QueryClient {
     total: 0,
     offset: 0,
     limit: 500,
+  });
+  client.setQueryData<CollectionPage<TaskOut>>(TASK_LIST, {
+    items: [],
+    total: 0,
+    offset: 0,
+    limit: 50,
   });
   return client;
 }
@@ -179,6 +210,71 @@ describe("the batch delete of tasks", () => {
 
     await waitFor(() => {
       expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the batch update of projects", () => {
+  it("invalidates the task list, so the cascade is not stale", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [PROJECT], errors: [] })),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useBatchUpdateProjects(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      items: [{ uid: "p-1", status: "completed" }],
+    });
+
+    // A project that goes to a terminal status takes its open tasks
+    // with it, so the task list refetches.
+    await waitFor(() => {
+      expect(client.getQueryState(TASK_LIST)?.isInvalidated).toBe(true);
+    });
+  });
+});
+
+describe("the update of a project", () => {
+  it("invalidates the task list when the project goes to a terminal status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(PROJECT)),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useUpdateProject(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      uid: "p-1",
+      body: { status: "completed" },
+    });
+
+    // The cascade moved the project's open tasks, so the task list
+    // refetches.
+    await waitFor(() => {
+      expect(client.getQueryState(TASK_LIST)?.isInvalidated).toBe(true);
+    });
+  });
+
+  it("leaves the task list alone when the status is not terminal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(PROJECT)),
+    );
+    const client = seededClient();
+
+    const { result } = renderHook(() => useUpdateProject(), { wrapper: wrapper(client) });
+
+    await result.current.mutateAsync({
+      uid: "p-1",
+      body: { status: "in-progress" },
+    });
+
+    // The tasks did not move, so the task list is still right.
+    await waitFor(() => {
+      expect(client.getQueryState(TASK_LIST)?.isInvalidated).toBe(false);
     });
   });
 });

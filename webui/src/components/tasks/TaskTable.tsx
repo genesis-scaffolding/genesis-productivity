@@ -28,7 +28,6 @@ import {
   TaskFilterPanel,
 } from "./TaskFilterPanel";
 import { buildTaskColumns } from "./task-columns";
-import type { TaskBulkActionId } from "./task-bulk";
 import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
@@ -205,13 +204,6 @@ export interface TaskTableProps {
    */
   bulkBar?: boolean;
   /**
-   * The bulk actions the bar offers.
-   *
-   * The list covers the surface's actions too: the date action
-   * carries the assigned date, the deadline and the scheduled start.
-   */
-  bulkActions?: TaskBulkActionId[];
-  /**
    * Where the "Open" affordance of a row points.
    *
    * The affordance is a real anchor, so it can be middle-clicked and
@@ -291,7 +283,6 @@ export function TaskTable({
   selectedIds,
   onSelectionChange,
   bulkBar = true,
-  bulkActions,
   openHref,
   // The title links to the task, so it is not an editable cell.
   editableColumns = ["status", "priority", "project", "deadline", "assigned", "scheduled"],
@@ -542,6 +533,14 @@ export function TaskTable({
   // can name them before it acts on them.
   const { selectedTasks, visibleIds } = useSelectedTasks(rows, effectiveSelectedIds);
 
+  // The count of the selected rows that are not on the page. The bar
+  // prints it as it is given: only the caller knows how many of the
+  // selected rows are off the page.
+  const offPageCount = useMemo(
+    () => [...effectiveSelectedIds].filter((uid) => !visibleIds.has(uid)).length,
+    [effectiveSelectedIds, visibleIds],
+  );
+
   // The bulk bar is fixed to the bottom of the screen, so the list
   // needs room under it: without the room the last row of the table
   // hides behind the bar. A table that does not draw the bar itself
@@ -616,8 +615,8 @@ export function TaskTable({
           selectedIds={effectiveSelectedIds}
           selectedTasks={selectedTasks}
           visibleIds={visibleIds}
+          offPageCount={offPageCount}
           projects={projects}
-          actions={bulkActions}
           onClear={() => changeSelection(new Set())}
         />
       ) : null}

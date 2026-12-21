@@ -93,6 +93,7 @@ from ..schemas import (
     ActivityEventListOut,
     ActivityEventOut,
     BacklogOut,
+    BatchErrorOut,
     ByCategoryOut,
     ByTaskOut,
     CancelSeriesOut,
@@ -111,6 +112,8 @@ from ..schemas import (
     JournalListOut,
     JournalPeriodOut,
     KpisOut,
+    ProjectBatchUpdateIn,
+    ProjectBatchUpdateOut,
     ProjectCreateIn,
     ProjectListOut,
     ProjectOut,
@@ -142,7 +145,6 @@ from ..schemas import (
     Status,
     TaskBatchDeleteIn,
     TaskBatchDeleteOut,
-    TaskBatchErrorOut,
     TaskBatchUpdateIn,
     TaskBatchUpdateOut,
     TaskCreateIn,
@@ -533,6 +535,84 @@ def read_project_summary(
     )
 
 
+def _project_update_kwargs(body: ProjectUpdateIn) -> dict[str, Any]:
+    """Build the entity-level update kwargs from a wire project update.
+
+    A field that was not sent keeps the project's current value. A
+    field that was sent as ``null`` is cleared: the entity layer
+    treats "set this field to None" as a clear (ADR-038, convention
+    P).
+    """
+    values = body.patch()
+    kwargs: dict[str, Any] = {}
+    if "name" in values:
+        kwargs["name"] = values["name"]
+    if "description" in values:
+        kwargs["description"] = values["description"]
+    if "start_date" in values:
+        kwargs["start_date"] = values["start_date"]
+    if "deadline" in values:
+        kwargs["deadline"] = values["deadline"]
+    if "status" in values:
+        kwargs["status"] = wire_to_project_status(values["status"])
+    if "tags" in values:
+        kwargs["tags"] = list(values["tags"]) if values["tags"] is not None else []
+    if "backlog" in values:
+        value = values["backlog"]
+        kwargs["backlog"] = BacklogSpec(type=value.type, states=list(value.states)) if value else None
+    return kwargs
+
+
+@router.patch(
+    "/projects/batch",
+    response_model=ProjectBatchUpdateOut,
+    description=(
+        "Apply a batch of project updates in one request.\n\n"
+        "The items are applied in order. The first failing item stops the batch and is "
+        "reported in `errors`; the items applied before it stay applied. The batch is not "
+        "atomic.\n\n"
+        f"{PATCH_DESCRIPTION}"
+    ),
+)
+def batch_update_projects(
+    body: ProjectBatchUpdateIn,
+    subject: Annotated[str, Depends(current_subject)],
+) -> ProjectBatchUpdateOut:
+    """Apply a batch of project updates in one request.
+
+    The route is declared **before** ``PATCH /projects/{uid}``: FastAPI
+    matches the routes in declaration order, so a literal path
+    declared after the ``{uid}`` route would be read as the uid of a
+    project named "batch" (ADR-038, the route-ordering rule).
+
+    The patch convention (ADR-038) applies to every item of the
+    batch, with no exception.
+
+    Every item is the same facade call the single-item route makes,
+    so a project that goes to ``completed`` or ``canceled`` still
+    cascades to its open tasks (ADR-022) and still records its
+    ``status_changed`` event (ADR-048).
+    """
+    facade = _facade(subject)
+    items: list[ProjectOut] = []
+    errors: list[BatchErrorOut] = []
+    for entry in body.items:
+        kwargs = _project_update_kwargs(entry)
+        try:
+            if kwargs:
+                project = facade.update_project(entry.uid, ProjectUpdate(**kwargs))
+            else:
+                project = facade.caldav.get_project(entry.uid)
+        except ValueError as exc:
+            errors.append(BatchErrorOut(uid=entry.uid, detail=str(exc)))
+            break
+        if project is None:
+            errors.append(BatchErrorOut(uid=entry.uid, detail="Project not found"))
+            break
+        items.append(_project_to_wire(project))
+    return ProjectBatchUpdateOut(items=items, errors=errors)
+
+
 @router.patch(
     "/projects/{uid}",
     response_model=ProjectOut,
@@ -545,23 +625,7 @@ def update_project(
 ) -> ProjectOut:
     """Patch one project. The patch convention (ADR-038) applies."""
     facade = _facade(subject)
-    values = body.patch()
-    update_kwargs: dict[str, Any] = {}
-    if "name" in values:
-        update_kwargs["name"] = values["name"]
-    if "description" in values:
-        update_kwargs["description"] = values["description"]
-    if "start_date" in values:
-        update_kwargs["start_date"] = values["start_date"]
-    if "deadline" in values:
-        update_kwargs["deadline"] = values["deadline"]
-    if "status" in values:
-        update_kwargs["status"] = wire_to_project_status(values["status"])
-    if "tags" in values:
-        update_kwargs["tags"] = list(values["tags"]) if values["tags"] is not None else []
-    if "backlog" in values:
-        value = values["backlog"]
-        update_kwargs["backlog"] = BacklogSpec(type=value.type, states=list(value.states)) if value else None
+    update_kwargs = _project_update_kwargs(body)
 
     if update_kwargs:
         project = facade.update_project(uid, ProjectUpdate(**update_kwargs))
@@ -916,16 +980,16 @@ def batch_update_tasks(
     """
     facade = _facade(subject)
     items: list[TaskOut] = []
-    errors: list[TaskBatchErrorOut] = []
+    errors: list[BatchErrorOut] = []
     for entry in body.items:
         kwargs = _task_update_kwargs(entry)
         try:
             task = facade.update_task(entry.uid, TaskUpdate(**kwargs))
         except ValueError as exc:
-            errors.append(TaskBatchErrorOut(uid=entry.uid, detail=str(exc)))
+            errors.append(BatchErrorOut(uid=entry.uid, detail=str(exc)))
             break
         if task is None:
-            errors.append(TaskBatchErrorOut(uid=entry.uid, detail="Task not found"))
+            errors.append(BatchErrorOut(uid=entry.uid, detail="Task not found"))
             break
         series = facade.caldav.get_series(task.recurrence_series_uid) if task.recurrence_series_uid else None
         items.append(_task_to_wire(task, series))
@@ -961,15 +1025,15 @@ def batch_delete_tasks(
     """
     facade = _facade(subject)
     deleted: list[str] = []
-    errors: list[TaskBatchErrorOut] = []
+    errors: list[BatchErrorOut] = []
     for uid in body.uids:
         try:
             removed = facade.delete_task(uid)
         except ValueError as exc:
-            errors.append(TaskBatchErrorOut(uid=uid, detail=str(exc)))
+            errors.append(BatchErrorOut(uid=uid, detail=str(exc)))
             continue
         if not removed:
-            errors.append(TaskBatchErrorOut(uid=uid, detail="Task not found"))
+            errors.append(BatchErrorOut(uid=uid, detail="Task not found"))
             continue
         deleted.append(uid)
     if not errors:

@@ -39,11 +39,29 @@ for (const width of WIDTHS) {
     // checkbox: its row checkbox is the complete control, and the
     // selection goes through the row menu's Select item, so that is
     // what a finger would do.
-    const selectBox = page.locator('[aria-label^="Select "]:visible').first();
+    //
+    // A card list draws its selection checkbox invisible and
+    // pointer-transparent, so a click on it cannot land. Only a box
+    // that takes the pointer is a way in; the others are skipped and
+    // the row menu's Select item is used instead.
+    const selectBoxes = page.locator('[aria-label^="Select "]');
+    const selectBoxCount = await selectBoxes.count();
+    let selectBox = null;
+    for (let index = 0; index < selectBoxCount; index += 1) {
+      const candidate = selectBoxes.nth(index);
+      const takesPointer = await candidate.evaluate((element) => {
+        const styles = window.getComputedStyle(element);
+        return styles.pointerEvents !== "none" && styles.visibility !== "hidden";
+      });
+      if (takesPointer) {
+        selectBox = candidate;
+        break;
+      }
+    }
     const rowActions = page.locator('[aria-label^="The actions of "]:visible').first();
     const description = page.locator("[role='listitem']:visible p").first();
     const card = page.locator("[role='listitem']:visible").first();
-    if ((await selectBox.count()) > 0) {
+    if (selectBox !== null) {
       await selectBox.click();
     } else if ((await rowActions.count()) > 0) {
       await rowActions.click();
@@ -122,20 +140,35 @@ for (const width of WIDTHS) {
         const dialog = document.querySelector("[data-slot='dialog-content']");
         const element = sheet ?? dialog;
         if (!element) return null;
-        const list = document.querySelector("[data-bulk-action-list]");
-        const rows = list ? Array.from(list.querySelectorAll("button")) : [];
+        // The surface is a form: the fields of the actions and the
+        // Apply that sends them.
+        const form = document.querySelector("[data-bulk-form]");
+        const fields = form ? Array.from(form.querySelectorAll("[data-bulk-field]")) : [];
+        const submit = form ? form.querySelector("button[type='submit']") : null;
+        const remove = form
+          ? Array.from(form.querySelectorAll("button")).find((button) =>
+              (button.textContent ?? "").trim().startsWith("Delete"),
+            )
+          : null;
         return {
           placement: sheet ? "sheet" : "dialog",
           width: Math.round(element.getBoundingClientRect().width),
           height: Math.round(element.getBoundingClientRect().height),
-          rows: rows.length,
-          scroller: Boolean(list?.querySelector(".overflow-x-auto")),
+          fields: fields.map((field) => field.getAttribute("data-bulk-field")),
+          apply: submit ? (submit.textContent ?? "").trim() : null,
+          remove: remove ? (remove.textContent ?? "").trim() : null,
+          scroller: Boolean(element.querySelector(".overflow-x-auto")),
         };
       });
 
       console.log(
         `     ${" ".repeat(4)} ${surfaceFile}` +
-          `  surface: ${surface ? `${surface.placement} ${surface.width}x${surface.height} rows:${surface.rows} scroller:${surface.scroller}` : "none"}`,
+          `  surface: ${
+            surface
+              ? `${surface.placement} ${surface.width}x${surface.height} fields:${surface.fields.length}` +
+                ` apply:${surface.apply ?? "none"} delete:${surface.remove ?? "none"} scroller:${surface.scroller}`
+              : "none"
+          }`,
       );
     }
     await app.close();

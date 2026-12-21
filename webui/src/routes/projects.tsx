@@ -217,6 +217,7 @@ export function Projects() {
         search={{ value: q, onCommit: onSearch, placeholder: "Name or description" }}
         statusFilter={{ value: effectiveStatusFilter, onChange: setStatus }}
         onClearFilters={clearFilters}
+        selectable
       />
 
       <ProjectFormDialog open={creating} onOpenChange={setCreating} />

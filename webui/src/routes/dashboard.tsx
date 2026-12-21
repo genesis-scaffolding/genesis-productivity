@@ -460,6 +460,14 @@ export function Dashboard() {
   );
   const { selectedTasks, visibleIds } = useSelectedTasks(rowsOnScreen, selectedIds);
 
+  // The count of the selected tasks that are not on the screen. The
+  // bar prints it as it is given: only the caller knows how many of
+  // the selected tasks are off the screen.
+  const offPageCount = useMemo(
+    () => [...selectedIds].filter((uid) => !visibleIds.has(uid)).length,
+    [selectedIds, visibleIds],
+  );
+
   // Every project, for the bar's project action.
   const allProjectsQuery = useProjects();
   const allProjects = useMemo(() => allProjectsQuery.data?.items ?? [], [allProjectsQuery.data]);
@@ -548,6 +556,7 @@ export function Dashboard() {
         selectedIds={selectedIds}
         selectedTasks={selectedTasks}
         visibleIds={visibleIds}
+        offPageCount={offPageCount}
         projects={allProjects}
         onClear={() => setSelectedIds(new Set())}
       />

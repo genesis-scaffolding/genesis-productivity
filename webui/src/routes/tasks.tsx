@@ -10,10 +10,10 @@ import {
   pageToOffset,
   taskFiltersFromSearchParams,
   taskPresenceToSearchParam,
-  taskStatusFilterFromSearchParams,
-  taskStatusFilterToSearchParams,
+  statusFilterFromSearchParams,
+  statusFilterToSearchParams,
   type TaskFilters as TaskFilterSet,
-  type TaskStatusFilter,
+  type StatusFilter,
 } from "@/lib/filters";
 import { DEFAULT_LIMIT, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { TASK_TABLE_DEFAULT_SORT, taskSortFromSearchParams } from "@/lib/task-sort";
@@ -45,7 +45,7 @@ export function Tasks() {
   const params = searchParams;
 
   const filters = taskFiltersFromSearchParams(params);
-  const status = taskStatusFilterFromSearchParams(params);
+  const status = statusFilterFromSearchParams(params);
   const sort = taskSortFromSearchParams(params);
   const page = pageFromSearchParams(params);
   const pageSize = DEFAULT_LIMIT;
@@ -126,10 +126,10 @@ export function Tasks() {
     });
   }
 
-  function setStatus(next: TaskStatusFilter) {
+  function setStatus(next: StatusFilter) {
     writeParams((params) => {
       params.delete("status");
-      for (const [key, value] of taskStatusFilterToSearchParams(next)) params.append(key, value);
+      for (const [key, value] of statusFilterToSearchParams(next)) params.append(key, value);
     });
   }
 

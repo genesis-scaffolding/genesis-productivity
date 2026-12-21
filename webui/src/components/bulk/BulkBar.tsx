@@ -270,28 +270,35 @@ export function BulkBar({
       );
     });
 
-  /** The body of the surface: the fields of the form. */
+  /**
+   * The body of the surface: the fields of the form.
+   *
+   * The form is a flat list of fields. There is no group title: the
+   * field's own label says what the field is, and its own hint says
+   * what the field is about. A group title would say the same thing
+   * twice, once more than the reader needs.
+   */
   const formBody = (
     <div className="min-h-0 max-h-[60vh] flex-1 overflow-y-auto px-4 py-3">
-      {setActions.map((action) => (
-        <fieldset key={action.id} className="space-y-3" data-bulk-action={action.id}>
-          <legend className="text-lead font-medium text-ink">{action.label}</legend>
-          {action.hint ? <p className="text-label text-ink-muted">{action.hint}</p> : null}
-          {action.fields.map((field) => (
-            <BulkFieldGroup
-              key={field.id}
-              field={field}
-              state={formStates[field.id] ?? emptyBulkFieldState()}
-              disabled={busy}
-              idPrefix="bulk-form"
-              onChange={(state) => setFormStates((states) => ({ ...states, [field.id]: state }))}
-            />
-          ))}
-        </fieldset>
-      ))}
+      <div className="space-y-5">
+        {setActions.map((action) => (
+          <div key={action.id} className="space-y-4" data-bulk-action={action.id}>
+            {action.fields.map((field) => (
+              <BulkFieldGroup
+                key={field.id}
+                field={field}
+                state={formStates[field.id] ?? emptyBulkFieldState()}
+                disabled={busy}
+                idPrefix="bulk-form"
+                onChange={(state) => setFormStates((states) => ({ ...states, [field.id]: state }))}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
 
       {deleteAction ? (
-        <div className="space-y-2 border-t border-line pt-4">
+        <div className="mt-4 space-y-2 border-t border-line pt-4">
           <Button
             type="button"
             variant="destructive"

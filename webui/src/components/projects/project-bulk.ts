@@ -13,6 +13,9 @@ import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
  * The projects page has no delete: there is no
  * `DELETE /api/v1/productivity/projects/batch` route, and adding one
  * is API work of its own.
+ *
+ * Every field carries its own hint: the form is a flat list of
+ * fields, and the hint is what the field is about.
  */
 export function projectActions(): BulkActionDescriptor[] {
   return [
@@ -20,13 +23,13 @@ export function projectActions(): BulkActionDescriptor[] {
       id: "status",
       type: "status",
       label: "Set the status",
-      hint: "Needs action, in progress, completed or canceled. Completed and canceled take the project's open tasks with them.",
       fast: true,
       fields: [
         {
           id: "status",
           kind: "status",
           label: "Status",
+          hint: "Where the project stands. Completed and canceled take its open tasks with them.",
           options: PROJECT_STATUSES.map((status) => ({ value: status, label: statusLabel(status) })),
         },
       ],
@@ -35,13 +38,12 @@ export function projectActions(): BulkActionDescriptor[] {
       id: "deadline",
       type: "date",
       label: "Set the deadline",
-      hint: "The end of the day the project is due.",
       fields: [
         {
           id: "deadline",
           kind: "date",
           label: "Deadline",
-          hint: "A day, for example 2026-12-08.",
+          hint: "The end of the day the project is due.",
         },
       ],
     },

@@ -84,7 +84,7 @@ they know nothing about tasks or projects:
 A list supplies three things:
 
 - the **action descriptors**: the actions it offers, each with an id,
-  a type, a label, a hint and its fields;
+  a type, a label and its fields;
 - the **payload builder**: a pure function from the payload to the
   request body, unit tested without a browser;
 - the **apply**: the request, the toast and the refusal.
@@ -98,8 +98,10 @@ know about.
 The surface is one `<form>` with one Apply. There is no menu, no step
 and no back arrow.
 
-- Every set action is a group in the form: its label is the title of
-  the group, its fields are the group's fields.
+- The form is a flat list of fields, in the order the caller listed
+  them. There is no group title: the field's own label says what the
+  field is, and its own hint says what the field is about. A title
+  above the group would say the same thing twice.
 - Every field is a proper field: a label, a control, a hint and an
   error. The control is picked by the kind of the field: a `Select`
   for the status and the project, an `Input` of type `date` for a
@@ -113,10 +115,17 @@ and no back arrow.
 A **fast** action has its control on the desktop bar as well: the
 reader picks a value and the change is applied at once, with no
 Apply and no surface. The fast control is the same widget the form
-uses, without the label and the hint, and it is not on the phone:
-the phone's bar has two rows and no room for it, and a breakpoint
-never removes a capability. The fast action's field is in the form
-too, so the phone reaches it.
+uses, without the hint and without the clear button, and it is not on
+the phone: the phone's bar has two rows and no room for it, and a
+breakpoint never removes a capability. The fast action's field is in
+the form too, so the phone reaches it.
+
+The fast control carries the action's label ("Set the status"), so
+the reader knows what it does. A `Select` shows it as its
+placeholder. A native date input cannot take a placeholder, so the
+label is drawn over the input and it goes away when a date is picked;
+the input keeps its own accessible name, and the click that lands on
+the drawn label opens the native picker.
 
 ### 3. The payload is keyed by the field id, and the caller owns the wire
 
@@ -182,6 +191,12 @@ Amended in place on 2026-12-21 (the rework of the bulk surface, task
 keyed by the field id, and the fast action's field is in the form as
 well. The decision was never accepted, so it is amended and not
 superseded.
+
+Amended in place on 2026-12-21 again (the review of the rework, task
+`t-axbym0`, journal `j-v0oms2`): the form is a flat list of fields
+with no group title, and the fast control carries the action's label
+(a native date input cannot take a placeholder, so the label is drawn
+over it).
 
 ## Consequences
 

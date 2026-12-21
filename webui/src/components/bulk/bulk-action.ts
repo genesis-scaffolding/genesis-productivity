@@ -31,7 +31,7 @@ export interface BulkFieldBase {
   id: string;
   /** The label of the field. */
   label: string;
-  /** The hint under the field: what the field takes. */
+  /** The hint under the widget: what the field is about. */
   hint?: string;
 }
 
@@ -95,11 +95,14 @@ export interface BulkSetAction {
   id: string;
   /** The archetype of the action. */
   type: "status" | "project" | "date" | "datetime-duration";
-  /** The label: the title of the group in the form. */
+  /**
+   * The label of the action.
+   *
+   * It is the label of the fast control ("Set the status"), the one
+   * the reader sees in the bar's row.
+   */
   label: string;
-  /** The hint under the label. */
-  hint?: string;
-  /** The icon of the group. */
+  /** The icon of the action. */
   icon?: ReactNode;
   /**
    * The action is fast.
@@ -126,7 +129,7 @@ export interface BulkDeleteAction {
    * The label names the count: "Delete the 3 tasks".
    */
   label: string;
-  /** The hint under the label. */
+  /** The hint under the button. */
   hint?: string;
   /** The icon of the destructive button. */
   icon?: ReactNode;

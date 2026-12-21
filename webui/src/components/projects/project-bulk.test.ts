@@ -91,4 +91,13 @@ describe("the project action set", () => {
 
     expect(status?.type !== "delete" && status?.fast).toBe(true);
   });
+
+  it("gives every field a hint of its own", () => {
+    for (const action of actions) {
+      if (action.type === "delete") continue;
+      for (const field of action.fields) {
+        expect(field.hint, `${field.id} has no hint`).toBeTruthy();
+      }
+    }
+  });
 });

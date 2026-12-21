@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,9 @@ const UNSET_VALUE = "__unset__";
 
 /** The minutes an appointment lasts when the reader does not say. */
 const DEFAULT_DURATION_MINUTES = 30;
+
+/** What a select says when the reader has not chosen yet. */
+const LEAVE_UNCHANGED = "Leave unchanged";
 
 /**
  * The state of one field.
@@ -135,7 +139,12 @@ export interface BulkFieldControlProps {
    * everything else.
    */
   fast?: boolean;
-  /** The placeholder of the control, when it has no value yet. */
+  /**
+   * The label of the control, when it has no value yet.
+   *
+   * It is the placeholder of a select and the drawn-on label of a
+   * native date input, which cannot take a placeholder.
+   */
   placeholder?: string;
   /** The id of the input, so the label can name it. */
   inputId?: string;
@@ -158,7 +167,7 @@ export function BulkFieldControl({
   onChange,
   disabled,
   fast,
-  placeholder = "Leave unchanged",
+  placeholder,
   inputId,
   ariaLabel,
   labelledBy,
@@ -166,6 +175,9 @@ export function BulkFieldControl({
   // The fast copy sits in the bar's row, so it is as tall as the
   // bar's own buttons. The form's control is a phone target.
   const height = fast ? "h-7" : "h-12 md:h-8";
+  // A select says what an untouched select says. A native date input
+  // has no placeholder at all, so it draws the label itself.
+  const selectPlaceholder = placeholder ?? LEAVE_UNCHANGED;
 
   if (field.kind === "status") {
     const value = setValue(state);
@@ -184,7 +196,7 @@ export function BulkFieldControl({
           aria-labelledby={labelledBy}
           className={cn("w-full", fast ? "" : "h-12 md:h-8")}
         >
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={selectPlaceholder} />
         </SelectTrigger>
         <SelectContent>
           {field.options.map((option) => (
@@ -221,7 +233,7 @@ export function BulkFieldControl({
           aria-labelledby={labelledBy}
           className={cn("w-full", fast ? "" : "h-12 md:h-8")}
         >
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={selectPlaceholder} />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={UNSET_VALUE}>{field.unsetLabel ?? "No project"}</SelectItem>
@@ -238,15 +250,21 @@ export function BulkFieldControl({
   if (field.kind === "date") {
     return (
       <div className="flex items-center gap-2">
-        <Input
-          id={inputId}
-          type="date"
-          aria-label={ariaLabel}
-          disabled={disabled}
-          className={cn("min-w-0 flex-1", height)}
-          value={state.text}
-          onChange={(event) => onChange(dayState(state, event.target.value))}
-        />
+        <div className="relative flex min-w-0 flex-1">
+          <Input
+            id={inputId}
+            type="date"
+            aria-label={ariaLabel}
+            disabled={disabled}
+            className={cn("min-w-0 flex-1", height)}
+            value={state.text}
+            onChange={(event) => onChange(dayState(state, event.target.value))}
+            onClick={fast ? openNativePicker : undefined}
+          />
+          {fast && state.text === "" && placeholder ? (
+            <FastLabel>{placeholder}</FastLabel>
+          ) : null}
+        </div>
         {fast ? null : (
           <ClearButton
             label={`Clear the ${field.label.toLowerCase()}`}
@@ -264,15 +282,21 @@ export function BulkFieldControl({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <Input
-          id={inputId}
-          type="datetime-local"
-          aria-label={ariaLabel}
-          disabled={disabled}
-          className={cn("min-w-0 flex-1", height)}
-          value={state.text}
-          onChange={(event) => onChange(appointmentState(field, { ...state, text: event.target.value }))}
-        />
+        <div className="relative flex min-w-0 flex-1">
+          <Input
+            id={inputId}
+            type="datetime-local"
+            aria-label={ariaLabel}
+            disabled={disabled}
+            className={cn("min-w-0 flex-1", height)}
+            value={state.text}
+            onChange={(event) => onChange(appointmentState(field, { ...state, text: event.target.value }))}
+            onClick={fast ? openNativePicker : undefined}
+          />
+          {fast && state.text === "" && placeholder ? (
+            <FastLabel>{placeholder}</FastLabel>
+          ) : null}
+        </div>
         {fast ? null : (
           <ClearButton
             label={`Clear the ${field.label.toLowerCase()}`}
@@ -288,6 +312,7 @@ export function BulkFieldControl({
           />
         )}
       </div>
+      {field.hint ? <p className="text-label text-ink-muted">{field.hint}</p> : null}
       <div className="space-y-1.5">
         <Label htmlFor={durationId} className="text-label text-ink-muted">
           {field.durationLabel ?? "Duration (minutes)"}
@@ -303,9 +328,56 @@ export function BulkFieldControl({
           value={state.duration}
           onChange={(event) => onChange(appointmentState(field, { ...state, duration: event.target.value }))}
         />
+        <p className="text-label text-ink-muted">How long it takes, in minutes.</p>
       </div>
     </div>
   );
+}
+
+/**
+ * The label of the fast copy of a native date input.
+ *
+ * A native date input cannot take a placeholder: the browser shows
+ * its own "mm/dd/yyyy", which says nothing about what the control
+ * does. The fast copy has no label of its own either, because it sits
+ * in the bar's row, so the label is drawn over the input. It goes
+ * away as soon as the reader has picked a date.
+ *
+ * The label is drawn over the browser's own text, so it hides it: the
+ * click that reaches the input is the click that opens the picker.
+ */
+function FastLabel({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-px flex items-center truncate bg-panel px-2.5 text-label text-ink-muted"
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * The native picker, opened by the click on the input.
+ *
+ * The fast copy draws its own label over the input, so the click that
+ * would have opened the picker lands on the label. The input opens
+ * the picker itself.
+ */
+function openNativePicker(event: MouseEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  if (typeof input.showPicker !== "function") {
+    // The browser has no picker to open: the input takes the focus
+    // and the reader types the date.
+    input.focus();
+    return;
+  }
+  try {
+    input.showPicker();
+  } catch {
+    // The browser opened the picker already, or it does not allow it
+    // here. The input still holds the value the reader typed.
+  }
 }
 
 /**
@@ -375,6 +447,10 @@ export function BulkFieldGroup({
   // and not with the input's.
   const isSelect = field.kind === "status" || field.kind === "project";
   const error = state.draft.kind === "invalid" ? state.draft.error : null;
+  // The compound field (the appointment) is two widgets: it prints
+  // its hint under the first one, so the group does not print it
+  // again under the second.
+  const compound = field.kind === "datetime-duration";
 
   return (
     <div className="space-y-1.5" data-bulk-field={field.id}>
@@ -393,7 +469,7 @@ export function BulkFieldGroup({
         inputId={inputId}
         labelledBy={labelId}
       />
-      {field.hint ? <p className="text-label text-ink-muted">{field.hint}</p> : null}
+      {!compound && field.hint ? <p className="text-label text-ink-muted">{field.hint}</p> : null}
       {error ? <p className="text-label text-danger">{error}</p> : null}
     </div>
   );

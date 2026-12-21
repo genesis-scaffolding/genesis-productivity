@@ -44,7 +44,22 @@ function actionSet(onDelete: (ids: string[]) => boolean | Promise<boolean>): Bul
           id: "status",
           kind: "status",
           label: "Status",
+          hint: "Where the task stands.",
           options: [{ value: "completed", label: "Completed" }],
+        },
+      ],
+    },
+    {
+      id: "assigned-date",
+      type: "date",
+      label: "Set the assigned date",
+      fast: true,
+      fields: [
+        {
+          id: "assigned-date",
+          kind: "date",
+          label: "Assigned date",
+          hint: "The day you want to work on the task.",
         },
       ],
     },
@@ -52,7 +67,14 @@ function actionSet(onDelete: (ids: string[]) => boolean | Promise<boolean>): Bul
       id: "deadline",
       type: "date",
       label: "Set the deadline",
-      fields: [{ id: "deadline", kind: "date", label: "Deadline" }],
+      fields: [
+        {
+          id: "deadline",
+          kind: "date",
+          label: "Deadline",
+          hint: "The end of the day the task is due.",
+        },
+      ],
     },
     {
       id: "delete",
@@ -174,6 +196,33 @@ describe("the fast action", () => {
 
     expect(screen.queryByRole("button", { name: /Apply to/ })).toBeNull();
   });
+
+  it("gives the native date input a label of its own", () => {
+    stubDesktop();
+    renderBar();
+
+    // A native date input cannot take a placeholder: the label is
+    // drawn over the browser's own "mm/dd/yyyy".
+    expect(screen.getByText("Set the assigned date")).toBeInTheDocument();
+    // And the input keeps the accessible name it always had.
+    expect(screen.getByLabelText("Set the assigned date of the selected tasks")).toBeInTheDocument();
+  });
+
+  it("applies the date at once, with one call for the whole selection", async () => {
+    stubDesktop();
+    const { onApply } = renderBar();
+
+    fireEvent.change(screen.getByLabelText("Set the assigned date of the selected tasks"), {
+      target: { value: "2026-12-08" },
+    });
+
+    await vi.waitFor(() => {
+      expect(onApply).toHaveBeenCalledWith(
+        { "assigned-date": { kind: "date", value: "2026-12-08" } },
+        ["r-1", "r-2"],
+      );
+    });
+  });
 });
 
 describe("the surface", () => {
@@ -199,6 +248,22 @@ describe("the surface", () => {
     await user.click(screen.getByRole("button", { name: "Actions" }));
 
     expect(screen.getByRole("button", { name: "Apply to 2 tasks" })).toBeDisabled();
+  });
+
+  it("has no group title: every field has its own label and its own hint", async () => {
+    const user = userEvent.setup();
+    renderBar();
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+
+    const element = form();
+    // The group's own title and its description line are gone: the
+    // field's label says what the field is, and the hint says what
+    // the field is about.
+    expect(element?.textContent).not.toContain("Set the status");
+    expect(element?.textContent).not.toContain("Set the deadline");
+    expect(screen.getByText("Where the task stands.")).toBeInTheDocument();
+    expect(screen.getByText("The end of the day the task is due.")).toBeInTheDocument();
   });
 
   it("sends one call with the fields of every action that was touched", async () => {

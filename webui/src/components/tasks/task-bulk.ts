@@ -40,6 +40,9 @@ export interface TaskBulkOptions {
  * unset is one stray tap away. The deadline and the appointment are
  * never fast either: they are a day and a moment, and a day picked by
  * accident is a day nobody meant.
+ *
+ * Every field carries its own hint: the form is a flat list of
+ * fields, and the hint is what the field is about.
  */
 export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
   const { projects, count, onDelete } = options;
@@ -48,13 +51,13 @@ export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
       id: "status",
       type: "status",
       label: "Set the status",
-      hint: "Needs action, in progress, completed or canceled.",
       fast: true,
       fields: [
         {
           id: "status",
           kind: "status",
           label: "Status",
+          hint: "Where the task stands.",
           options: TASK_STATUSES.map((status) => ({ value: status, label: statusLabel(status) })),
         },
       ],
@@ -63,12 +66,12 @@ export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
       id: "project",
       type: "project",
       label: "Set the project",
-      hint: "Put the tasks in a project, or take them out of it.",
       fields: [
         {
           id: "project",
           kind: "project",
           label: "Project",
+          hint: "The project the task belongs to, or none.",
           options: projects.map((project) => ({ value: project.uid, label: project.name })),
           unsetLabel: "No project",
         },
@@ -78,13 +81,12 @@ export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
       id: "deadline",
       type: "date",
       label: "Set the deadline",
-      hint: "The end of the day the task is due.",
       fields: [
         {
           id: "deadline",
           kind: "date",
           label: "Deadline",
-          hint: "A day, for example 2026-12-08. The deadline is the end of that day.",
+          hint: "The end of the day the task is due.",
         },
       ],
     },
@@ -92,14 +94,13 @@ export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
       id: "assigned-date",
       type: "date",
       label: "Set the assigned date",
-      hint: "The day the task is planned for.",
       fast: true,
       fields: [
         {
           id: "assigned-date",
           kind: "date",
           label: "Assigned date",
-          hint: "A day, for example 2026-12-08.",
+          hint: "The day you want to work on the task.",
         },
       ],
     },
@@ -107,13 +108,12 @@ export function taskActions(options: TaskBulkOptions): BulkActionDescriptor[] {
       id: "appointment",
       type: "datetime-duration",
       label: "Set the appointment",
-      hint: "The moment the task starts, and how long it takes.",
       fields: [
         {
           id: "appointment",
           kind: "datetime-duration",
           label: "Appointment",
-          hint: "A day and a time, in your own timezone.",
+          hint: "Turns the task into a calendar appointment.",
         },
       ],
     },

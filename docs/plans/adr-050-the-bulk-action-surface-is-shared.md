@@ -61,7 +61,7 @@ export interface BulkFieldBase {
   id: string;
   /** The label of the field. */
   label: string;
-  /** The hint under the field: what the field takes. */
+  /** The hint under the widget: what the field is about. */
   hint?: string;
 }
 
@@ -125,11 +125,14 @@ export interface BulkSetAction {
   id: string;
   /** The archetype of the action. */
   type: "status" | "project" | "date" | "datetime-duration";
-  /** The label: the title of the group in the form. */
+  /**
+   * The label of the action.
+   *
+   * It is the label of the fast control ("Set the status"), the one
+   * the reader sees in the bar's row.
+   */
   label: string;
-  /** The hint under the label. */
-  hint?: string;
-  /** The icon of the group. */
+  /** The icon of the action. */
   icon?: ReactNode;
   /**
    * The action is fast.
@@ -302,12 +305,15 @@ selection is up.
 ### The fast actions on the bar
 
 A fast action renders **its single field's control** on the desktop row, with
-no label and no Apply button:
+no Apply button:
 
-- the control is the same widget the form uses, without the label and the
-  hint;
-- the trigger shows a placeholder (the action's label) until the reader
-  picks;
+- the control is the same widget the form uses, without the hint and without
+  the clear button;
+- the control carries the action's label ("Set the status"), so the reader
+  knows what it does. A `Select` shows it as its placeholder. A native date
+  input cannot take a placeholder, so the label is drawn over the input, it
+  goes away when a date is picked, the input keeps its own accessible name,
+  and the click that lands on the drawn label opens the native picker;
 - picking a value applies it **immediately**: the bar builds a one-field
   payload and calls `onApply(payload, ids)`;
 - the control resets to its placeholder afterwards, so the same value can be
@@ -328,16 +334,21 @@ dialog on the desktop. The surface is **a form**, not a wizard:
 Bulk actions
 -------------------------------------------
 Status            [ Needs action        ▾ ]
+                  Where the task stands.
 
 Project           [ No project          ▾ ]
+                  The project the task belongs to, or none.
 
 Deadline          [ 2026-12-08   ][ X ]
-                  A day, for example 2026-12-08.
+                  The end of the day the task is due.
 
 Assigned date     [              ][ X ]
+                  The day you want to work on the task.
 
 Appointment       [ 2026-12-08T09:30     ]
+                  Turns the task into a calendar appointment.
 Duration (minutes)[ 30                   ]
+                  How long it takes, in minutes.
 
 -------------------------------------------
 [ Delete the 3 tasks ]   (destructive)
@@ -347,9 +358,10 @@ Duration (minutes)[ 30                   ]
 
 - The title is "Bulk actions". The count is not repeated here: the bar says
   "3 selected", and the surface does not repeat it as a subtitle.
-- One group per set action, in the order the caller listed them. The group's
-  title is the action's label; the fields under it are the action's fields.
-  A group with several fields (a compound action) shows them all.
+- The form is a flat list of fields, in the order the caller listed them.
+  There is no group title: the field's own label says what the field is, and
+  its own hint says what the field is about. A group title would say the same
+  thing twice, and the reader has to read it twice.
 - Every field is a proper shadcn field: a `Select` for the status and the
   project, an `Input` of type `date` for the days, an `Input` of type
   `datetime-local` plus a number `Input` for the appointment. Each field has
@@ -622,3 +634,30 @@ The human decides these. The plan does not decide them.
 7. Delete confirmation: the house ConfirmDialog. Approved.
 8. Appointment clear: yes, a cleared appointment sends scheduled_start: null and duration_minutes: null. Approved.
 9. Selection after a successful apply: cleared. Approved.
+
+## Review round 2 (Gen, 2026-12-21, journal j-v0oms2) — the form and the fast labels
+
+The rework was implemented and reviewed. Two things came back:
+
+1. **The form has no group title.** The form showed a title per action ("Set
+   the status", "Set the project", ...) and a description line under it, and
+   then the field's own label ("Status") and its own hint. The title says
+   what the field's label already says, and the reader reads both. The
+   group title and its description line are gone: the form is a flat list of
+   fields, each with its own label and its own hint. The set action carries
+   no hint any more; the hint belongs to the field.
+2. **The fast controls carry labels.** The fast status is a `Select` and
+   shows "Set the status" as its placeholder. The fast assigned date is a
+   native date input, and a native date input cannot take a placeholder: the
+   browser shows its own "mm/dd/yyyy", which says nothing about what the
+   control does. The label is drawn over the input instead, it goes away when
+   a date is picked, the input keeps its accessible name, and the click that
+   lands on the drawn label opens the native picker.
+
+What the tests pin after this round:
+
+- the form has no group title, and every field shows its own hint;
+- the fast date control shows the action's label and keeps its accessible
+  name, and it applies at once, like the fast status;
+- every field of every action set carries a hint (`task-bulk.test.ts`,
+  `project-bulk.test.ts`).

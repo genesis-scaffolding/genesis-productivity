@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { queryKeys } from "@/api/keys";
 import type { ActiveSession } from "@/api/types";
 import { ToastProvider } from "@/providers/toast-provider";
 
@@ -117,6 +118,115 @@ function stubFetch(sessions: ActiveSession[] = [], fields: unknown[] = []) {
   return calls;
 }
 
+/**
+ * A stub whose running list and rollup the test can change.
+ *
+ * The server stops a session on its own (the scheduler stops a
+ * countdown at its due time), so the browser hears about the end of a
+ * session through the running-session poll. The stub answers that poll
+ * with a list the test controls, and answers the rollup with the
+ * number of completed sessions the test sets.
+ */
+function stubStatsFetch(state: { sessions: ActiveSession[]; completed: number }) {
+  const calls: string[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.startsWith("/api/v1/productivity/time_log/active")) {
+      return jsonResponse({ sessions: state.sessions, count: state.sessions.length });
+    }
+    if (url.startsWith("/api/v1/productivity/statistics")) {
+      return jsonResponse({
+        period: "today",
+        kpis: {
+          total_minutes: 25,
+          session_count: state.completed,
+          avg_minutes: 25,
+          tasks_touched: 0,
+          minutes_by_category: {},
+        },
+        tasks_completed: 0,
+        daily: [],
+        by_task: [],
+        by_category: [{ category: "work", total_seconds: 1500, count: state.completed }],
+        recent: [],
+      });
+    }
+    if (url.startsWith("/api/v1/user-config")) {
+      return jsonResponse({ fields: [] });
+    }
+    return jsonResponse({ detail: "Not Found" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+/** The value of the figure with this label in the strip. */
+function stripValue(label: string): string | undefined {
+  const labelNode = screen
+    .getAllByText(label)
+    .find((node) => node.closest("[data-slot='stat-figure']"));
+  const figure = labelNode?.closest("[data-slot='stat-figure']");
+  return figure?.querySelector("[data-slot='stat-value']")?.textContent ?? undefined;
+}
+
+/**
+ * The strip and the end of a session.
+ *
+ * The strip counts the completed sessions of the day, so it has to
+ * follow a session that ends on the server. The browser learns about
+ * that end through the poll that already runs.
+ */
+describe("the strip follows a session that ends", () => {
+  it("updates the strip when the session leaves the running list", async () => {
+    const state = { sessions: [RUNNING_SESSION], completed: 1 };
+    const calls = stubStatsFetch(state);
+    const { client } = renderFocus();
+
+    await waitFor(() => {
+      expect(stripValue("Sessions today")).toBe("1");
+    });
+
+    // The server stopped the session: it is not running any more, and
+    // the rollup counts one more completed session.
+    state.sessions = [];
+    state.completed = 2;
+    // The poll the 5s interval makes, driven by hand.
+    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
+
+    await waitFor(() => {
+      expect(stripValue("Sessions today")).toBe("2");
+    });
+    // The rollup was fetched once on mount and once after the end.
+    expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(2);
+  });
+
+  it("does not refetch the statistics while the session runs", async () => {
+    vi.useFakeTimers();
+    try {
+      const state = { sessions: [RUNNING_SESSION], completed: 1 };
+      const calls = stubStatsFetch(state);
+      renderFocus();
+
+      // The first answer lands.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stripValue("Sessions today")).toBe("1");
+
+      // The clock passes the poll interval twice, so the 5s poll runs
+      // twice on its own. Nothing ends, so nothing is refetched.
+      await vi.advanceTimersByTimeAsync(11_000);
+
+      expect(
+        calls.filter((url) => url.includes("/productivity/time_log/active")).length,
+      ).toBeGreaterThanOrEqual(3);
+      expect(calls.filter((url) => url.includes("/productivity/statistics")).length).toBe(1);
+      expect(stripValue("Sessions today")).toBe("1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 beforeEach(() => {
   // jsdom does not implement `HTMLMediaElement.play()`, and the
   // overlay asks for the music as soon as it is up (ADR-049).
@@ -140,7 +250,7 @@ function renderFocus(entry = "/focus") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <ToastProvider>
@@ -150,6 +260,7 @@ function renderFocus(entry = "/focus") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...result, client };
 }
 
 /** The query string the router holds right now. */

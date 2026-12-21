@@ -1,9 +1,10 @@
-import { X } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { Calendar, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -142,8 +143,8 @@ export interface BulkFieldControlProps {
   /**
    * The label of the control, when it has no value yet.
    *
-   * It is the placeholder of a select and the drawn-on label of a
-   * native date input, which cannot take a placeholder.
+   * It is the placeholder of a select and the text of the fast date
+   * trigger.
    */
   placeholder?: string;
   /** The id of the input, so the label can name it. */
@@ -248,32 +249,39 @@ export function BulkFieldControl({
   }
 
   if (field.kind === "date") {
+    // The fast copy is a trigger, not a date input: the native input
+    // cannot say what the control does, so the control says it.
+    if (fast) {
+      return (
+        <FastDateTrigger
+          label={placeholder ?? field.label}
+          inputLabel={field.label}
+          value={state.text}
+          ariaLabel={ariaLabel}
+          disabled={disabled}
+          onPick={(day) => onChange(dayState(state, day))}
+        />
+      );
+    }
+
     return (
       <div className="flex items-center gap-2">
-        <div className="relative flex min-w-0 flex-1">
-          <Input
-            id={inputId}
-            type="date"
-            aria-label={ariaLabel}
-            disabled={disabled}
-            className={cn("min-w-0 flex-1", height)}
-            value={state.text}
-            onChange={(event) => onChange(dayState(state, event.target.value))}
-            onClick={fast ? openNativePicker : undefined}
-          />
-          {fast && state.text === "" && placeholder ? (
-            <FastLabel>{placeholder}</FastLabel>
-          ) : null}
-        </div>
-        {fast ? null : (
-          <ClearButton
-            label={`Clear the ${field.label.toLowerCase()}`}
-            disabled={disabled}
-            onClear={() =>
-              onChange({ ...state, text: "", draft: { kind: "set", value: { kind: "date", value: null } } })
-            }
-          />
-        )}
+        <Input
+          id={inputId}
+          type="date"
+          aria-label={ariaLabel}
+          disabled={disabled}
+          className={cn("min-w-0 flex-1", height)}
+          value={state.text}
+          onChange={(event) => onChange(dayState(state, event.target.value))}
+        />
+        <ClearButton
+          label={`Clear the ${field.label.toLowerCase()}`}
+          disabled={disabled}
+          onClear={() =>
+            onChange({ ...state, text: "", draft: { kind: "set", value: { kind: "date", value: null } } })
+          }
+        />
       </div>
     );
   }
@@ -335,13 +343,108 @@ export function BulkFieldControl({
 }
 
 /**
- * The label of the fast copy of a native date input.
+ * The fast copy of a date field.
  *
- * A native date input cannot take a placeholder: the browser shows
- * its own "mm/dd/yyyy", which says nothing about what the control
- * does. The fast copy has no label of its own either, because it sits
- * in the bar's row, so the label is drawn over the input. It goes
- * away as soon as the reader has picked a date.
+ * It is a trigger, not a date input. A native date input cannot take
+ * a placeholder: the browser shows its own "mm/dd/yyyy", which says
+ * nothing about what the control does, so the old copy drew the
+ * label over the input and opened the picker from a click handler.
+ * Two mechanisms for one job.
+ *
+ * The trigger is a button, the same shape as the fast status select.
+ * It says what it does ("Set the assigned date") until a day is
+ * picked, and the picked day itself after that.
+ *
+ * The click opens the native picker. The browser opens it when it
+ * has one to open; the popover's own native input is there for the
+ * browsers that do not, so the day can be picked by hand.
+ */
+function FastDateTrigger({
+  label,
+  inputLabel,
+  value,
+  ariaLabel,
+  disabled,
+  onPick,
+}: {
+  /** What the trigger says when no day is picked. */
+  label: string;
+  /** The accessible name of the native input in the popover. */
+  inputLabel: string;
+  /** The picked day, in the date input's own format. */
+  value: string;
+  /** The accessible name of the trigger. */
+  ariaLabel?: string;
+  /** The trigger is disabled. */
+  disabled?: boolean;
+  /** The reader picked a day. */
+  onPick: (day: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * The browser opens its own picker, when it has one to open.
+   *
+   * The input stays in the popover either way: a browser that does
+   * not open the picker here still shows the input, and the reader
+   * picks the day in it.
+   */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const input = inputRef.current;
+    if (!input || typeof input.showPicker !== "function") return;
+    try {
+      input.showPicker();
+    } catch {
+      // The browser does not allow the picker here. The input is
+      // there: the reader picks the day by hand.
+    }
+  }, [open]);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={ariaLabel}
+          disabled={disabled}
+          className="w-full justify-between gap-1.5 rounded-[min(var(--radius-md),10px)] border-input bg-transparent px-2.5 text-sm font-normal"
+        >
+          <span className={cn("truncate", value === "" ? "text-ink-muted" : "text-ink")}>
+            {value === "" ? label : value}
+          </span>
+          <Calendar aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-2">
+        <Input
+          ref={inputRef}
+          type="date"
+          aria-label={inputLabel}
+          onChange={(event) => {
+            const day = event.target.value;
+            // An empty value is a half-typed date, not a day.
+            if (day === "") return;
+            setOpen(false);
+            onPick(day);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The label of the fast copy of a native datetime input.
+ *
+ * A native datetime input cannot take a placeholder: the browser
+ * shows its own "mm/dd/yyyy, hh:mm", which says nothing about what
+ * the control does. The fast copy has no label of its own either,
+ * because it sits in the bar's row, so the label is drawn over the
+ * input. It goes away as soon as the reader has picked a moment.
  *
  * The label is drawn over the browser's own text, so it hides it: the
  * click that reaches the input is the click that opens the picker.
@@ -360,9 +463,9 @@ function FastLabel({ children }: { children: ReactNode }) {
 /**
  * The native picker, opened by the click on the input.
  *
- * The fast copy draws its own label over the input, so the click that
- * would have opened the picker lands on the label. The input opens
- * the picker itself.
+ * The fast copy of the appointment draws its own label over the
+ * input, so the click that would have opened the picker lands on the
+ * label. The input opens the picker itself.
  */
 function openNativePicker(event: MouseEvent<HTMLInputElement>) {
   const input = event.currentTarget;

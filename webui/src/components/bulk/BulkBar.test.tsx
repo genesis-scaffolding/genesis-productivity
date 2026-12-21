@@ -197,30 +197,66 @@ describe("the fast action", () => {
     expect(screen.queryByRole("button", { name: /Apply to/ })).toBeNull();
   });
 
-  it("gives the native date input a label of its own", () => {
+  it("gives the fast date control a trigger of its own", async () => {
+    const user = userEvent.setup();
     stubDesktop();
     renderBar();
 
-    // A native date input cannot take a placeholder: the label is
-    // drawn over the browser's own "mm/dd/yyyy".
-    expect(screen.getByText("Set the assigned date")).toBeInTheDocument();
-    // And the input keeps the accessible name it always had.
-    expect(screen.getByLabelText("Set the assigned date of the selected tasks")).toBeInTheDocument();
+    // The fast date control is a button, and it says what it does.
+    const trigger = screen.getByRole("button", {
+      name: "Set the assigned date of the selected tasks",
+    });
+    expect(trigger).toHaveTextContent("Set the assigned date");
+    // There is no native date input in the bar: no label is drawn
+    // over one.
+    expect(document.querySelector("input[type='date']")).toBeNull();
+
+    // The click opens the native picker, in a popover that holds the
+    // native input.
+    await user.click(trigger);
+    expect(await screen.findByLabelText("Assigned date")).toBeInTheDocument();
   });
 
   it("applies the date at once, with one call for the whole selection", async () => {
+    const user = userEvent.setup();
     stubDesktop();
     const { onApply } = renderBar();
 
-    fireEvent.change(screen.getByLabelText("Set the assigned date of the selected tasks"), {
-      target: { value: "2026-12-08" },
-    });
+    await user.click(screen.getByRole("button", { name: "Set the assigned date of the selected tasks" }));
+    const input = await screen.findByLabelText("Assigned date");
+    fireEvent.change(input, { target: { value: "2026-12-08" } });
 
     await vi.waitFor(() => {
       expect(onApply).toHaveBeenCalledWith(
         { "assigned-date": { kind: "date", value: "2026-12-08" } },
         ["r-1", "r-2"],
       );
+    });
+  });
+
+  it("shows the picked day, and then goes back to its label", async () => {
+    const user = userEvent.setup();
+    stubDesktop();
+    const { onApply } = renderBar();
+
+    const trigger = screen.getByRole("button", {
+      name: "Set the assigned date of the selected tasks",
+    });
+    await user.click(trigger);
+    fireEvent.change(await screen.findByLabelText("Assigned date"), {
+      target: { value: "2026-12-08" },
+    });
+
+    // The trigger says the day that was picked.
+    expect(trigger).toHaveTextContent("2026-12-08");
+
+    await vi.waitFor(() => {
+      expect(onApply).toHaveBeenCalled();
+    });
+    // And then it goes back to its label, so the same day can be
+    // picked again.
+    await vi.waitFor(() => {
+      expect(trigger).toHaveTextContent("Set the assigned date");
     });
   });
 });

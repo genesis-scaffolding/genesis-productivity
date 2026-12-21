@@ -311,9 +311,12 @@ no Apply button:
   the clear button;
 - the control carries the action's label ("Set the status"), so the reader
   knows what it does. A `Select` shows it as its placeholder. A native date
-  input cannot take a placeholder, so the label is drawn over the input, it
-  goes away when a date is picked, the input keeps its own accessible name,
-  and the click that lands on the drawn label opens the native picker;
+  input cannot take a placeholder, so the fast copy of a date is a **trigger**
+  instead: a button of the same shape as the select, which says the action's
+  label until a day is picked and the picked day itself after that. The click
+  opens the native picker, and the browser draws that picker from a native
+  date input; the input sits in a popover, so it is there for the browsers
+  that have no picker to show. The trigger keeps its own accessible name;
 - picking a value applies it **immediately**: the bar builds a one-field
   payload and calls `onApply(payload, ids)`;
 - the control resets to its placeholder afterwards, so the same value can be
@@ -652,7 +655,8 @@ The rework was implemented and reviewed. Two things came back:
    browser shows its own "mm/dd/yyyy", which says nothing about what the
    control does. The label is drawn over the input instead, it goes away when
    a date is picked, the input keeps its accessible name, and the click that
-   lands on the drawn label opens the native picker.
+   lands on the drawn label opens the native picker. (Round 3 replaced this
+   one: see below.)
 
 What the tests pin after this round:
 
@@ -661,3 +665,43 @@ What the tests pin after this round:
   name, and it applies at once, like the fast status;
 - every field of every action set carries a hint (`task-bulk.test.ts`,
   `project-bulk.test.ts`).
+
+## Review round 3 (Gen, 2026-12-21, journal j-t3n0ff) — the fast date control is a trigger
+
+The fast date control drew its label over the native date input (the
+`FastLabel` overlay) and opened the picker with `showPicker()` on the click.
+Three things came back:
+
+1. **A label drawn over an input is a label pretending to be a placeholder.**
+   It covers the browser's own text, it is a second mechanism for one job,
+   and it goes away when a value is picked.
+2. **The `showPicker()` workaround is fragile.** It is a call the browser may
+   refuse, and it was carrying the whole interaction.
+
+What replaced it:
+
+- the fast copy of a date is a **trigger**: a button of the same shape as the
+  fast status select (a bordered box, the bar's height, the same placeholder
+  styling). It says the action's label ("Set the assigned date") until a day
+  is picked, and the picked day ("2026-12-08") after that;
+- the click opens the native picker. The browser draws that picker from a
+  native date input, and the input sits in a popover: the browser opens the
+  picker when it can, and a browser that cannot still shows the input, so the
+  day can be picked by hand;
+- the trigger keeps the accessible name it always had ("Set the assigned date
+  of the selected tasks"), and it has no clear button, like every fast
+  control;
+- picking a day applies at once (a one-field payload), and the trigger goes
+  back to its label, so the same day can be picked again.
+
+What stays: the form's date fields (the day input with the clear button), the
+fast status select, and the appointment's fast copy (a datetime-local, out of
+scope).
+
+What the tests pin after this round:
+
+- the fast date control is a button that says the action's label, and there is
+  no date input in the bar: no label is drawn over one;
+- the click opens the popover with the native date input;
+- picking a day applies at once, and the trigger shows the picked day and
+  then goes back to its label (`BulkBar.test.tsx`).

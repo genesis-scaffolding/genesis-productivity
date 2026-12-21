@@ -252,7 +252,12 @@ export function BulkBar({
       const field = action.fields[0];
       if (!field) return null;
       return (
-        <div key={action.id} className="w-40 shrink-0">
+        <div
+          key={action.id}
+          // The date trigger's label is longer than the select's, so
+          // its box is: the trigger says the whole label.
+          className={cn("shrink-0", field.kind === "date" ? "w-48" : "w-40")}
+        >
           <BulkFieldControl
             field={field}
             state={fastStates[field.id] ?? emptyBulkFieldState()}

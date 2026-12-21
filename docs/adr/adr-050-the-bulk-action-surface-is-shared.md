@@ -123,9 +123,11 @@ the form too, so the phone reaches it.
 The fast control carries the action's label ("Set the status"), so
 the reader knows what it does. A `Select` shows it as its
 placeholder. A native date input cannot take a placeholder, so the
-label is drawn over the input and it goes away when a date is picked;
-the input keeps its own accessible name, and the click that lands on
-the drawn label opens the native picker.
+fast copy of a date is a **trigger** instead: a button of the same
+shape as the select, which says the action's label until a day is
+picked and the picked day itself after that. The click opens the
+native picker, and the browser draws that picker from a native date
+input. The trigger keeps its own accessible name.
 
 ### 3. The payload is keyed by the field id, and the caller owns the wire
 
@@ -197,6 +199,14 @@ Amended in place on 2026-12-21 again (the review of the rework, task
 with no group title, and the fast control carries the action's label
 (a native date input cannot take a placeholder, so the label is drawn
 over it).
+
+Amended in place on 2026-12-21 again (the review of the rework, task
+`t-axbym0`, journal `j-t3n0ff`): the fast copy of a date is a
+trigger, not a native date input with a label drawn over it. A label
+drawn over an input is a label pretending to be a placeholder, and
+the `showPicker()` workaround that went with it was two mechanisms
+doing one job. The trigger is a button of the same shape as the fast
+select, and the native picker is the browser's own.
 
 ## Consequences
 

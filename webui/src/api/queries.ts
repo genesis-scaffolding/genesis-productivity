@@ -170,6 +170,27 @@ export function useTasksByIds(uids: string[]) {
 }
 
 /**
+ * Several projects, by their uids.
+ *
+ * The selection of the project table survives a page change and a
+ * filter change by design, so the selected projects are not always
+ * the projects on the page. The bulk bar has to name the ones it
+ * cannot see, and it reads them here.
+ *
+ * The uid is the query key, so a project that is already in the
+ * cache is not fetched again.
+ */
+export function useProjectsByIds(uids: string[]) {
+  return useQueries({
+    queries: uids.map((uid) => ({
+      queryKey: queryKeys.projects.detail(uid),
+      queryFn: () => apiFetch<ProjectOut>(`/productivity/projects/${encodeURIComponent(uid)}`),
+      staleTime: 30_000,
+    })),
+  });
+}
+
+/**
  * The statuses a task can be restored to.
  *
  * Completing a task remembers the status it had, so an untick puts

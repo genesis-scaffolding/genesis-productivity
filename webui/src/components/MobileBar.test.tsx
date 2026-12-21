@@ -32,6 +32,7 @@ function renderPhone({ selection }: { selection: boolean }) {
                 selectedIds={new Set(["t-1"])}
                 selectedTasks={[]}
                 visibleIds={new Set(["t-1"])}
+                offPageCount={0}
                 projects={[]}
                 onClear={() => {}}
               />

@@ -531,6 +531,12 @@ export interface TaskBatchDeleteOut {
   errors: BatchError[];
 }
 
+/** The outcome of a batch update. `PATCH /api/v1/productivity/projects/batch`. */
+export interface ProjectBatchUpdateOut {
+  items: ProjectOut[];
+  errors: BatchError[];
+}
+
 /** The preview of a recurrence rule. */
 export interface RecurrencePreviewOut {
   next_occurrence_date: string;

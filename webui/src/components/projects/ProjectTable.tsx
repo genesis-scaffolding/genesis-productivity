@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Check, Pencil, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { useDeleteProject } from "@/api/mutations";
@@ -15,7 +15,9 @@ import type { StatusFilter } from "@/lib/filters";
 import type { SortSpec } from "@/lib/query-params";
 import type { ViewChoice } from "@/lib/view-mode";
 import { useToast } from "@/providers/toast-provider";
+import { ProjectBulkBar } from "./ProjectBulkBar";
 import { buildProjectColumns, projectHref } from "./project-columns";
+import { useSelectedProjects } from "./use-selected-projects";
 
 /** The statuses the projects can be filtered by. */
 const PROJECT_STATUS_OPTIONS = PROJECT_STATUSES.map((value) => ({
@@ -71,6 +73,26 @@ export interface ProjectTableProps {
    * Absent means the status filter goes on its own.
    */
   onClearFilters?: () => void;
+
+  // --- the selection and the actions -------------------------------------
+  /** The list offers the selection. */
+  selectable?: boolean;
+  /**
+   * The selection, when the caller owns it.
+   *
+   * The table keeps its own selection when the caller does not pass
+   * this and the change below.
+   */
+  selectedIds?: Set<string>;
+  /** The selection change, when the caller owns the selection. */
+  onSelectionChange?: (ids: Set<string>) => void;
+  /**
+   * The table draws its own bulk bar.
+   *
+   * The bar is fixed to the bottom of the screen, so two of them
+   * cover each other.
+   */
+  bulkBar?: boolean;
 }
 
 /**
@@ -102,12 +124,34 @@ export function ProjectTable({
   search,
   statusFilter,
   onClearFilters,
+  selectable = false,
+  selectedIds,
+  onSelectionChange,
+  bulkBar = true,
 }: ProjectTableProps) {
   const deleteProject = useDeleteProject();
   const toast = useToast();
 
   const [editing, setEditing] = useState<ProjectOut | null>(null);
   const [deleting, setDeleting] = useState<ProjectOut | null>(null);
+  const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
+
+  // The caller may own the selection: a page that draws more than
+  // one table holds the selection itself and hands it to every
+  // table. Without the caller the table keeps its own.
+  const callerOwnsSelection = selectedIds !== undefined && onSelectionChange !== undefined;
+  const effectiveSelectedIds = callerOwnsSelection ? selectedIds : ownSelectedIds;
+
+  const changeSelection = useCallback(
+    (ids: Set<string>) => {
+      if (callerOwnsSelection && onSelectionChange) {
+        onSelectionChange(ids);
+        return;
+      }
+      setOwnSelectedIds(ids);
+    },
+    [callerOwnsSelection, onSelectionChange],
+  );
 
   // The conditions: the chips of the active filters. They are the
   // reader's evidence that the list is filtered.
@@ -136,6 +180,20 @@ export function ProjectTable({
             label: "Open",
             href: projectHref(project),
           },
+          // The selection has a home of its own in the menu too:
+          // one tap adds the row. The list draws the selection's
+          // strip as well, so both ways work; the menu is how a
+          // selection is started from a table row.
+          {
+            label: effectiveSelectedIds.has(project.uid) ? "Remove from selection" : "Select",
+            icon: <Check aria-hidden="true" className="size-4" />,
+            onSelect: () => {
+              const next = new Set(effectiveSelectedIds);
+              if (next.has(project.uid)) next.delete(project.uid);
+              else next.add(project.uid);
+              changeSelection(next);
+            },
+          },
           {
             label: "Edit",
             icon: <Pencil aria-hidden="true" className="size-4" />,
@@ -151,7 +209,26 @@ export function ProjectTable({
         ],
       }),
     ];
-  }, []);
+  }, [effectiveSelectedIds, changeSelection]);
+
+  // The selection survives a page change and a filter change, so the
+  // selected projects are not always the projects on the page. The
+  // ones that are not on the page are read from the API, so the bulk
+  // bar can name them before it acts on them.
+  const { selectedProjects, visibleIds } = useSelectedProjects(rows, effectiveSelectedIds);
+
+  // The count of the selected rows that are not on the page. The bar
+  // prints it as it is given: only the caller knows how many of the
+  // selected rows are off the page.
+  const offPageCount = useMemo(
+    () => [...effectiveSelectedIds].filter((uid) => !visibleIds.has(uid)).length,
+    [effectiveSelectedIds, visibleIds],
+  );
+
+  // The bulk bar is fixed to the bottom of the screen, so the list
+  // needs room under it: without the room the last row of the table
+  // hides behind the bar.
+  const bulkBarRoom = selectable && bulkBar && effectiveSelectedIds.size > 0 ? "pb-24 md:pb-14" : "";
 
   return (
     <>
@@ -165,6 +242,10 @@ export function ProjectTable({
         // The card carries the project's description: it is what
         // makes the card a card.
         cardDescription={(project) => project.description ?? ""}
+        selectable={selectable}
+        selectedIds={effectiveSelectedIds}
+        onSelectionChange={changeSelection}
+        bottomRoom={bulkBarRoom}
         page={page}
         pageSize={pageSize}
         total={total}
@@ -212,6 +293,16 @@ export function ProjectTable({
           conditions: statusChips.length > 0 ? <ConditionRow chips={statusChips} /> : undefined,
         }}
       />
+
+      {selectable && bulkBar ? (
+        <ProjectBulkBar
+          selectedIds={effectiveSelectedIds}
+          selectedProjects={selectedProjects}
+          visibleIds={visibleIds}
+          offPageCount={offPageCount}
+          onClear={() => changeSelection(new Set())}
+        />
+      ) : null}
 
       <ProjectFormDialog
         open={editing !== null}

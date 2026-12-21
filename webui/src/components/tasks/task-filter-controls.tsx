@@ -1,10 +1,10 @@
 import { Check } from "lucide-react";
 
 import type { ProjectOut } from "@/api/types";
-import { Checkbox } from "@/components/ui/checkbox";
+import { StatusFilterList, type StatusOption } from "@/components/filters/StatusFilter";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { TaskFilters, TaskPresence, TaskStatusFilter } from "@/lib/filters";
+import type { TaskFilters, TaskPresence, StatusFilter } from "@/lib/filters";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 
 /**
@@ -14,6 +14,12 @@ import { TASK_STATUSES, statusLabel } from "@/lib/status";
  * of several places that show them: the panel in the popover, the
  * panel in the sheet, and the list of statuses on their own.
  */
+
+/** The statuses the task list offers, with their names. */
+const TASK_STATUS_OPTIONS: Array<StatusOption> = TASK_STATUSES.map((value) => ({
+  value,
+  label: statusLabel(value),
+}));
 
 /**
  * The status list: the statuses, each with a checkbox.
@@ -27,33 +33,20 @@ export function TaskStatusList({
   onChange,
 }: {
   /** The selection. */
-  status: TaskStatusFilter;
+  status: StatusFilter;
   /** The selection changes. */
-  onChange: (next: TaskStatusFilter) => void;
+  onChange: (next: StatusFilter) => void;
 }) {
-  function toggle(value: string) {
-    const selected = status.all ? [] : status.statuses;
-    const next = selected.includes(value)
-      ? selected.filter((candidate) => candidate !== value)
-      : [...selected, value];
+  function change(next: string[]) {
     onChange(next.length === 0 ? { statuses: [], all: true } : { statuses: next, all: false });
   }
 
   return (
-    <ul className="space-y-0.5" data-filter-status-list="">
-      {TASK_STATUSES.map((value) => (
-        <li key={value}>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 hover:bg-panel-muted">
-            <Checkbox
-              checked={!status.all && status.statuses.includes(value)}
-              onCheckedChange={() => toggle(value)}
-              aria-label={statusLabel(value)}
-            />
-            <span className="min-w-0 truncate text-body text-ink">{statusLabel(value)}</span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <StatusFilterList
+      options={TASK_STATUS_OPTIONS}
+      value={status.all ? [] : status.statuses}
+      onChange={change}
+    />
   );
 }
 

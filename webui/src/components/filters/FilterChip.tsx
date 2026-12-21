@@ -1,6 +1,18 @@
 import { X } from "lucide-react";
 
 /**
+ * One chip of an active condition.
+ */
+export interface ConditionChip {
+  /** The chip's identity. */
+  id: string;
+  /** What the chip says. */
+  label: string;
+  /** The chip is tapped. Absent means the chip is read only. */
+  remove?: () => void;
+}
+
+/**
  * The chip of an active condition.
  *
  * The chip says what is applied and removes it when it is tapped. A
@@ -33,5 +45,21 @@ export function FilterChip({
         </button>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * The row of the active conditions.
+ *
+ * The chips are the reader's evidence that the list is filtered, and
+ * each one takes its own filter off.
+ */
+export function ConditionRow({ chips }: { chips: Array<ConditionChip> }) {
+  return (
+    <div className="flex items-center gap-2" data-conditions-row="">
+      {chips.map((chip) => (
+        <FilterChip key={chip.id} label={chip.label} onRemove={chip.remove} />
+      ))}
+    </div>
   );
 }

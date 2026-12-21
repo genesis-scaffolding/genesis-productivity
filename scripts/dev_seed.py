@@ -211,6 +211,7 @@ def seed(home: Path, fixture: dict) -> None:
         BacklogSpec,
         ContactCreate,
         ProjectCreate,
+        ProjectUpdate,
         TaskCreate,
         TaskUpdate,
         TimeLogEntryCreate,
@@ -255,6 +256,12 @@ def seed(home: Path, fixture: dict) -> None:
         )
         projects[project["key"]] = created.uid
         project_names[project["key"]] = project["name"]
+        # A project with a status is closed after it is created:
+        # closing a project cascades to its open tasks, so a closed
+        # project in the fixture carries no task.
+        status = project.get("status")
+        if status and status != "needs-action":
+            facade.caldav.update_project(created.uid, ProjectUpdate(status=status))
     print(f"  {len(projects)} projects")
 
     tasks: dict[str, str] = {}

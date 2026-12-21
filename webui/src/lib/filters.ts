@@ -51,16 +51,16 @@ export const EMPTY_TASK_FILTERS: TaskFilters = {
 export const STATUS_FILTER_ALL = "all";
 
 /**
- * The status filter of the task list.
+ * The status filter of a list.
  *
  * The status filter has three states: a set of statuses, "every
- * status", and "not chosen yet". The third one is the default the
- * tasks page starts with (the two open statuses), and the page writes
- * it into the URL on the first render, so the URL always says what
- * the table is showing. "Every status" is written as one
- * `status=all` parameter, so it survives a reload and a shared link.
+ * status", and "not chosen yet". The third one is the default a list
+ * page starts with (the two open statuses), and the page writes it
+ * into the URL on the first render, so the URL always says what the
+ * table is showing. "Every status" is written as one `status=all`
+ * parameter, so it survives a reload and a shared link.
  */
-export interface TaskStatusFilter {
+export interface StatusFilter {
   /** The selected statuses. Empty when every status is selected. */
   statuses: string[];
   /** True when every status is selected. */
@@ -75,7 +75,7 @@ export interface TaskStatusFilter {
  * status and the number of the others, or "All" when nothing is
  * selected (which means every status).
  */
-export function statusSelectionLabel(status: TaskStatusFilter): string {
+export function statusSelectionLabel(status: StatusFilter): string {
   if (status.all || status.statuses.length === 0) return "All";
   const [first, ...rest] = status.statuses;
   const name = first === undefined ? "All" : statusLabel(first);
@@ -83,16 +83,18 @@ export function statusSelectionLabel(status: TaskStatusFilter): string {
 }
 
 /** The status filter of a query string. */
-export function taskStatusFilterFromSearchParams(params: URLSearchParams): TaskStatusFilter {
+export function statusFilterFromSearchParams(params: URLSearchParams): StatusFilter {
   const raw = params.getAll("status").filter((value) => value !== "");
-  if (raw.length === 1 && raw[0] === STATUS_FILTER_ALL) {
+  // The every-status marker is a URL-only thing: the API has no such
+  // status, so it must never reach it, whatever else the URL says.
+  if (raw.includes(STATUS_FILTER_ALL)) {
     return { statuses: [], all: true };
   }
   return { statuses: raw, all: false };
 }
 
 /** The query string of a status filter. */
-export function taskStatusFilterToSearchParams(filter: TaskStatusFilter): URLSearchParams {
+export function statusFilterToSearchParams(filter: StatusFilter): URLSearchParams {
   const params = new URLSearchParams();
   if (filter.all) {
     params.set("status", STATUS_FILTER_ALL);

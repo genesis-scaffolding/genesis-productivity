@@ -11,8 +11,8 @@ import {
   taskFiltersToSearchParams,
   taskPresenceFromSearchParams,
   taskPresenceToSearchParam,
-  taskStatusFilterFromSearchParams,
-  taskStatusFilterToSearchParams,
+  statusFilterFromSearchParams,
+  statusFilterToSearchParams,
   type TaskFilters,
 } from "./filters";
 
@@ -127,7 +127,7 @@ describe("the pagination", () => {
 describe("the status filter", () => {
   it("reads a repeated status", () => {
     const params = new URLSearchParams("status=needs-action&status=in-progress");
-    expect(taskStatusFilterFromSearchParams(params)).toEqual({
+    expect(statusFilterFromSearchParams(params)).toEqual({
       statuses: ["needs-action", "in-progress"],
       all: false,
     });
@@ -135,21 +135,28 @@ describe("the status filter", () => {
 
   it("reads the every-status marker", () => {
     const params = new URLSearchParams("status=all");
-    expect(taskStatusFilterFromSearchParams(params)).toEqual({ statuses: [], all: true });
+    expect(statusFilterFromSearchParams(params)).toEqual({ statuses: [], all: true });
+  });
+
+  it("never lets the every-status marker reach the API", () => {
+    // The API has no "all" status: the marker is a URL-only thing, so
+    // it wins over any other status the URL names.
+    const params = new URLSearchParams("status=all&status=completed");
+    expect(statusFilterFromSearchParams(params)).toEqual({ statuses: [], all: true });
   });
 
   it("reads an absent status as no selection", () => {
-    expect(taskStatusFilterFromSearchParams(new URLSearchParams())).toEqual({ statuses: [], all: false });
+    expect(statusFilterFromSearchParams(new URLSearchParams())).toEqual({ statuses: [], all: false });
   });
 
   it("round-trips a selection", () => {
     const filter = { statuses: ["completed"], all: false };
-    expect(taskStatusFilterFromSearchParams(taskStatusFilterToSearchParams(filter))).toEqual(filter);
+    expect(statusFilterFromSearchParams(statusFilterToSearchParams(filter))).toEqual(filter);
   });
 
   it("round-trips the every-status marker", () => {
     const filter = { statuses: [], all: true };
-    expect(taskStatusFilterFromSearchParams(taskStatusFilterToSearchParams(filter))).toEqual(filter);
+    expect(statusFilterFromSearchParams(statusFilterToSearchParams(filter))).toEqual(filter);
   });
 });
 

@@ -12,7 +12,7 @@ import { LogSessionDialog } from "@/components/LogSessionDialog";
 import { ListTable } from "@/components/table/ListTable";
 import { rowActionsColumn } from "@/components/table/row-actions";
 import { useToast } from "@/providers/toast-provider";
-import type { TaskFilters, TaskStatusFilter } from "@/lib/filters";
+import type { TaskFilters, StatusFilter } from "@/lib/filters";
 import type { ViewChoice } from "@/lib/view-mode";
 import type { SortSpec } from "@/lib/query-params";
 import {
@@ -133,9 +133,9 @@ export interface TaskTableProps {
   /** The filter change. The caller writes it back to the URL. */
   onFiltersChange: (filters: TaskFilters) => void;
   /** The status filter. */
-  status: TaskStatusFilter;
+  status: StatusFilter;
   /** The status filter change. */
-  onStatusChange: (status: TaskStatusFilter) => void;
+  onStatusChange: (status: StatusFilter) => void;
   /** The filter controls to hide, because the caller fixed them. */
   hiddenFilters?: Array<keyof TaskFilters>;
   /**

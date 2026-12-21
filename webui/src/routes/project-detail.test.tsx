@@ -208,6 +208,21 @@ describe("the project detail", () => {
     expect(back).toContain("status=");
   });
 
+  it("keeps the add task button on the phone", async () => {
+    stubFetch();
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Reading").length).toBeGreaterThan(0);
+    });
+
+    const section = screen.getByRole("heading", { name: "Tasks" }).closest("section");
+    const add = within(section as HTMLElement).getByRole("link", { name: /Add task/ });
+    // The button is on the screen at every width: it carries the
+    // project, and the phone's capture button does not.
+    expect(add.className.split(/\s+/)).not.toContain("hidden");
+  });
+
   it("carries one add task button, and it is the one of the task section", async () => {
     stubFetch();
     renderDetail();

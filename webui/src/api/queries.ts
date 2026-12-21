@@ -1,4 +1,5 @@
-import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { deadlineDayToUtc } from "@/lib/datetime";
 import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
@@ -595,6 +596,48 @@ export function useStatistics(period: StatisticsPeriod) {
     queryFn: () => apiFetch<StatisticsOut>(`/productivity/statistics?period=${period}`),
     staleTime: 30_000,
   });
+}
+
+/**
+ * Refresh the statistics when a focus session ends.
+ *
+ * The statistics count the completed sessions, so a session that ends
+ * changes them. The browser does not always make that write itself:
+ * the countdown reaching its due time is stopped by the server's
+ * scheduler, and a session stopped from the CLI or from another
+ * device is stopped there too. In those cases the browser hears about
+ * it only through the running-session poll.
+ *
+ * So the poll is the signal: a session that was in the running list
+ * and is not in it any more has ended. The statistics are invalidated
+ * once, at that moment, and not on every tick: the rollup is two
+ * CalDAV reports and two rolls, so polling it would be wasteful.
+ *
+ * The hook adds an observer to the poll the shell already runs, so it
+ * adds no request.
+ */
+export function useRefreshStatisticsOnSessionEnd(): void {
+  const running = useRunningSession();
+  const queryClient = useQueryClient();
+  const uids = useMemo(
+    () => (running.data?.sessions ?? []).map((session) => session.uid),
+    [running.data],
+  );
+  const seen = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const current = new Set(uids);
+    const before = seen.current;
+    seen.current = current;
+    // The first poll has no "before": the page just loaded and
+    // nothing ended.
+    if (!before) return;
+    // A session that was running and is not running any more has
+    // ended, and the statistics count the completed sessions.
+    const ended = [...before].some((uid) => !current.has(uid));
+    if (!ended) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
+  }, [uids, queryClient]);
 }
 
 /** The query of the event list: the window of the calendar. */

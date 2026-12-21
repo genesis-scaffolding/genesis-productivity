@@ -3,7 +3,12 @@ import { Brain, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { useStartFocusSession } from "@/api/mutations";
-import { useRunningSession, useStatistics, useUserConfig } from "@/api/queries";
+import {
+  useRefreshStatisticsOnSessionEnd,
+  useRunningSession,
+  useStatistics,
+  useUserConfig,
+} from "@/api/queries";
 import type { ActiveSession } from "@/api/types";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { EmptyState } from "@/components/EmptyState";
@@ -52,6 +57,10 @@ export function Focus() {
   const [searchParams, setSearchParams] = useSearchParams();
   const running = useRunningSession();
   const today = useStatistics("today");
+  // The strip counts the completed sessions, so it follows a session
+  // that ends on the server (the scheduler stopping a countdown, or a
+  // stop from another device). The running-session poll is the signal.
+  useRefreshStatisticsOnSessionEnd();
   const start = useStartFocusSession();
   const config = useUserConfig();
   const toast = useToast();

@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, apiFetch } from "@/api/client";
 import { useCreateTask, useUpdateTask } from "@/api/mutations";
-import { useProjects } from "@/api/queries";
+import { useProjects, useTaskTags } from "@/api/queries";
 import type {
   ProjectOut,
   RecurrenceAnchor,
@@ -133,6 +133,13 @@ export function TaskForm({
 }: TaskFormProps) {
   const projectsQuery = useProjects();
   const allProjects = projects ?? projectsQuery.data?.items ?? [];
+  // The vocabulary of the tags (ADR-050). The field stays free-form:
+  // a tag nobody wrote yet is still written.
+  const tagsQuery = useTaskTags();
+  const tagVocabulary = useMemo(
+    () => (tagsQuery.data?.items ?? []).map((entry) => entry.tag),
+    [tagsQuery.data],
+  );
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
   const toast = useToast();
@@ -259,6 +266,7 @@ export function TaskForm({
             id="task-form-tags"
             tags={tags}
             onChange={setTags}
+            suggestions={tagVocabulary}
             placeholder="Add a tag, press Enter…"
             ariaLabel="Add a tag"
           />

@@ -485,6 +485,19 @@ describe("the tags cell", () => {
     // The free-form tags stay free-form.
     expect(screen.getAllByText("se")[0]).toBeInTheDocument();
   });
+
+  it("is sortable", () => {
+    // The column carries the sort key, so the header is a sort
+    // control and the API sorts the rows (ADR-050).
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: true,
+      onPatch: vi.fn(),
+    });
+    const tags = columns.find((column) => column.id === "tags");
+
+    expect(tags?.sortKey).toBe("tags");
+  });
 });
 
 /**

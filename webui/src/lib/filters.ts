@@ -29,6 +29,14 @@ export interface TaskFilters {
   hasProject: TaskPresence;
   /** Whether the task is an occurrence of a recurrence series. */
   hasSeries: TaskPresence;
+  /**
+   * The tags, as a list.
+   *
+   * The tag filter is a multi-select: an empty list means every tag,
+   * and the selection is an OR (the tasks that carry one of the
+   * tags).
+   */
+  tags: string[];
   /** The free-text filter. */
   q: string;
   /** The start of the deadline window (`YYYY-MM-DD`). */
@@ -42,6 +50,7 @@ export const EMPTY_TASK_FILTERS: TaskFilters = {
   project: "",
   hasProject: "any",
   hasSeries: "any",
+  tags: [],
   q: "",
   from: "",
   to: "",
@@ -143,10 +152,26 @@ export function taskFiltersFromSearchParams(params: URLSearchParams): TaskFilter
     project: params.get("project") ?? "",
     hasProject: taskPresenceFromSearchParams(params.get("has_project")),
     hasSeries: taskPresenceFromSearchParams(params.get("has_series")),
+    tags: params.getAll("tag").filter((value) => value !== ""),
     q: params.get("q") ?? "",
     from: params.get("from") ?? "",
     to: params.get("to") ?? "",
   };
+}
+
+/**
+ * The query string of the tag filter.
+ *
+ * The tag filter is a multi-select, so it is a repeated parameter:
+ * `?tag=state:blocked&tag=review`. The codec owns the spelling, so
+ * a route that writes the parameter does not spell it by hand.
+ */
+export function taskTagsToSearchParams(tags: string[]): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const tag of tags) {
+    if (tag !== "") params.append("tag", tag);
+  }
+  return params;
 }
 
 /**
@@ -165,6 +190,7 @@ export function taskFiltersToSearchParams(filters: TaskFilters): URLSearchParams
   if (hasProject !== null) params.set("has_project", hasProject);
   const hasSeries = taskPresenceToSearchParam(filters.hasSeries);
   if (hasSeries !== null) params.set("has_series", hasSeries);
+  for (const [key, value] of taskTagsToSearchParams(filters.tags)) params.append(key, value);
   if (filters.q) params.set("q", filters.q);
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);

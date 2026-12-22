@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useCreateProject, useUpdateProject } from "@/api/mutations";
+import { useTaskTags } from "@/api/queries";
 import type { ProjectOut, ProjectStatus } from "@/api/types";
 import { TagsInput } from "@/components/TagsInput";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,15 @@ function ProjectFormBody({
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const toast = useToast();
+
+  // The vocabulary of the tags (ADR-050). It is the tasks' tags, so
+  // it is a hint and not the project's own vocabulary; the field
+  // stays free-form, so a wrong hint can never block a tag.
+  const tagsQuery = useTaskTags();
+  const tagVocabulary = useMemo(
+    () => (tagsQuery.data?.items ?? []).map((entry) => entry.tag),
+    [tagsQuery.data],
+  );
 
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
@@ -147,6 +157,7 @@ function ProjectFormBody({
           id="project-form-tags"
           tags={tags}
           onChange={setTags}
+          suggestions={tagVocabulary}
           placeholder="Add a tag, press Enter…"
           ariaLabel="Add a tag"
         />

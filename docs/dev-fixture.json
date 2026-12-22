@@ -184,6 +184,20 @@
       ]
     },
     {
+      "key": "blocked",
+      "title": "A task blocked at a state the project does not declare",
+      "status": "needs-action",
+      "assigned": "today",
+      "deadline": "+21d",
+      "priority": 5,
+      "project": "iem",
+      "description": "The state is the reader's own: the project does not name it, and the tag is written all the same (ADR-048). The tags are written in the order a reader would write them, not in the alphabetical order the API answers with, so the dev instance shows that the sort is the same either way (ADR-050).",
+      "tags": [
+        "state:blocked",
+        "review"
+      ]
+    },
+    {
       "key": "done",
       "title": "A finished task",
       "status": "completed",

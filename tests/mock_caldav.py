@@ -216,7 +216,7 @@ class MockCalDAVFacade:
         completed_at_start: datetime | None = None,
         completed_at_end: datetime | None = None,
         series_uid: str | None = None,
-        tag: str | None = None,
+        tags: list[str] | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ) -> list[Task]:
@@ -248,8 +248,9 @@ class MockCalDAVFacade:
             tasks = [
                 t for t in tasks if needle in t.title.lower() or (t.description and needle in t.description.lower())
             ]
-        if tag:
-            tasks = [t for t in tasks if tag in t.tags]
+        if tags:
+            wanted = set(tags)
+            tasks = [t for t in tasks if wanted & set(t.tags)]
         if sort_by:
             for key in reversed(sort_by):
                 tasks.sort(

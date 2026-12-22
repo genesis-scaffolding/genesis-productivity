@@ -1855,7 +1855,84 @@ def test_list_tasks_filters_by_tag(api_server: TestClient) -> None:
     assert response.status_code == 200
     items = response.json()["items"]
     assert [t["title"] for t in items] == ["Tagged"]
-    assert items[0]["tags"] == ["se", "ready"]
+    # The tags come back alphabetically: the write order is not the
+    # API's business (ADR-050).
+    assert items[0]["tags"] == ["ready", "se"]
+
+
+def test_the_tag_filter_is_repeatable_and_means_any_of(api_server: TestClient) -> None:
+    """The `tag` filter is repeatable: a task is kept when it carries
+    at least one of the tags (ADR-048, ADR-050)."""
+    token = _login(api_server)
+    _create_task(api_server, token, title="Se", tags=["se"])
+    _create_task(api_server, token, title="Ready", tags=["ready"])
+    _create_task(api_server, token, title="Planned", tags=["planned"])
+    _create_task(api_server, token, title="Untagged")
+
+    response = api_server.get(
+        "/api/v1/productivity/tasks?tag=se&tag=ready",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200
+    titles = sorted(t["title"] for t in response.json()["items"])
+    assert titles == ["Ready", "Se"]
+
+
+def test_the_tag_filter_is_combined_with_the_other_filters(api_server: TestClient) -> None:
+    """The filters combine with an AND between the fields."""
+    token = _login(api_server)
+    _create_task(api_server, token, title="Open and tagged", tags=["se"])
+    _create_task(api_server, token, title="Done and tagged", tags=["se"], status="completed")
+
+    response = api_server.get(
+        "/api/v1/productivity/tasks?tag=se&status=needs-action",
+        headers=_auth(token),
+    )
+
+    assert response.status_code == 200
+    assert [t["title"] for t in response.json()["items"]] == ["Open and tagged"]
+
+
+def test_the_tags_endpoint_lists_the_tags_in_play(api_server: TestClient) -> None:
+    """The vocabulary is the whole user's: the tags of every task,
+    with the number of tasks that carry each one (ADR-050)."""
+    token = _login(api_server)
+    _create_task(api_server, token, title="One", tags=["se", "ready"])
+    _create_task(api_server, token, title="Two", tags=["se"])
+    _create_task(api_server, token, title="Three")
+
+    response = api_server.get("/api/v1/productivity/tags", headers=_auth(token))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"items", "total", "offset", "limit"}
+    # The count descending, then the tag ascending.
+    assert body["items"] == [
+        {"tag": "se", "count": 2},
+        {"tag": "ready", "count": 1},
+    ]
+    assert body["total"] == 2
+
+
+def test_the_tags_endpoint_sorts_by_the_tag(api_server: TestClient) -> None:
+    token = _login(api_server)
+    _create_task(api_server, token, title="One", tags=["se", "ready"])
+
+    response = api_server.get("/api/v1/productivity/tags?sort=tag:asc", headers=_auth(token))
+
+    assert response.status_code == 200
+    assert [item["tag"] for item in response.json()["items"]] == ["ready", "se"]
+
+
+def test_the_tags_endpoint_filters_by_the_free_text(api_server: TestClient) -> None:
+    token = _login(api_server)
+    _create_task(api_server, token, title="One", tags=["se", "ready"])
+
+    response = api_server.get("/api/v1/productivity/tags?q=rea", headers=_auth(token))
+
+    assert response.status_code == 200
+    assert [item["tag"] for item in response.json()["items"]] == ["ready"]
 
 
 def test_recurrent_task_keeps_its_tags(api_server: TestClient) -> None:
@@ -1874,11 +1951,11 @@ def test_recurrent_task_keeps_its_tags(api_server: TestClient) -> None:
         assigned_date="2026-11-21",
         recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
     )
-    assert created["tags"] == ["se", "ready"]
+    assert created["tags"] == ["ready", "se"]
 
     fetched = api_server.get(f"/api/v1/productivity/tasks/{created['uid']}", headers=_auth(token))
     assert fetched.status_code == 200
-    assert fetched.json()["tags"] == ["se", "ready"]
+    assert fetched.json()["tags"] == ["ready", "se"]
 
     listing = api_server.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
     assert listing.status_code == 200
@@ -2135,7 +2212,7 @@ def test_tag_filter_round_trips_through_real_radicale(api_server_real: TestClien
         headers=_auth(token),
     )
     assert fetched.status_code == 200
-    assert fetched.json()["tags"] == ["se", "ready"]
+    assert fetched.json()["tags"] == ["ready", "se"]
 
     assert untagged["uid"]
 
@@ -2154,14 +2231,14 @@ def test_recurrent_task_keeps_its_tags_through_real_radicale(api_server_real: Te
         assigned_date="2026-11-21",
         recurrence={"frequency": "monthly", "interval": 1, "anchor": "assigned_date"},
     )
-    assert created["tags"] == ["se", "ready"]
+    assert created["tags"] == ["ready", "se"]
 
     fetched = api_server_real.get(
         f"/api/v1/productivity/tasks/{created['uid']}",
         headers=_auth(token),
     )
     assert fetched.status_code == 200
-    assert fetched.json()["tags"] == ["se", "ready"]
+    assert fetched.json()["tags"] == ["ready", "se"]
 
     listing = api_server_real.get("/api/v1/productivity/tasks?tag=se", headers=_auth(token))
     assert listing.status_code == 200, listing.text

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from genesis.api.query import TASK_SORT_FIELDS, parse_sort, sort_items
+from genesis.api.tags import sorted_tags, tags_sort_key
 from genesis.core.sorting import SORT_NONE_DEFAULTS, TASK_TABLE_DEFAULT_SORT
 
 
@@ -22,6 +23,7 @@ class _Row:
     assigned_date: date | None = None
     hard_deadline: datetime | None = None
     priority: int | None = None
+    tags: list[str] | None = None
 
 
 def _levels(*entries: str):
@@ -104,3 +106,78 @@ def test_the_shared_default_sort_declares_the_levels_that_sort_the_missing_last(
         "created",
     }
     assert SORT_NONE_DEFAULTS == {"priority": 5}
+
+
+# ---------------------------------------------------------------------------
+# The tags sort (ADR-050)
+# ---------------------------------------------------------------------------
+
+
+def test_the_tags_key_is_the_alphabetical_tuple_of_the_tags() -> None:
+    """The key does not depend on the order the tags were written
+    in: a row whose tags are stored in the wrong order still sorts by
+    their alphabetical tuple."""
+    rows = [
+        _Row("se first", tags=["se", "alpha"]),
+        _Row("beta", tags=["beta"]),
+        _Row("zebra", tags=["zebra"]),
+    ]
+
+    ordered = sort_items(rows, _levels("tags:asc"))
+
+    # The stored order would have put "se first" after "beta".
+    assert [row.title for row in ordered] == ["se first", "beta", "zebra"]
+
+
+def test_two_rows_with_the_same_tags_sort_as_ties() -> None:
+    """Two rows that carry the same tags have the same key, whatever
+    order they were written in, so the next level breaks the tie."""
+    rows = [
+        _Row("se first", tags=["se", "alpha"]),
+        _Row("alpha first", tags=["alpha", "se"]),
+    ]
+
+    ordered = sort_items(rows, _levels("tags:asc"))
+
+    assert [row.title for row in ordered] == ["se first", "alpha first"]
+
+
+def test_the_tags_key_is_case_insensitive() -> None:
+    """The comparison ignores the case: `Review` and `review` are the
+    same key, and the next level breaks the tie."""
+    rows = [
+        _Row("lower", tags=["review"]),
+        _Row("upper", tags=["Review"]),
+        _Row("zebra", tags=["zebra"]),
+    ]
+
+    ordered = sort_items(rows, _levels("tags:asc"))
+
+    assert [row.title for row in ordered] == ["lower", "upper", "zebra"]
+
+
+def test_the_rows_without_tags_sort_last() -> None:
+    """A row with no tag has no key, so it sorts last in every
+    direction."""
+    rows = [
+        _Row("no tags", tags=[]),
+        _Row("no tags at all", tags=None),
+        _Row("alpha", tags=["alpha"]),
+    ]
+
+    ascending = sort_items(rows, _levels("tags:asc"))
+    descending = sort_items(list(rows), _levels("tags:desc"))
+
+    assert [row.title for row in ascending] == ["alpha", "no tags", "no tags at all"]
+    assert [row.title for row in descending] == ["alpha", "no tags", "no tags at all"]
+
+
+def test_the_tags_helper_and_the_key_use_the_same_rule() -> None:
+    """The payload and the key cannot drift: both helpers read the
+    same order."""
+    tags = ["se", "Alpha", "ready"]
+
+    assert sorted_tags(tags) == ["Alpha", "ready", "se"]
+    assert tags_sort_key(tags) == ("alpha", "ready", "se")
+    assert tags_sort_key([]) is None
+    assert tags_sort_key(None) is None

@@ -9,6 +9,7 @@ import {
   pageFromSearchParams,
   pageToOffset,
   taskFiltersFromSearchParams,
+  taskTagsToSearchParams,
   statusFilterFromSearchParams,
   statusFilterToSearchParams,
   type TaskFilters as TaskFilterSet,
@@ -85,6 +86,7 @@ export function ProjectDetail() {
     sort: effectiveSort,
     status: effectiveStatus,
     project_id: uid,
+    tag: filters.tags.length > 0 ? filters.tags : undefined,
     q: filters.q || undefined,
     from: filters.from || undefined,
     to: filters.to || undefined,
@@ -112,6 +114,10 @@ export function ProjectDetail() {
       if (next.q) params.set("q", next.q);
       if (next.from) params.set("from", next.from);
       if (next.to) params.set("to", next.to);
+      // The tag filter is a repeated parameter, and the codec owns
+      // its spelling (ADR-050).
+      params.delete("tag");
+      for (const [key, value] of taskTagsToSearchParams(next.tags)) params.append(key, value);
     });
   }
 

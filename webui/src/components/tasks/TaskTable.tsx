@@ -436,6 +436,7 @@ export function TaskTable({
   const showsSearch = !hiddenFilters.includes("q");
   const showsFilters =
     !hiddenFilters.includes("status") ||
+    !hiddenFilters.includes("tags") ||
     !hiddenFilters.includes("project") ||
     !hiddenFilters.includes("hasProject") ||
     !hiddenFilters.includes("hasSeries") ||

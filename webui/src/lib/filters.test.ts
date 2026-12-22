@@ -11,6 +11,7 @@ import {
   taskFiltersToSearchParams,
   taskPresenceFromSearchParams,
   taskPresenceToSearchParam,
+  taskTagsToSearchParams,
   statusFilterFromSearchParams,
   statusFilterToSearchParams,
   type TaskFilters,
@@ -23,6 +24,7 @@ describe("the filter codec", () => {
       project: "p-1",
       hasProject: "any",
       hasSeries: "any",
+      tags: ["state:blocked", "review"],
       q: "report",
       from: "2026-01-01",
       to: "2026-01-31",
@@ -44,6 +46,28 @@ describe("the filter codec", () => {
   it("reads a repeated status", () => {
     const params = new URLSearchParams("status=needs-action&status=completed");
     expect(taskFiltersFromSearchParams(params).status).toEqual(["needs-action", "completed"]);
+  });
+
+  it("round-trips the repeated tag parameter", () => {
+    const filters: TaskFilters = { ...EMPTY_TASK_FILTERS, tags: ["state:blocked", "review"] };
+    const params = taskFiltersToSearchParams(filters);
+
+    expect(params.getAll("tag")).toEqual(["state:blocked", "review"]);
+    expect(taskFiltersFromSearchParams(params)).toEqual(filters);
+  });
+
+  it("writes no tag parameter when no tag is selected", () => {
+    const params = taskFiltersToSearchParams(EMPTY_TASK_FILTERS);
+
+    expect(params.has("tag")).toBe(false);
+  });
+
+  it("writes the tags of the filter set on their own", () => {
+    // The routes write the tag parameter through the codec, without
+    // the rest of the filter set (ADR-050).
+    const params = taskTagsToSearchParams(["state:blocked", "review"]);
+
+    expect(params.toString()).toBe("tag=state%3Ablocked&tag=review");
   });
 
   it("writes only the filters that are set", () => {

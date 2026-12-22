@@ -155,7 +155,7 @@ class CalDAVFacade:
         completed_at_start: datetime | None = None,
         completed_at_end: datetime | None = None,
         series_uid: str | None = None,
-        tag: str | None = None,
+        tags: list[str] | None = None,
         sort_by: list[str] | None = None,
         sort_order: str = "asc",
     ):
@@ -169,7 +169,7 @@ class CalDAVFacade:
             completed_at_start,
             completed_at_end,
             series_uid,
-            tag,
+            tags,
             sort_by,
             sort_order,
         )

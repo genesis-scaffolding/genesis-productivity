@@ -1343,9 +1343,21 @@ class TestMockTagAndBacklogFilters:
         facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))
         facade.create_task(TaskCreate(title="Two", tags=["planned"]))
 
-        assert [t.title for t in facade.list_tasks(tag="se")] == ["One"]
-        assert [t.title for t in facade.list_tasks(tag="ready")] == ["One"]
-        assert len(facade.list_tasks(tag="nope")) == 0
+        assert [t.title for t in facade.list_tasks(tags=["se"])] == ["One"]
+        assert [t.title for t in facade.list_tasks(tags=["ready"])] == ["One"]
+        assert len(facade.list_tasks(tags=["nope"])) == 0
+
+    def test_list_tasks_filters_by_several_tags(self, facade: MockCalDAVFacade) -> None:
+        """The tags of the filter are an OR (ADR-050)."""
+        from genesis.entities import TaskCreate
+
+        facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))
+        facade.create_task(TaskCreate(title="Two", tags=["planned"]))
+        facade.create_task(TaskCreate(title="Three"))
+
+        titles = [t.title for t in facade.list_tasks(tags=["se", "planned"])]
+
+        assert sorted(titles) == ["One", "Two"]
 
     def test_update_task_tags_is_a_whole_list_replace(self, facade: MockCalDAVFacade) -> None:
         from genesis.entities import TaskCreate, TaskUpdate

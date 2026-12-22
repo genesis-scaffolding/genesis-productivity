@@ -18,7 +18,7 @@ builds its parameters through it.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Any
@@ -26,6 +26,7 @@ from typing import Annotated, Any
 from fastapi import HTTPException, Query
 
 from ..core.sorting import SORT_NONE_DEFAULTS
+from .tags import tags_sort_key
 
 # The page size every collection endpoint uses when the client sends
 # no ``limit``, and the largest page a client may ask for.
@@ -52,6 +53,7 @@ TASK_SORT_FIELDS: frozenset[str] = frozenset(
         "completed_at",
         "created",
         "modified",
+        "tags",
     }
 )
 PROJECT_SORT_FIELDS: frozenset[str] = frozenset(
@@ -149,6 +151,24 @@ ACTIVITY_EVENT_SORT_FIELDS: frozenset[str] = frozenset(
         "created",
     }
 )
+TAG_SORT_FIELDS: frozenset[str] = frozenset(
+    {
+        "tag",
+        "count",
+    }
+)
+
+# The key functions of the fields whose value is derived (ADR-050).
+#
+# A field whose value is read from the row itself is sorted by
+# ``getattr``. A field whose value is derived (the tags, whose key is
+# the alphabetical tuple of their casefolded text) is sorted by the
+# function named here. The table is the one place that knows which
+# fields are derived, so the partition that puts the rows without a
+# value last and the sort itself read the value the same way.
+SORT_KEY_FUNCTIONS: dict[str, Callable[[Any], Any]] = {
+    "tags": tags_sort_key,
+}
 
 # The legacy names of a field, mapped to the canonical one. The
 # extension's CLI names a task's length ``duration_minutes`` and the
@@ -316,10 +336,23 @@ def sort_items[T](items: list[T], levels: Sequence[SortLevel]) -> list[T]:
             ordered = _sort_with_the_missing_last(ordered, level)
         else:
             ordered.sort(
-                key=lambda item, field=level.field: _sort_key(getattr(item, field, None), field),
+                key=lambda item, field=level.field: _sort_key(_sort_value(item, field), field),
                 reverse=level.direction is SortDirection.DESC,
             )
     return ordered
+
+
+def _sort_value(item: Any, field: str) -> Any:
+    """The value of one field of one row.
+
+    A field with a key function is read through it: the value is
+    derived, not read (the tags of a row are read as their
+    alphabetical tuple). A field without one is read off the row.
+    """
+    key_function = SORT_KEY_FUNCTIONS.get(field)
+    if key_function is not None:
+        return key_function(getattr(item, field, None))
+    return getattr(item, field, None)
 
 
 def _sort_with_the_missing_last[T](items: list[T], level: SortLevel) -> list[T]:
@@ -328,14 +361,24 @@ def _sort_with_the_missing_last[T](items: list[T], level: SortLevel) -> list[T]:
     The rows that have a value are sorted by it in the level's
     direction; the rows that have none are appended last, in the
     order the less significant levels gave them.
+
+    The key is computed once per row: the rows are decorated with
+    their key, sorted, and undecorated, so a derived key is not
+    computed again for every comparison.
     """
-    with_value = [item for item in items if getattr(item, level.field, None) is not None]
-    without_value = [item for item in items if getattr(item, level.field, None) is None]
+    with_value: list[tuple[Any, T]] = []
+    without_value: list[T] = []
+    for item in items:
+        value = _sort_value(item, level.field)
+        if value is None:
+            without_value.append(item)
+        else:
+            with_value.append((value, item))
     with_value.sort(
-        key=lambda item: getattr(item, level.field),
+        key=lambda pair: pair[0],
         reverse=level.direction is SortDirection.DESC,
     )
-    return with_value + without_value
+    return [item for _value, item in with_value] + without_value
 
 
 def _sort_key(value: Any, field: str) -> Any:

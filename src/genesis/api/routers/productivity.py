@@ -71,6 +71,7 @@ from ..query import (
     JOURNAL_SORT_FIELDS,
     PROJECT_SORT_FIELDS,
     SERIES_SORT_FIELDS,
+    TAG_SORT_FIELDS,
     TASK_SORT_FIELDS,
     TIME_LOG_SORT_FIELDS,
     CollectionParams,
@@ -143,6 +144,8 @@ from ..schemas import (
     StatisticsOut,
     StatisticsPeriod,
     Status,
+    TagCountOut,
+    TagListOut,
     TaskBatchDeleteIn,
     TaskBatchDeleteOut,
     TaskBatchUpdateIn,
@@ -165,6 +168,7 @@ from ..schemas import (
 from ..schemas import (
     TimeLogStatus as TimeLogStatusWire,
 )
+from ..tags import sorted_tags
 
 router = APIRouter(prefix="/productivity", tags=["productivity"])
 
@@ -236,7 +240,7 @@ def _project_to_wire(project) -> ProjectOut:
         status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
         start_date=project.start_date,
         deadline=project.deadline,
-        tags=list(project.tags),
+        tags=sorted_tags(project.tags),
         backlog=BacklogOut(type=project.backlog.type, states=list(project.backlog.states)) if project.backlog else None,
         created=project.created,
         modified=project.modified,
@@ -258,7 +262,7 @@ def _task_to_wire(task, series=None) -> TaskOut:
         completed_at=task.completed_at,
         created=task.created,
         modified=task.modified,
-        tags=list(task.tags),
+        tags=sorted_tags(task.tags),
         recurrence=_task_recurrence_to_wire(task, series),
     )
 
@@ -525,7 +529,7 @@ def read_project_summary(
         status=PROJECT_STATUS_TO_WIRE.get(project.status, Status.NEEDS_ACTION),
         start_date=project.start_date,
         deadline=project.deadline,
-        tags=list(project.tags),
+        tags=sorted_tags(project.tags),
         backlog=BacklogOut(type=project.backlog.type, states=list(project.backlog.states)) if project.backlog else None,
         total_tasks=total,
         open_tasks=total - completed - canceled,
@@ -666,6 +670,8 @@ def delete_project(
         "`has_series=false` keeps the ordinary tasks that belong to no series. "
         "An absent parameter filters nothing, and the filters are combined with "
         "the other ones (an AND).\n\n"
+        'The `tag` filter is repeatable and means "any of": a task is kept when '
+        "it carries at least one of the tags.\n\n"
         f"{COLLECTION_DESCRIPTION}"
     ),
 )
@@ -686,7 +692,10 @@ def list_tasks(
     completed_at_start: Annotated[datetime | None, Query()] = None,
     completed_at_end: Annotated[datetime | None, Query()] = None,
     series_uid: Annotated[str | None, Query()] = None,
-    tag: Annotated[str | None, Query(description="Keep only the tasks that carry this tag.")] = None,
+    tag: Annotated[
+        list[str] | None,
+        Query(description="Keep only the tasks that carry one of these tags. The tags are an OR."),
+    ] = None,
     # The presence filters ask about a link, not about a value: a
     # task with no project and a task with no series are the rows the
     # equality filters cannot reach.
@@ -708,7 +717,7 @@ def list_tasks(
         completed_at_start=completed_at_start,
         completed_at_end=completed_at_end,
         series_uid=series_uid,
-        tag=tag,
+        tags=tag,
     )
     if statuses and len(statuses) > 1:
         all_tasks = [t for t in all_tasks if t.status in statuses]
@@ -802,6 +811,64 @@ def list_tasks(
         total=total,
         offset=offset,
         limit=limit,
+    )
+
+
+@router.get(
+    "/tags",
+    response_model=TagListOut,
+    description=(
+        "List the tags in play.\n\n"
+        "The distinct tags of the user's tasks, with the number of tasks that carry each one. "
+        "The vocabulary is the whole user's: it does not shrink with the filter of the task list. "
+        "The default sort is the count descending, then the tag ascending.\n\n"
+        f"{COLLECTION_DESCRIPTION}"
+    ),
+)
+def list_tags(
+    subject: Annotated[str, Depends(current_subject)],
+    params: Annotated[CollectionParams, Depends(collection_params)],
+) -> TagListOut:
+    """List the tags in play. The collection convention (ADR-038) applies.
+
+    The endpoint is about the tasks' tags: the projects' tags are not
+    in it. It walks the tasks the same way the task list does, so
+    the vocabulary is the reader's whole tag set and not the tags of
+    the page on screen.
+    """
+    query = resolve_collection(params, allowed_sort_fields=TAG_SORT_FIELDS)
+    facade = _facade(subject)
+
+    counts: dict[str, int] = {}
+    for task in facade.caldav.list_tasks():
+        for tag in task.tags:
+            counts[tag] = counts.get(tag, 0) + 1
+
+    items = [TagCountOut(tag=tag, count=count) for tag, count in counts.items()]
+    if query.q:
+        needle = query.q.lower()
+        items = [item for item in items if needle in item.tag.lower()]
+    items = sort_items(items, query.sort if query.sort else _default_tag_sort())
+    page, total, offset, limit = paginate(items, query.offset, query.limit)
+
+    return TagListOut(
+        items=page,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+def _default_tag_sort() -> tuple[SortLevel, ...]:
+    """The default order of the tags in play.
+
+    The count descending (the tag that is in play the most comes
+    first), then the tag ascending (two tags with the same count are
+    ordered by their text, so the order is total).
+    """
+    return (
+        SortLevel(field="count", direction=SortDirection.DESC),
+        SortLevel(field="tag", direction=SortDirection.ASC),
     )
 
 

@@ -1894,6 +1894,37 @@ def test_the_tag_filter_is_combined_with_the_other_filters(api_server: TestClien
     assert [t["title"] for t in response.json()["items"]] == ["Open and tagged"]
 
 
+def test_an_empty_tag_filter_is_no_tag_filter(api_server: TestClient) -> None:
+    """An empty tag is no tag: `?tag=` means no tag filter.
+
+    The value is dropped, the way it was dropped before the parameter
+    became repeatable. The real server answers the pre-filter "X-TAGS
+    contains ''" with a 500, so the empty value must never reach it.
+    """
+    token = _login(api_server)
+    _create_task(api_server, token, title="Tagged", tags=["se"])
+    _create_task(api_server, token, title="Untagged")
+
+    response = api_server.get("/api/v1/productivity/tasks?tag=", headers=_auth(token))
+
+    assert response.status_code == 200
+    titles = sorted(t["title"] for t in response.json()["items"])
+    assert titles == ["Tagged", "Untagged"]
+
+
+def test_an_empty_tag_does_not_silence_the_other_tags(api_server: TestClient) -> None:
+    """An empty tag beside a real one is ignored; the real one
+    filters."""
+    token = _login(api_server)
+    _create_task(api_server, token, title="Tagged", tags=["se"])
+    _create_task(api_server, token, title="Untagged")
+
+    response = api_server.get("/api/v1/productivity/tasks?tag=&tag=se", headers=_auth(token))
+
+    assert response.status_code == 200
+    assert [t["title"] for t in response.json()["items"]] == ["Tagged"]
+
+
 def test_the_tags_endpoint_lists_the_tags_in_play(api_server: TestClient) -> None:
     """The vocabulary is the whole user's: the tags of every task,
     with the number of tasks that carry each one (ADR-051)."""
@@ -2215,6 +2246,33 @@ def test_tag_filter_round_trips_through_real_radicale(api_server_real: TestClien
     assert fetched.json()["tags"] == ["ready", "se"]
 
     assert untagged["uid"]
+
+
+@pytest.mark.integration
+def test_an_empty_tag_filter_does_not_crash_the_real_radicale(api_server_real: TestClient) -> None:
+    """The real server answers the pre-filter "X-TAGS contains ''"
+    with a 500, so an empty tag must never reach it.
+
+    The mock backend cannot see this: it answers an empty tag with
+    zero rows, a different wrong answer. Only the real server shows
+    the crash, so the twin of the API test lives here.
+    """
+    token = _login(api_server_real)
+    _create_task(api_server_real, token, title="Tagged task", tags=["se"])
+    _create_task(api_server_real, token, title="Untagged task")
+
+    listing = api_server_real.get("/api/v1/productivity/tasks?tag=", headers=_auth(token))
+    assert listing.status_code == 200, listing.text
+    titles = [t["title"] for t in listing.json()["items"]]
+    assert "Tagged task" in titles
+    assert "Untagged task" in titles
+
+    # An empty tag beside a real one is ignored; the real one filters.
+    filtered = api_server_real.get("/api/v1/productivity/tasks?tag=&tag=se", headers=_auth(token))
+    assert filtered.status_code == 200, filtered.text
+    filtered_titles = [t["title"] for t in filtered.json()["items"]]
+    assert "Tagged task" in filtered_titles
+    assert "Untagged task" not in filtered_titles
 
 
 @pytest.mark.integration

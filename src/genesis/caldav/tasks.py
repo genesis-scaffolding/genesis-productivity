@@ -232,7 +232,8 @@ def list_tasks(
           server cannot express "contains any of these", so the
           pre-filter is pushed only when there is one tag; with
           several tags the exact match is verified on the client
-          alone.
+          alone. An empty tag is no tag: it is dropped here, because
+          the server answers "X-TAGS contains ''" with a 500.
 
     DESCRIPTION substring search is not exposed; see list_events.
 
@@ -241,6 +242,11 @@ def list_tasks(
     """
     completed_window = completed_at_start is not None or completed_at_end is not None
     effective_status = TaskStatus.COMPLETED if completed_window else status
+
+    # An empty tag is no tag at all. The value is dropped here, so
+    # the pre-filter never asks the server for "X-TAGS contains ''",
+    # which it answers with a 500.
+    wanted_tags = [tag for tag in (tags or []) if tag]
 
     cal = _get_tasks_calendar(facade)
     searcher = cal.searcher(
@@ -257,8 +263,8 @@ def list_tasks(
         searcher.add_property_filter("STATUS", effective_status.value, operator="==")
     if search:
         searcher.add_property_filter("SUMMARY", search, operator="contains")
-    if tags and len(tags) == 1:
-        searcher.add_property_filter("X-TAGS", tags[0], operator="contains")
+    if len(wanted_tags) == 1:
+        searcher.add_property_filter("X-TAGS", wanted_tags[0], operator="contains")
 
     objects = searcher.search()
 
@@ -278,8 +284,8 @@ def list_tasks(
     if completed_window:
         tasks = [t for t in tasks if _in_completed_window(t, completed_at_start, completed_at_end)]
 
-    if tags:
-        wanted = set(tags)
+    if wanted_tags:
+        wanted = set(wanted_tags)
         tasks = [t for t in tasks if wanted & set(t.tags)]
 
     if sort_by:

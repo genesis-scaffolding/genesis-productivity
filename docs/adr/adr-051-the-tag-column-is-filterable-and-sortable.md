@@ -88,6 +88,11 @@ match is verified on the client. With several tags the server cannot
 express "contains any of these", so no pre-filter is pushed and the
 exact match is verified on the client alone.
 
+An empty tag is no tag: `?tag=` is ignored, the way it was before
+the parameter became repeatable. The value has to be dropped before
+the pre-filter is pushed, because the server answers
+`X-TAGS contains ''` with a 500.
+
 ### 3. The task list gains a `tags` sort field
 
 `sort=tags` orders the rows by their tags. The sort key is the

@@ -694,7 +694,11 @@ def list_tasks(
     series_uid: Annotated[str | None, Query()] = None,
     tag: Annotated[
         list[str] | None,
-        Query(description="Keep only the tasks that carry one of these tags. The tags are an OR."),
+        Query(
+            description=(
+                "Keep only the tasks that carry one of these tags. The tags are an OR. An empty tag is no tag."
+            ),
+        ),
     ] = None,
     # The presence filters ask about a link, not about a value: a
     # task with no project and a task with no series are the rows the
@@ -717,7 +721,9 @@ def list_tasks(
         completed_at_start=completed_at_start,
         completed_at_end=completed_at_end,
         series_uid=series_uid,
-        tags=tag,
+        # An empty tag is no tag: `?tag=` means no tag filter, the way
+        # it did before the parameter became repeatable.
+        tags=[value for value in (tag or []) if value],
     )
     if statuses and len(statuses) > 1:
         all_tasks = [t for t in all_tasks if t.status in statuses]

@@ -249,8 +249,11 @@ class MockCalDAVFacade:
                 t for t in tasks if needle in t.title.lower() or (t.description and needle in t.description.lower())
             ]
         if tags:
-            wanted = set(tags)
-            tasks = [t for t in tasks if wanted & set(t.tags)]
+            # An empty tag is no tag at all: the real facade drops it
+            # before it pushes the pre-filter, and the mock mirrors it.
+            wanted = {tag for tag in tags if tag}
+            if wanted:
+                tasks = [t for t in tasks if wanted & set(t.tags)]
         if sort_by:
             for key in reversed(sort_by):
                 tasks.sort(

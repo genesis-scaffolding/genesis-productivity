@@ -279,14 +279,14 @@ export interface TaskOut {
 /**
  * One tag in play, with the number of tasks that carry it.
  *
- * `GET /api/v1/productivity/tags` (ADR-050).
+ * `GET /api/v1/productivity/tags` (ADR-051).
  */
 export interface TagCountOut {
   tag: string;
   count: number;
 }
 
-/** The tags in play. `GET /api/v1/productivity/tags` (ADR-050). */
+/** The tags in play. `GET /api/v1/productivity/tags` (ADR-051). */
 export type TagListOut = CollectionPage<TagCountOut>;
 
 /** One project. `GET /api/v1/productivity/projects/{uid}`. */

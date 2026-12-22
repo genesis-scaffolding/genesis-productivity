@@ -1348,7 +1348,7 @@ class TestMockTagAndBacklogFilters:
         assert len(facade.list_tasks(tags=["nope"])) == 0
 
     def test_list_tasks_filters_by_several_tags(self, facade: MockCalDAVFacade) -> None:
-        """The tags of the filter are an OR (ADR-050)."""
+        """The tags of the filter are an OR (ADR-051)."""
         from genesis.entities import TaskCreate
 
         facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))

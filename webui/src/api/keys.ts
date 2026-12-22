@@ -32,7 +32,7 @@ export const queryKeys = {
     all: ["tasks"] as const,
     list: (query: unknown) => ["tasks", "list", query] as const,
     detail: (uid: string) => ["tasks", "detail", uid] as const,
-    // The tags in play (ADR-050). Their own key: the vocabulary is
+    // The tags in play (ADR-051). Their own key: the vocabulary is
     // not a page of tasks, and it does not change with the filter of
     // the task list.
     tags: ["tasks", "tags"] as const,

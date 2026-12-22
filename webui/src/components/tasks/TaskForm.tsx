@@ -133,7 +133,7 @@ export function TaskForm({
 }: TaskFormProps) {
   const projectsQuery = useProjects();
   const allProjects = projects ?? projectsQuery.data?.items ?? [];
-  // The vocabulary of the tags (ADR-050). The field stays free-form:
+  // The vocabulary of the tags (ADR-051). The field stays free-form:
   // a tag nobody wrote yet is still written.
   const tagsQuery = useTaskTags();
   const tagVocabulary = useMemo(

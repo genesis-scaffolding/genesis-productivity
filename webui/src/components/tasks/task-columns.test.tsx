@@ -488,7 +488,7 @@ describe("the tags cell", () => {
 
   it("is sortable", () => {
     // The column carries the sort key, so the header is a sort
-    // control and the API sorts the rows (ADR-050).
+    // control and the API sorts the rows (ADR-051).
     const columns = buildTaskColumns({
       projects: [],
       showProject: true,

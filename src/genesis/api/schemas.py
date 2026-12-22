@@ -583,11 +583,20 @@ class TaskBatchUpdateIn(PatchBody):
     items: list[TaskBatchItemIn]
 
 
-class TaskBatchErrorOut(BaseModel):
-    """One failed item of a batch request."""
+class BatchErrorOut(BaseModel):
+    """One failed item of a batch request.
+
+    The shape is the same for every entity: the uid of the row that
+    was refused and the reason.
+    """
 
     uid: str
     detail: str
+
+
+# The old name of the shape. It is an alias, so the name in the
+# OpenAPI document changed and nothing else in the tree did.
+TaskBatchErrorOut = BatchErrorOut
 
 
 class TaskBatchUpdateOut(BaseModel):
@@ -598,7 +607,7 @@ class TaskBatchUpdateOut(BaseModel):
     """
 
     items: list[TaskOut]
-    errors: list[TaskBatchErrorOut]
+    errors: list[BatchErrorOut]
 
 
 class TaskBatchDeleteIn(BaseModel):
@@ -620,7 +629,42 @@ class TaskBatchDeleteOut(BaseModel):
     """
 
     items: list[str]
-    errors: list[TaskBatchErrorOut]
+    errors: list[BatchErrorOut]
+
+
+# ---------------------------------------------------------------------------
+# The project batch
+# ---------------------------------------------------------------------------
+
+
+class ProjectBatchItemIn(ProjectUpdateIn):
+    """One project update inside a batch request.
+
+    The fields are the ones of a single project update; ``uid`` names
+    the project to update.
+    """
+
+    uid: str
+
+
+class ProjectBatchUpdateIn(PatchBody):
+    """A batch of project updates, applied in order.
+
+    Every item is a project patch and follows the same rules.
+    """
+
+    items: list[ProjectBatchItemIn]
+
+
+class ProjectBatchUpdateOut(BaseModel):
+    """The outcome of a batch of project updates.
+
+    ``items`` holds the projects that were updated; ``errors`` holds
+    the item that stopped the batch (at most one).
+    """
+
+    items: list[ProjectOut]
+    errors: list[BatchErrorOut]
 
 
 # ---------------------------------------------------------------------------

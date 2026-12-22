@@ -564,6 +564,27 @@ class TaskListOut(BaseModel):
     limit: int
 
 
+# ---------------------------------------------------------------------------
+# The tags in play (ADR-051)
+# ---------------------------------------------------------------------------
+
+
+class TagCountOut(BaseModel):
+    """One tag and the number of tasks that carry it."""
+
+    tag: str
+    count: int
+
+
+class TagListOut(BaseModel):
+    """The collection envelope of the tags in play."""
+
+    items: list[TagCountOut]
+    total: int
+    offset: int
+    limit: int
+
+
 class TaskBatchItemIn(TaskUpdateIn):
     """One task update inside a batch request.
 

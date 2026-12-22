@@ -53,7 +53,7 @@ function ProjectFormBody({
   const updateProject = useUpdateProject();
   const toast = useToast();
 
-  // The vocabulary of the tags (ADR-050). It is the tasks' tags, so
+  // The vocabulary of the tags (ADR-051). It is the tasks' tags, so
   // it is a hint and not the project's own vocabulary; the field
   // stays free-form, so a wrong hint can never block a tag.
   const tagsQuery = useTaskTags();

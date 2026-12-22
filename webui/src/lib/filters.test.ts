@@ -64,7 +64,7 @@ describe("the filter codec", () => {
 
   it("writes the tags of the filter set on their own", () => {
     // The routes write the tag parameter through the codec, without
-    // the rest of the filter set (ADR-050).
+    // the rest of the filter set (ADR-051).
     const params = taskTagsToSearchParams(["state:blocked", "review"]);
 
     expect(params.toString()).toBe("tag=state%3Ablocked&tag=review");

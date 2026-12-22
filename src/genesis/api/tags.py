@@ -1,4 +1,4 @@
-"""The rules of the tags (ADR-050).
+"""The rules of the tags (ADR-051).
 
 One place for the two rules the API's tags answer with: the order the
 tags of an item are in on the wire, and the sort key of a tags

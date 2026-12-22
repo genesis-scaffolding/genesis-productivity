@@ -1856,13 +1856,13 @@ def test_list_tasks_filters_by_tag(api_server: TestClient) -> None:
     items = response.json()["items"]
     assert [t["title"] for t in items] == ["Tagged"]
     # The tags come back alphabetically: the write order is not the
-    # API's business (ADR-050).
+    # API's business (ADR-051).
     assert items[0]["tags"] == ["ready", "se"]
 
 
 def test_the_tag_filter_is_repeatable_and_means_any_of(api_server: TestClient) -> None:
     """The `tag` filter is repeatable: a task is kept when it carries
-    at least one of the tags (ADR-048, ADR-050)."""
+    at least one of the tags (ADR-048, ADR-051)."""
     token = _login(api_server)
     _create_task(api_server, token, title="Se", tags=["se"])
     _create_task(api_server, token, title="Ready", tags=["ready"])
@@ -1896,7 +1896,7 @@ def test_the_tag_filter_is_combined_with_the_other_filters(api_server: TestClien
 
 def test_the_tags_endpoint_lists_the_tags_in_play(api_server: TestClient) -> None:
     """The vocabulary is the whole user's: the tags of every task,
-    with the number of tasks that carry each one (ADR-050)."""
+    with the number of tasks that carry each one (ADR-051)."""
     token = _login(api_server)
     _create_task(api_server, token, title="One", tags=["se", "ready"])
     _create_task(api_server, token, title="Two", tags=["se"])

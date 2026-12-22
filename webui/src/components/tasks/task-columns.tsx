@@ -715,7 +715,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     {
       id: "tags",
       header: "Tags",
-      // The column is sortable (ADR-050): the API sorts the rows by
+      // The column is sortable (ADR-051): the API sorts the rows by
       // the alphabetical tuple of their tags.
       sortKey: "tags",
       width: TAGS_WIDTH,

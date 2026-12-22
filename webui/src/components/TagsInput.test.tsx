@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TagsInput } from "./TagsInput";
 
 /**
- * The tags input (ADR-048, ADR-050).
+ * The tags input (ADR-048, ADR-051).
  *
  * Without a vocabulary the widget is the widget it always was: type
  * a tag, press Enter (or a comma), and it is committed. With a

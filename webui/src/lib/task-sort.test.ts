@@ -70,7 +70,7 @@ describe("the task sort", () => {
 describe("the task columns", () => {
   it("maps the sortable fields to the columns", () => {
     // The recurrence column is not sortable: the API has no sort field
-    // for it. The tag column is (ADR-050).
+    // for it. The tag column is (ADR-051).
     expect(Object.values(SORT_FIELD_TO_COLUMN)).toEqual([
       "title",
       "status",

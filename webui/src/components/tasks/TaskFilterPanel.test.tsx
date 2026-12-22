@@ -59,7 +59,7 @@ const EMPTY: TaskFilterSet = {
   to: "",
 };
 
-/** The tags in play: the vocabulary the panel offers (ADR-050). */
+/** The tags in play: the vocabulary the panel offers (ADR-051). */
 const TAGS = [
   { tag: "state:blocked", count: 2 },
   { tag: "review", count: 1 },
@@ -211,7 +211,7 @@ describe("the filter panel", () => {
  * The tags section.
  *
  * The filter over the tags is the tags input of the app, with the
- * vocabulary of the API (ADR-050). The field is select-only: a tag
+ * vocabulary of the API (ADR-051). The field is select-only: a tag
  * nobody wrote filters nothing.
  */
 describe("the tags section of the filter panel", () => {

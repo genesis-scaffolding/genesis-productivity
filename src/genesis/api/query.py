@@ -158,7 +158,7 @@ TAG_SORT_FIELDS: frozenset[str] = frozenset(
     }
 )
 
-# The key functions of the fields whose value is derived (ADR-050).
+# The key functions of the fields whose value is derived (ADR-051).
 #
 # A field whose value is read from the row itself is sorted by
 # ``getattr``. A field whose value is derived (the tags, whose key is

@@ -126,7 +126,7 @@ export function Tasks() {
       if (next.from) params.set("from", next.from);
       if (next.to) params.set("to", next.to);
       // The tag filter is a repeated parameter, and the codec owns
-      // its spelling (ADR-050).
+      // its spelling (ADR-051).
       params.delete("tag");
       for (const [key, value] of taskTagsToSearchParams(next.tags)) params.append(key, value);
     });

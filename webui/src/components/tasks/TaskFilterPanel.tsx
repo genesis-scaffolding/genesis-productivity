@@ -50,7 +50,7 @@ export function TaskFilterPanel({
   const projectsQuery = useProjects();
   const projects = projectsQuery.data?.items ?? [];
 
-  // The vocabulary of the tags (ADR-050). It is the whole user's,
+  // The vocabulary of the tags (ADR-051). It is the whole user's,
   // so it does not shrink when the list narrows. The panel is
   // mounted when the reader opens it, so the vocabulary is fetched
   // on demand and not on every page load.

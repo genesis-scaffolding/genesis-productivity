@@ -252,7 +252,7 @@ describe("the tasks page", () => {
     });
     const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
     // The tag filter is a repeated parameter: the API keeps the
-    // tasks that carry one of the tags (ADR-050).
+    // tasks that carry one of the tags (ADR-051).
     expect(taskCall).toContain("tag=state%3Ablocked");
     expect(taskCall).toContain("tag=review");
   });

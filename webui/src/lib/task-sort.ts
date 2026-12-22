@@ -43,6 +43,7 @@ export const TASK_SORT_FIELDS = [
   "hard_deadline",
   "scheduled_start",
   "created",
+  "tags",
 ] as const;
 
 /** The columns of the task table. */
@@ -90,6 +91,7 @@ export const SORT_FIELD_TO_COLUMN: Record<string, TaskColumnId> = {
   assigned_date: "assigned",
   hard_deadline: "deadline",
   scheduled_start: "scheduled",
+  tags: "tags",
 };
 
 /** The sort of a query string. An empty query string means no sort. */

@@ -49,6 +49,7 @@ from genesis.api.schemas import (
 # The collection endpoints the convention covers.
 COLLECTION_PATHS: tuple[str, ...] = (
     "/api/v1/productivity/tasks",
+    "/api/v1/productivity/tags",
     "/api/v1/productivity/projects",
     "/api/v1/productivity/journals",
     "/api/v1/productivity/contacts",

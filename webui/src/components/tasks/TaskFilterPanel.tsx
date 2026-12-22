@@ -1,6 +1,9 @@
-import { useProjects } from "@/api/queries";
+import { useMemo } from "react";
+
+import { useProjects, useTaskTags } from "@/api/queries";
 import type { ProjectOut } from "@/api/types";
 import { ConditionRow, type ConditionChip } from "@/components/filters/FilterChip";
+import { TagsInput } from "@/components/TagsInput";
 import {
   TaskDeadlineWindow,
   TaskProjectList,
@@ -32,10 +35,10 @@ export interface TaskFilterPanelProps {
 /**
  * The filters of the task list.
  *
- * The panel is one place for every filter: the status list, the
- * project list, the recurrence list and the deadline window. The
- * desktop reads it in a popover and the phone in a sheet, and it is
- * the same content in both.
+ * The panel is one place for every filter: the status list, the tag
+ * list, the project list, the recurrence list and the deadline
+ * window. The desktop reads it in a popover and the phone in a
+ * sheet, and it is the same content in both.
  */
 export function TaskFilterPanel({
   filters,
@@ -47,7 +50,18 @@ export function TaskFilterPanel({
   const projectsQuery = useProjects();
   const projects = projectsQuery.data?.items ?? [];
 
+  // The vocabulary of the tags (ADR-051). It is the whole user's,
+  // so it does not shrink when the list narrows. The panel is
+  // mounted when the reader opens it, so the vocabulary is fetched
+  // on demand and not on every page load.
+  const tagsQuery = useTaskTags();
+  const vocabulary = useMemo(
+    () => (tagsQuery.data?.items ?? []).map((entry) => entry.tag),
+    [tagsQuery.data],
+  );
+
   const showsStatus = !hiddenFilters.includes("status");
+  const showsTags = !hiddenFilters.includes("tags");
   const showsProject = !hiddenFilters.includes("project");
   const showsSeries = !hiddenFilters.includes("hasSeries");
   const showsWindow = !hiddenFilters.includes("from") || !hiddenFilters.includes("to");
@@ -58,6 +72,23 @@ export function TaskFilterPanel({
         <section className="space-y-1.5">
           <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Status</h3>
           <TaskStatusList status={status} onChange={onStatusChange} />
+        </section>
+      ) : null}
+
+      {showsTags ? (
+        <section className="space-y-1.5">
+          <h3 className="text-label font-semibold tracking-wide text-ink-muted uppercase">Tags</h3>
+          <TagsInput
+            id="task-filter-tags"
+            tags={filters.tags}
+            onChange={(tags) => onFiltersChange({ ...filters, tags })}
+            suggestions={vocabulary}
+            // The filter is select-only: a tag nobody wrote filters
+            // nothing, so the vocabulary is the contract.
+            allowFreeform={false}
+            placeholder="Filter by tag…"
+            ariaLabel="Filter by tag"
+          />
         </section>
       ) : null}
 
@@ -181,6 +212,15 @@ export function buildTaskConditions(options: {
       label: filters.hasSeries === "yes" ? "In a series" : "Not in a series",
       remove: () => onFiltersChange({ ...filters, hasSeries: "any" }),
     });
+  }
+  if (!hiddenFilters.includes("tags")) {
+    for (const tag of filters.tags) {
+      filterChips.push({
+        id: `tag:${tag}`,
+        label: `Tag: ${tag}`,
+        remove: () => onFiltersChange({ ...filters, tags: filters.tags.filter((entry) => entry !== tag) }),
+      });
+    }
   }
   if (!hiddenFilters.includes("from") && filters.from !== "") {
     filterChips.push({

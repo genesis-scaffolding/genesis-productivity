@@ -27,6 +27,7 @@ import type {
   SessionUser,
   StatisticsOut,
   StatisticsPeriod,
+  TagCountOut,
   TaskOut,
   TaskStatus,
   TaskUpdateBody,
@@ -284,6 +285,13 @@ export interface TaskListQuery {
   has_project?: boolean;
   /** Whether the task is an occurrence of a recurrence series. */
   has_series?: boolean;
+  /**
+   * The tags. An empty list means every tag.
+   *
+   * The filter is a multi-select and travels as a repeated `tag`
+   * parameter; the API keeps the tasks that carry one of them.
+   */
+  tag?: string[];
   /** The free-text filter. */
   q?: string;
   /** The deadline window (`YYYY-MM-DD` days). */
@@ -321,6 +329,7 @@ export function useTaskList(query: TaskListQuery) {
       project_id: query.project_id,
       has_project: query.has_project,
       has_series: query.has_series,
+      tag: query.tag,
     },
     ranges: {
       hard_deadline: {
@@ -346,6 +355,25 @@ export function useTaskList(query: TaskListQuery) {
     queryKey: queryKeys.tasks.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
     staleTime: 5_000,
+  });
+}
+
+/**
+ * The tags in play (ADR-051).
+ *
+ * The vocabulary of the tags the reader's tasks carry, with the
+ * number of tasks that carry each one. It is the whole user's
+ * vocabulary: it does not shrink with the filter of the task list, so
+ * the reader does not lose a tag because the list narrowed.
+ *
+ * The vocabulary changes with the tasks, not with the second, so the
+ * answer is cached for a minute.
+ */
+export function useTaskTags() {
+  return useQuery({
+    queryKey: queryKeys.tasks.tags,
+    queryFn: () => apiFetch<CollectionPage<TagCountOut>>("/productivity/tags?limit=500"),
+    staleTime: 60_000,
   });
 }
 

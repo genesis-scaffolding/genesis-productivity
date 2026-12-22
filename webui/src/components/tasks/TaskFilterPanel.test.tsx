@@ -53,10 +53,17 @@ const EMPTY: TaskFilterSet = {
   project: "",
   hasProject: "any",
   hasSeries: "any",
+  tags: [],
   q: "",
   from: "",
   to: "",
 };
+
+/** The tags in play: the vocabulary the panel offers (ADR-051). */
+const TAGS = [
+  { tag: "state:blocked", count: 2 },
+  { tag: "review", count: 1 },
+];
 
 function stubFetch() {
   vi.stubGlobal(
@@ -65,7 +72,9 @@ function stubFetch() {
       const url = String(input);
       const body = url.startsWith("/api/v1/productivity/projects")
         ? { items: PROJECTS, total: PROJECTS.length, offset: 0, limit: 500 }
-        : {};
+        : url.startsWith("/api/v1/productivity/tags")
+          ? { items: TAGS, total: TAGS.length, offset: 0, limit: 500 }
+          : {};
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -199,6 +208,43 @@ describe("the filter panel", () => {
 });
 
 /**
+ * The tags section.
+ *
+ * The filter over the tags is the tags input of the app, with the
+ * vocabulary of the API (ADR-051). The field is select-only: a tag
+ * nobody wrote filters nothing.
+ */
+describe("the tags section of the filter panel", () => {
+  it("holds the tag field", async () => {
+    stubFetch();
+    renderPanel();
+
+    expect(screen.getByLabelText("Filter by tag")).toBeInTheDocument();
+  });
+
+  it("asks for the tasks that carry the tag the reader picks", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    const { onFiltersChange } = renderPanel();
+
+    const field = screen.getByLabelText("Filter by tag");
+    await user.type(field, "blo");
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ["state:blocked"] }),
+    );
+  });
+
+  it("leaves out the section the caller fixed", () => {
+    stubFetch();
+    renderPanel({ hiddenFilters: ["tags"] });
+
+    expect(screen.queryByLabelText("Filter by tag")).toBeNull();
+  });
+});
+
+/**
  * The conditions of the list.
  *
  * They are the reader's evidence that the list is filtered.
@@ -251,6 +297,41 @@ describe("the conditions", () => {
 
     expect(screen.getByText("No project")).toBeInTheDocument();
     expect(screen.getByText("In a series")).toBeInTheDocument();
+  });
+
+  it("shows one chip per selected tag", () => {
+    const built = conditions({
+      filters: { ...EMPTY, tags: ["state:blocked", "review"] },
+      status: { statuses: [], all: true },
+    });
+
+    render(<TaskConditions chips={built.chips} />);
+
+    expect(screen.getByText("Tag: state:blocked")).toBeInTheDocument();
+    expect(screen.getByText("Tag: review")).toBeInTheDocument();
+    expect(built.filterCount).toBe(2);
+  });
+
+  it("removes the tag of the chip that is tapped", async () => {
+    const user = userEvent.setup();
+    const onFiltersChange = vi.fn();
+    const built = buildTaskConditions({
+      filters: { ...EMPTY, tags: ["state:blocked", "review"] },
+      status: { statuses: [], all: true },
+      projects: PROJECTS,
+      hiddenFilters: [],
+      onFiltersChange,
+      onStatusChange: vi.fn(),
+    });
+
+    render(<TaskConditions chips={built.chips} />);
+    await user.click(
+      screen.getByRole("button", { name: "Remove the filter Tag: state:blocked" }),
+    );
+
+    expect(onFiltersChange).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ["review"] }),
+    );
   });
 
   it("shows the chip of the tasks with a project", () => {

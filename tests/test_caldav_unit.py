@@ -1343,9 +1343,36 @@ class TestMockTagAndBacklogFilters:
         facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))
         facade.create_task(TaskCreate(title="Two", tags=["planned"]))
 
-        assert [t.title for t in facade.list_tasks(tag="se")] == ["One"]
-        assert [t.title for t in facade.list_tasks(tag="ready")] == ["One"]
-        assert len(facade.list_tasks(tag="nope")) == 0
+        assert [t.title for t in facade.list_tasks(tags=["se"])] == ["One"]
+        assert [t.title for t in facade.list_tasks(tags=["ready"])] == ["One"]
+        assert len(facade.list_tasks(tags=["nope"])) == 0
+
+    def test_list_tasks_filters_by_several_tags(self, facade: MockCalDAVFacade) -> None:
+        """The tags of the filter are an OR (ADR-051)."""
+        from genesis.entities import TaskCreate
+
+        facade.create_task(TaskCreate(title="One", tags=["se", "ready"]))
+        facade.create_task(TaskCreate(title="Two", tags=["planned"]))
+        facade.create_task(TaskCreate(title="Three"))
+
+        titles = [t.title for t in facade.list_tasks(tags=["se", "planned"])]
+
+        assert sorted(titles) == ["One", "Two"]
+
+    def test_list_tasks_ignores_an_empty_tag(self, facade: MockCalDAVFacade) -> None:
+        """An empty tag is no tag at all.
+
+        The real facade drops it before it pushes the pre-filter: the
+        server answers "X-TAGS contains ''" with a 500. The mock
+        mirrors the real one.
+        """
+        from genesis.entities import TaskCreate
+
+        facade.create_task(TaskCreate(title="One", tags=["se"]))
+        facade.create_task(TaskCreate(title="Two"))
+
+        assert sorted(t.title for t in facade.list_tasks(tags=[""])) == ["One", "Two"]
+        assert [t.title for t in facade.list_tasks(tags=["", "se"])] == ["One"]
 
     def test_update_task_tags_is_a_whole_list_replace(self, facade: MockCalDAVFacade) -> None:
         from genesis.entities import TaskCreate, TaskUpdate

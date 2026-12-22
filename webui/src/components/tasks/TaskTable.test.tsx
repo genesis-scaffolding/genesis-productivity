@@ -74,6 +74,7 @@ const EMPTY_FILTERS: TaskFilters = {
   project: "",
   hasProject: "any",
   hasSeries: "any",
+  tags: [],
   q: "",
   from: "",
   to: "",

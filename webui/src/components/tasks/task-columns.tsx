@@ -715,6 +715,9 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
     {
       id: "tags",
       header: "Tags",
+      // The column is sortable (ADR-051): the API sorts the rows by
+      // the alphabetical tuple of their tags.
+      sortKey: "tags",
       width: TAGS_WIDTH,
       // The tags are on the card: a task's tags (and its backlog
       // state) are facts a person scans a list for, the way the

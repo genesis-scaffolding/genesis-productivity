@@ -275,7 +275,7 @@ function TaskSection({
         sort={section.sort}
         onSortChange={section.setSort}
         defaultSort={section.sort}
-        hiddenFilters={["status", "project", "q", "from", "to", "hasProject", "hasSeries"]}
+        hiddenFilters={["status", "tags", "project", "q", "from", "to", "hasProject", "hasSeries"]}
         // The dashboard displays the day's work. It is not a list the
         // reader filters, sorts or draws another way, so it shows no
         // controls. The headers still sort, because that belongs to

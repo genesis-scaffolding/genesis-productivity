@@ -71,6 +71,9 @@ function stubFetch() {
     if (url.startsWith("/api/v1/productivity/recurrences")) {
       return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
     }
+    if (url.startsWith("/api/v1/productivity/tags")) {
+      return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
+    }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -238,5 +241,30 @@ describe("the tasks page", () => {
     const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
     expect(taskCall).not.toContain("has_project");
     expect(taskCall).not.toContain("has_series");
+  });
+
+  it("asks the API for the tasks that carry one of the tags", async () => {
+    const calls = stubFetch();
+    renderTasks("/tasks?tag=state%3Ablocked&tag=review");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    // The tag filter is a repeated parameter: the API keeps the
+    // tasks that carry one of the tags (ADR-051).
+    expect(taskCall).toContain("tag=state%3Ablocked");
+    expect(taskCall).toContain("tag=review");
+  });
+
+  it("asks the API for every task when no tag is selected", async () => {
+    const calls = stubFetch();
+    renderTasks();
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.startsWith("/api/v1/productivity/tasks"))).toBe(true);
+    });
+    const taskCall = calls.find((url) => url.startsWith("/api/v1/productivity/tasks")) ?? "";
+    expect(taskCall).not.toContain("tag=");
   });
 });

@@ -5,6 +5,7 @@ import {
   DEFAULT_TASK_COLUMNS,
   SORT_FIELD_TO_COLUMN,
   TASK_COLUMN_IDS,
+  TASK_SORT_FIELDS,
   TASK_TABLE_DEFAULT_SORT,
   nextSortFor,
   sortDirectionOf,
@@ -69,7 +70,7 @@ describe("the task sort", () => {
 describe("the task columns", () => {
   it("maps the sortable fields to the columns", () => {
     // The recurrence column is not sortable: the API has no sort field
-    // for it.
+    // for it. The tag column is (ADR-051).
     expect(Object.values(SORT_FIELD_TO_COLUMN)).toEqual([
       "title",
       "status",
@@ -78,8 +79,14 @@ describe("the task columns", () => {
       "assigned",
       "deadline",
       "scheduled",
+      "tags",
     ]);
     expect(TASK_COLUMN_IDS).toContain("recurrence");
+  });
+
+  it("sorts by the tags", () => {
+    expect(TASK_SORT_FIELDS).toContain("tags");
+    expect(SORT_FIELD_TO_COLUMN.tags).toBe("tags");
   });
 
   it("shows every column by default", () => {

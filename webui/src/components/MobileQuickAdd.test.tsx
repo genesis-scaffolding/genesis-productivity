@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { queryKeys } from "@/api/keys";
+import type { ActiveSession } from "@/api/types";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { MobileQuickAdd } from "./MobileQuickAdd";
@@ -14,6 +16,10 @@ import { MobileQuickAdd } from "./MobileQuickAdd";
  * The capture button opens a column of pills above itself, and the
  * button turns into an `x`. The pills are the actions of the brief:
  * add a task, work, short break, long break, workout, play, sleep.
+ *
+ * The tray has two modes, and the running session decides which: the
+ * start pills while nothing runs, and one red-ish stop pill while a
+ * session runs.
  */
 
 /** The location, so the test can read the URL. */
@@ -30,23 +36,87 @@ function jsonResponse(body: unknown, status = 201): Response {
 }
 
 /** The API the tray talks to. The calls are what the test reads. */
-function stubFetch(status = 201, detail = "The session was refused.") {
-  const calls: Array<{ url: string; body: unknown }> = [];
+interface ApiStub {
+  /** Every call the tray made, in order. */
+  calls: Array<{ url: string; method: string; body: unknown }>;
+  /** What the running-session poll answers with, from now on. */
+  setActive: (sessions: ActiveSession[]) => void;
+}
+
+/**
+ * The API the tray talks to: the active poll and the actions.
+ *
+ * The tray talks to the API twice now: it polls the running sessions
+ * and it acts. The stub routes on the URL, so the poll and the action
+ * can answer differently.
+ */
+function stubApi(
+  active: ActiveSession[] = [],
+  status = 201,
+  detail = "The session was refused.",
+): ApiStub {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  let sessions = active;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    // The poll: the running sessions, newest first.
+    if (url.endsWith("/productivity/time_log/active")) {
+      return jsonResponse({ sessions, count: sessions.length });
+    }
     if (status >= 400) return jsonResponse({ detail }, status);
     return jsonResponse({ uid: "l-1", label: "Short break" }, status);
   });
   vi.stubGlobal("fetch", fetchMock);
-  return calls;
+  return {
+    calls,
+    setActive: (next) => {
+      sessions = next;
+    },
+  };
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderTray(entry = "/tasks") {
+/** A running session, as the poll delivers it. */
+function session(overrides: Partial<ActiveSession> = {}): ActiveSession {
+  return {
+    uid: "s-1",
+    label: "Short break",
+    start: "2026-12-25T10:00:00Z",
+    due: "2026-12-25T10:05:00Z",
+    mode: "countdown",
+    category: "break",
+    task_id: null,
+    task_title: null,
+    last_milestone_minutes: 0,
+    status: "in-progress",
+    description: null,
+    ...overrides,
+  };
+}
+
+function renderTray(
+  options: {
+    entry?: string;
+    active?: ActiveSession[];
+    status?: number;
+    detail?: string;
+  } = {},
+) {
+  const {
+    entry = "/tasks",
+    active = [],
+    status = 201,
+    detail = "The session was refused.",
+  } = options;
+  const api = stubApi(active, status, detail);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -58,6 +128,7 @@ function renderTray(entry = "/tasks") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...api, client };
 }
 
 /** The tray itself, the group of the pills. */
@@ -70,6 +141,13 @@ function tray(): HTMLElement {
 /** The pills, in the order the DOM holds them. */
 function pills() {
   return within(tray()).getAllByRole("button");
+}
+
+/** Wait until the running-session poll has landed. */
+async function waitForPoll(client: QueryClient) {
+  await waitFor(() => {
+    expect(client.getQueryData(queryKeys.timeLog.active)).toBeDefined();
+  });
 }
 
 describe("the quick add tray", () => {
@@ -89,7 +167,8 @@ describe("the quick add tray", () => {
 
   it("opens the seven pills above the button", async () => {
     const user = userEvent.setup();
-    renderTray();
+    const { client } = renderTray();
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
 
@@ -109,7 +188,8 @@ describe("the quick add tray", () => {
 
   it("closes when the button is pressed again", async () => {
     const user = userEvent.setup();
-    renderTray();
+    const { client } = renderTray();
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Close the quick add menu" }));
@@ -123,7 +203,8 @@ describe("the quick add tray", () => {
 
   it("closes on Escape and gives the focus back to the button", async () => {
     const user = userEvent.setup();
-    renderTray();
+    const { client } = renderTray();
+    await waitForPoll(client);
 
     const trigger = screen.getByRole("button", { name: "Add a task" });
     await user.click(trigger);
@@ -140,7 +221,8 @@ describe("the quick add tray", () => {
 
   it("opens the task form, with the way back", async () => {
     const user = userEvent.setup();
-    renderTray("/tasks?status=open");
+    const { client } = renderTray({ entry: "/tasks?status=open" });
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Add a task" }));
@@ -152,7 +234,8 @@ describe("the quick add tray", () => {
 
   it("opens the focus page with the start dialog", async () => {
     const user = userEvent.setup();
-    renderTray();
+    const { client } = renderTray();
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Work" }));
@@ -162,8 +245,8 @@ describe("the quick add tray", () => {
 
   it("starts a short break and lands in the overlay", async () => {
     const user = userEvent.setup();
-    const calls = stubFetch();
-    renderTray();
+    const { calls, client } = renderTray();
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Short break" }));
@@ -185,8 +268,8 @@ describe("the quick add tray", () => {
 
   it("starts a sleep session as a count-up without a length", async () => {
     const user = userEvent.setup();
-    const calls = stubFetch();
-    renderTray();
+    const { calls, client } = renderTray();
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Sleep" }));
@@ -207,8 +290,8 @@ describe("the quick add tray", () => {
 
   it("stays on the page when the server refuses the session", async () => {
     const user = userEvent.setup();
-    stubFetch(400);
-    renderTray();
+    const { client } = renderTray({ status: 400 });
+    await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Short break" }));
@@ -218,5 +301,166 @@ describe("the quick add tray", () => {
     });
     // No navigation: the reader is still where they were.
     expect(screen.getByTestId("location")).toHaveTextContent("/tasks");
+  });
+});
+
+describe("the quick add tray with a running session", () => {
+  it("offers the stop pill instead of the start pills", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({ active: [session()] });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual(["Add a task", "Stop session"]);
+    // None of the start pills is there.
+    for (const name of ["Work", "Short break", "Long break", "Workout", "Play", "Sleep"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("keeps the add task pill, and it still opens the task form", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({ active: [session()], entry: "/tasks?status=open" });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/tasks/new?returnTo=%2Ftasks%3Fstatus%3Dopen",
+    );
+  });
+
+  it("names the session it stops", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({ active: [session({ label: "Sleep" })] });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(
+      screen.getByRole("button", { name: "Stop session: Sleep" }),
+    ).toBeInTheDocument();
+  });
+
+  it("swaps the pills in place when the poll lands", async () => {
+    const user = userEvent.setup();
+    const { client, setActive } = renderTray();
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "Work",
+      "Short break",
+      "Long break",
+      "Workout",
+      "Play",
+      "Sleep",
+    ]);
+
+    // The poll delivers a running session.
+    setActive([session()]);
+    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
+
+    await waitFor(() => {
+      expect(pills().map((pill) => pill.textContent)).toEqual([
+        "Add a task",
+        "Stop session",
+      ]);
+    });
+    // The tray stayed open and the button did not move.
+    expect(screen.getByRole("button", { name: "Close the quick add menu" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    // And the other way round: the session ends, the start pills come
+    // back.
+    setActive([]);
+    await client.invalidateQueries({ queryKey: queryKeys.timeLog.active });
+
+    await waitFor(() => {
+      expect(pills().map((pill) => pill.textContent)).toEqual([
+        "Add a task",
+        "Work",
+        "Short break",
+        "Long break",
+        "Workout",
+        "Play",
+        "Sleep",
+      ]);
+    });
+  });
+
+  it("stops the running session", async () => {
+    const user = userEvent.setup();
+    const { calls, client } = renderTray({ active: [session()] });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Stop session: Short break" }));
+
+    await waitFor(() => {
+      const stopped = calls.find((call) => call.url.endsWith("/productivity/time_log/s-1/stop"));
+      expect(stopped?.method).toBe("POST");
+      expect(stopped?.body).toEqual({ category: "break" });
+    });
+    // No session was started.
+    expect(calls.some((call) => call.url.endsWith("/productivity/time_log"))).toBe(false);
+    // The toast says what was stopped, and the reader stays put.
+    expect(screen.getByText("Stopped: Short break")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/tasks");
+    // The tray closed, like every other pill.
+    expect(screen.getByRole("button", { name: "Add a task" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(tray()).toHaveAttribute("inert");
+  });
+
+  it("stays on the page when the server refuses the stop", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({ active: [session()], status: 400 });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Stop session: Short break" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("The session was refused.")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/tasks");
+    expect(screen.getByRole("button", { name: "Add a task" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("stops the most recent session, and says how many others run", async () => {
+    const user = userEvent.setup();
+    const { calls, client } = renderTray({
+      active: [
+        session({ uid: "s-2", label: "Sleep", category: "sleep" }),
+        session({ uid: "s-1", label: "Short break", category: "break" }),
+      ],
+    });
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    // One stop pill, and it carries the count of the other sessions.
+    const stopPills = screen.queryAllByRole("button", { name: /^Stop session/ });
+    expect(stopPills).toHaveLength(1);
+    expect(stopPills[0]?.textContent).toBe("Stop session+1");
+
+    await user.click(screen.getByRole("button", { name: "Stop session: Sleep" }));
+
+    await waitFor(() => {
+      const stopped = calls.find((call) => call.url.endsWith("/productivity/time_log/s-2/stop"));
+      expect(stopped?.body).toEqual({ category: "sleep" });
+    });
+    expect(screen.getByText("Stopped: Sleep")).toBeInTheDocument();
   });
 });

@@ -91,6 +91,37 @@ is the one the button does today. The column is drawn bottom to top
 same order, and the roll-out runs from the button upwards: the pill
 nearest the button comes first.
 
+**The tray has two modes, and the running session decides which.** While
+no session is running, the pills are the ones in the table above. While
+a session is running, the start pills are gone: a tray that offered to
+start a session while one was running would be offering to start a
+second one. The tray then holds two pills, from the button upwards:
+**Add a task** and **Stop session**.
+
+**The stop pill stops the running session and nothing else.** It sends
+`POST /productivity/time_log/{uid}/stop` with the session's category,
+the request the overlay and the clock pill send, and it toasts
+`Stopped: <label>`. It does not navigate: a stop ends the thing the
+reader was looking at, and the reader stays on the page they were on.
+It carries the phone's danger skin (`border-danger/50`, `bg-danger/15`,
+`text-danger`), the same red the clock pill uses, so it reads as
+destructive and still reads as one of the tray's pills.
+
+**"Add a task" is in both modes.** It is not a starting pill, and it is
+what the capture button did before the tray existed, so it stays the
+pill nearest the button either way.
+
+**The mode is poll-driven.** The tray reads the running sessions from
+the poll the shell already runs, so a session that starts elsewhere
+shows up in the tray within one poll interval, and a session that ends
+elsewhere frees the start pills within one poll interval. The tray
+does not run a second request stream of its own.
+
+**More than one session may be running.** The server allows it. The
+stop pill stops the most recent session, the rule the clock pill and
+the overlay follow, and it carries the count of the other sessions
+(`+1`), so the tray never pretends there is only one.
+
 The pills' labels do not wrap. The tray is shrink-to-fit inside the
 button's wrapper, so a label that may wrap wraps inside a narrow
 pill; the widest pill is about 132px, which fits on a 360px phone.
@@ -226,6 +257,12 @@ Neutral:
 
 - The tray's open state is not in the URL. It is transient, and it
   closes on the way to any of its actions.
+- The tray's mode is the running session, and it arrives with the poll.
+  A session started on another device shows up in the tray within one
+  poll interval, and the start pills come back within one poll interval
+  after the session ends. In the window before the poll lands, the tray
+  still offers the start pills: closing that window would mean a second
+  request stream for one surface.
 - A press outside the tray does not close it. The `x` and Escape do. A
   backdrop would have to lie over the content, and it would fight the
   frame's scroll (ADR-039).
@@ -234,6 +271,12 @@ Neutral:
   sends, and the server still allows more than one active session.
 - The desktop keeps the "Start session" menu. The tray is not a second
   way to do the same thing on the desktop; it is the phone's way.
+- The stop pill does not navigate, and it does not ask for a
+  confirmation. Stopping is immediate everywhere else in the app (the
+  overlay, the card, the clock pill), and the reader stays on the page
+  they were on. The stop pill is the phone's destructive surface: it
+  is the only red pill in the tray, and it is the only pill that
+  writes.
 - The tray's icons are duplicated between the two surfaces. They are
   decorative, and the behaviour they stand for is the shared list.
 

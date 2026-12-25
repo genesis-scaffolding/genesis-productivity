@@ -6,13 +6,16 @@ import {
   Dumbbell,
   Moon,
   Plus,
+  Square,
   Timer,
   Zap,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useStartFocusSession } from "@/api/mutations";
+import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
+import { useRunningSession } from "@/api/queries";
+import type { ActiveSession } from "@/api/types";
 import {
   QUICK_STARTS,
   quickStartBody,
@@ -40,6 +43,15 @@ import { Button } from "./ui/button";
  * break, long break, workout, play, sleep. The order is the one the
  * brief names: the action nearest the button is the one the button
  * did before the tray existed.
+ *
+ * **The tray has two modes, and the running session decides which.**
+ * While no session is running, the tray offers the start pills above.
+ * While a session is running, the start pills are gone and the tray
+ * offers one red-ish pill that stops the running session: a tray
+ * that offered to start a session while one was running would be
+ * offering to start a second one. "Add a task" is in both modes: it
+ * is not a starting pill, and it is what the button did before the
+ * tray existed.
  *
  * **A session pill starts the session and then opens it.** The five
  * session pills send the request the focus page's menu sends and
@@ -84,6 +96,10 @@ interface Pill {
   label: string;
   /** The icon the pill carries. */
   icon: ReactNode;
+  /** The pill's own accessible name, when the visible label is not enough. */
+  ariaLabel?: string;
+  /** The destructive tone: the stop pill, and only the stop pill. */
+  danger?: boolean;
   /** What the pill does. */
   run: () => void;
 }
@@ -94,7 +110,19 @@ export function MobileQuickAdd() {
   const location = useLocation();
   const toast = useToast();
   const start = useStartFocusSession();
+  const stop = useStopFocusSession();
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // The running sessions: the poll the shell already runs. The tray
+  // joins that poll instead of asking for a second one, so the mode
+  // is as fresh as the clock pill at the top of the frame.
+  const running = useRunningSession();
+  const sessions = running.data?.sessions ?? [];
+  // The most recent session leads: the clock pill's rule, the
+  // overlay's rule, the focus page's rule.
+  const live = sessions[0] ?? null;
+  // How many other sessions are running: the clock pill's badge.
+  const extra = sessions.length - 1;
 
   // Escape closes the tray and hands the focus back to the button.
   //
@@ -147,26 +175,75 @@ export function MobileQuickAdd() {
     }
   }
 
-  const pills: Array<Pill> = [
-    {
-      id: "add-task",
-      label: "Add a task",
-      icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
-      run: () => pick(openTaskForm),
-    },
-    {
-      id: "work",
-      label: "Work",
-      icon: <Brain aria-hidden="true" className="size-4" />,
-      run: () => pick(openWorkDialog),
-    },
-    ...QUICK_STARTS.map((quickStart) => ({
-      id: quickStart.id,
-      label: quickStart.label,
-      icon: QUICK_START_ICONS[quickStart.id],
-      run: () => pick(() => void startQuickStart(quickStart)),
-    })),
-  ];
+  // The stop: the same request the overlay and the clock pill send,
+  // and the same toast. Stopping is immediate everywhere else in the
+  // app, so it is immediate here too.
+  async function stopSession(session: ActiveSession) {
+    try {
+      await stop.mutateAsync({
+        uid: session.uid,
+        body: { category: session.category },
+      });
+      toast.push(`Stopped: ${session.label}`, "success");
+    } catch (error) {
+      // A refused stop stays on the page and says so, like a refused
+      // start.
+      toast.push(
+        error instanceof ApiError ? error.message : "The session was not stopped.",
+        "danger",
+      );
+    }
+  }
+
+  // The pills, and the two modes.
+  //
+  // The mode is the running session: a session running means the
+  // tray stops it and offers no start, and no session means the tray
+  // starts. "Add a task" is in both: it is not a starting pill.
+  //
+  // The swap happens in place: the poll updates the query, the
+  // component re-renders, and the pills of the other mode unmount.
+  // The button does not move and the tray does not close.
+  const pills: Array<Pill> = live
+    ? [
+        {
+          id: "add-task",
+          label: "Add a task",
+          icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
+          run: () => pick(openTaskForm),
+        },
+        {
+          id: "stop",
+          label: "Stop session",
+          // The phone's clock pill shows only the clock, so the tray
+          // is the one place the reader learns which session the
+          // pill will stop.
+          ariaLabel: `Stop session: ${live.label}`,
+          icon: <Square aria-hidden="true" className="size-4 fill-current" />,
+          danger: true,
+          run: () => pick(() => void stopSession(live)),
+        },
+      ]
+    : [
+        {
+          id: "add-task",
+          label: "Add a task",
+          icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
+          run: () => pick(openTaskForm),
+        },
+        {
+          id: "work",
+          label: "Work",
+          icon: <Brain aria-hidden="true" className="size-4" />,
+          run: () => pick(openWorkDialog),
+        },
+        ...QUICK_STARTS.map((quickStart) => ({
+          id: quickStart.id,
+          label: quickStart.label,
+          icon: QUICK_START_ICONS[quickStart.id],
+          run: () => pick(() => void startQuickStart(quickStart)),
+        })),
+      ];
 
   return (
     <div className="relative">
@@ -215,17 +292,29 @@ export function MobileQuickAdd() {
           <button
             key={pill.id}
             type="button"
+            aria-label={pill.ariaLabel}
             style={{ transitionDelay: open ? `${index * PILL_DELAY_MS}ms` : "0ms" }}
             className={cn(
-              "pointer-events-auto flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-panel px-4",
-              "text-body text-ink shadow-[var(--bar-shadow)] backdrop-blur-sm",
+              "pointer-events-auto flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-4",
+              "text-body shadow-[var(--bar-shadow)] backdrop-blur-sm",
               "transition-all duration-200 ease-out motion-reduce:transition-none",
+              // The destructive pill: the danger skin the phone's
+              // clock pill already uses, on the tray's own pill. The
+              // colour comes last, so it wins over the shared ink.
+              pill.danger
+                ? "border-danger/50 bg-danger/15 text-danger"
+                : "border-line bg-panel text-ink",
               open ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0",
             )}
             onClick={pill.run}
           >
             {pill.icon}
             {pill.label}
+            {pill.danger && extra > 0 ? (
+              <span className="rounded-full bg-panel-muted px-1.5 text-[10px] text-ink-muted">
+                +{extra}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>

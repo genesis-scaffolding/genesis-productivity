@@ -214,11 +214,15 @@ export function MobileQuickAdd() {
         },
         {
           id: "stop",
-          label: "Stop session",
-          // The phone's clock pill shows only the clock, so the tray
-          // is the one place the reader learns which session the
-          // pill will stop.
-          ariaLabel: `Stop session: ${live.label}`,
+          // The pill names the session it stops: "Stop Sleep", "Stop
+          // Short break". The phone's clock pill shows only the clock,
+          // so the tray is the one place the reader learns which
+          // session the pill will stop.
+          label: `Stop ${live.label}`,
+          // The accessible name is the visible label, so the name and
+          // the text on the pill agree (and the "+1" badge of the
+          // other running sessions stays out of the name).
+          ariaLabel: `Stop ${live.label}`,
           icon: <Square aria-hidden="true" className="size-4 fill-current" />,
           danger: true,
           run: () => pick(() => void stopSession(live)),

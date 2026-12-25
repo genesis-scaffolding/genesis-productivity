@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Brain,
+  ClipboardPlus,
+  Coffee,
+  Dumbbell,
+  Moon,
+  Plus,
+  Timer,
+  Zap,
+} from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+import { ApiError } from "@/api/client";
+import { useStartFocusSession } from "@/api/mutations";
+import {
+  QUICK_STARTS,
+  quickStartBody,
+  type QuickStart,
+} from "@/lib/focus-quick-starts";
+import { newTaskHref } from "@/lib/task-new-link";
+import { cn } from "@/lib/utils";
+import { useToast } from "@/providers/toast-provider";
+
+import { Button } from "./ui/button";
+
+/**
+ * The phone's quick add tray.
+ *
+ * The capture button of the bottom bar opens a column of pills above
+ * itself, and the button turns into an `x`: the icon rotates 45
+ * degrees, and the tray rolls out of the button. Tapping the `x`
+ * rotates it back and the tray collapses (ADR-052).
+ *
+ * **The tray is transparent.** Each pill carries its own surface, so
+ * the pills read as hovering over the content rather than as a panel
+ * that covers it.
+ *
+ * **The pills, from the button upwards:** add a task, work, short
+ * break, long break, workout, play, sleep. The order is the one the
+ * brief names: the action nearest the button is the one the button
+ * did before the tray existed.
+ *
+ * **A session pill starts the session and then opens it.** The five
+ * session pills send the request the focus page's menu sends and
+ * navigate to `/focus?fullscreen=1`, which is where that menu lands.
+ * The tray is the phone's copy of the menu, and a copy that behaved
+ * differently would be a second thing to learn.
+ *
+ * **The `Work` pill is a link.** It navigates to `/focus?start=1`,
+ * which is the focus page's start dialog, reached by a URL instead
+ * of by a click. That is why the dialog's open state is URL state.
+ *
+ * The tray's own open state is local: it is a transient affordance,
+ * not a destination, and a link that opens a tray is not a link
+ * anybody wants to send.
+ */
+
+/** The id of the tray, for the button's `aria-controls`. */
+const TRAY_ID = "quick-add-tray";
+
+/** How long a pill waits before it rolls out, added per pill. */
+const PILL_DELAY_MS = 40;
+
+/**
+ * The icons of the quick starts.
+ *
+ * They are decoration, so they stay with the surface that draws
+ * them; the behaviour they stand for is the shared list.
+ */
+const QUICK_START_ICONS: Record<string, ReactNode> = {
+  "short-break": <Coffee aria-hidden="true" className="size-4" />,
+  "long-break": <Timer aria-hidden="true" className="size-4" />,
+  workout: <Dumbbell aria-hidden="true" className="size-4" />,
+  play: <Zap aria-hidden="true" className="size-4" />,
+  sleep: <Moon aria-hidden="true" className="size-4" />,
+};
+
+/** One pill of the tray. */
+interface Pill {
+  /** The stable name of the pill. */
+  id: string;
+  /** The label the pill reads. */
+  label: string;
+  /** The icon the pill carries. */
+  icon: ReactNode;
+  /** What the pill does. */
+  run: () => void;
+}
+
+export function MobileQuickAdd() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const toast = useToast();
+  const start = useStartFocusSession();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the tray and hands the focus back to the button.
+  //
+  // A press outside the tray does not close it: there is no backdrop,
+  // and a backdrop would have to lie over the content and fight the
+  // frame's scroll (ADR-039).
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  // A picked pill closes the tray: the action was taken, and the
+  // bar stays on the page it was on.
+  function pick(action: () => void) {
+    setOpen(false);
+    action();
+  }
+
+  // The task form is a page, and the page remembers where it was
+  // opened from, so the way back goes back (ADR-042).
+  function openTaskForm() {
+    navigate(newTaskHref(`${location.pathname}${location.search}`));
+  }
+
+  // The focus page with its start dialog open.
+  function openWorkDialog() {
+    navigate("/focus?start=1");
+  }
+
+  async function startQuickStart(quickStart: QuickStart) {
+    try {
+      await start.mutateAsync(quickStartBody(quickStart));
+      toast.push(`${quickStart.label} started.`, "success");
+      // The same landing the focus page's menu lands on: the session
+      // in the fullscreen overlay (ADR-044).
+      navigate("/focus?fullscreen=1");
+    } catch (error) {
+      // A refused start stays on the page and says so. The focus
+      // page's menu does the same: it stays and it toasts.
+      toast.push(
+        error instanceof ApiError ? error.message : `${quickStart.label} was not started.`,
+        "danger",
+      );
+    }
+  }
+
+  const pills: Array<Pill> = [
+    {
+      id: "add-task",
+      label: "Add a task",
+      icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
+      run: () => pick(openTaskForm),
+    },
+    {
+      id: "work",
+      label: "Work",
+      icon: <Brain aria-hidden="true" className="size-4" />,
+      run: () => pick(openWorkDialog),
+    },
+    ...QUICK_STARTS.map((quickStart) => ({
+      id: quickStart.id,
+      label: quickStart.label,
+      icon: QUICK_START_ICONS[quickStart.id],
+      run: () => pick(() => void startQuickStart(quickStart)),
+    })),
+  ];
+
+  return (
+    <div className="relative">
+      {/* The button: a plus that turns into an x. It comes first in
+          the DOM, so the tab order is the button and then the pills
+          above it. */}
+      <Button
+        ref={buttonRef}
+        size="icon"
+        className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
+        aria-label={open ? "Close the quick add menu" : "Add a task"}
+        aria-expanded={open}
+        aria-controls={TRAY_ID}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Plus
+          aria-hidden="true"
+          className={cn(
+            "size-6 transition-transform duration-300 ease-out motion-reduce:transition-none",
+            open && "rotate-45",
+          )}
+        />
+      </Button>
+
+      {/* The tray: transparent, so the pills read as hovering.
+          The pills are drawn bottom to top: the column is reversed,
+          so the first pill is the one nearest the button. */}
+      <div
+        id={TRAY_ID}
+        role="group"
+        aria-label="Quick add"
+        // The closed tray is out of the tab order and out of the
+        // accessibility tree, so the reader does not walk into a
+        // hidden column of buttons.
+        inert={!open}
+        aria-hidden={!open}
+        className={cn(
+          "pointer-events-none absolute bottom-full right-0 z-10 mb-3 flex flex-col-reverse items-end gap-2",
+          "transition-all duration-200 ease-out motion-reduce:transition-none",
+          open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0",
+        )}
+      >
+        {pills.map((pill, index) => (
+          <button
+            key={pill.id}
+            type="button"
+            style={{ transitionDelay: open ? `${index * PILL_DELAY_MS}ms` : "0ms" }}
+            className={cn(
+              "pointer-events-auto flex min-h-11 items-center gap-2 rounded-full border border-line bg-panel px-4",
+              "text-body text-ink shadow-[var(--bar-shadow)] backdrop-blur-sm",
+              "transition-all duration-200 ease-out motion-reduce:transition-none",
+              open ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0",
+            )}
+            onClick={pill.run}
+          >
+            {pill.icon}
+            {pill.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

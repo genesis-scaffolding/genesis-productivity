@@ -62,6 +62,11 @@ table becomes a list of cards is named in one place.
   its scroll position behind the panel. Below `lg` the button
   navigates to `/tasks/new`, which stays the deep link, the shareable
   page, and the phone's surface. ADR-042 decides this.
+- The phone's capture button opens the quick add tray: a column of
+  pills above the button, the button turning into an `x` while the
+  tray is open. The tray is a fixed overlay, so it adds no scrollbar
+  to the frame, and its pills are at least 44 by 44 CSS pixels. ADR-052
+  decides this.
 
 `PageContainer` owns the gutters and the capped width. A page never
 re-implements them.

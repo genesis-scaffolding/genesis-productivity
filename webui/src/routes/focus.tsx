@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Brain, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -20,22 +20,27 @@ import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
 import { focusBackgroundUrl, focusMusicAutoplay, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
+import {
+  QUICK_STARTS,
+  quickStartBody,
+  type QuickStart,
+} from "@/lib/focus-quick-starts";
 import { useToast } from "@/providers/toast-provider";
 
-/** The short break: five minutes. */
-const SHORT_BREAK_MINUTES = 5;
-
-/** The long break: fifteen minutes. */
-const LONG_BREAK_MINUTES = 15;
-
-/** The sessions a start menu can begin without a dialog. */
-const QUICK_STARTS: Array<{ id: string; label: string; category: TimeLogCategory; icon: React.ReactNode }> = [
-  { id: "short-break", label: "Short break", category: "break", icon: <Coffee aria-hidden="true" className="size-4" /> },
-  { id: "long-break", label: "Long break", category: "break", icon: <Timer aria-hidden="true" className="size-4" /> },
-  { id: "workout", label: "Workout", category: "workout", icon: <Dumbbell aria-hidden="true" className="size-4" /> },
-  { id: "play", label: "Play", category: "play", icon: <Zap aria-hidden="true" className="size-4" /> },
-  { id: "sleep", label: "Sleep", category: "sleep", icon: <Moon aria-hidden="true" className="size-4" /> },
-];
+/**
+ * The icons of the quick starts.
+ *
+ * They are decoration, so they stay with the surface that draws
+ * them; the behaviour they stand for is the shared list
+ * (`lib/focus-quick-starts`).
+ */
+const QUICK_START_ICONS: Record<string, React.ReactNode> = {
+  "short-break": <Coffee aria-hidden="true" className="size-4" />,
+  "long-break": <Timer aria-hidden="true" className="size-4" />,
+  workout: <Dumbbell aria-hidden="true" className="size-4" />,
+  play: <Zap aria-hidden="true" className="size-4" />,
+  sleep: <Moon aria-hidden="true" className="size-4" />,
+};
 
 /** The focus time and its sessions: the deep work of the day. */
 const FOCUS_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["work", "learning", "personal"];
@@ -65,11 +70,15 @@ export function Focus() {
   const config = useUserConfig();
   const toast = useToast();
 
-  const [starting, setStarting] = useState(false);
   // The session whose task may be completed. The prompt lives here,
   // not in the card of the session: stopping the session unmounts the
   // card, and the prompt would go with it.
   const [completing, setCompleting] = useState<ActiveSession | null>(null);
+  // The dialog's own close and the close that follows a started
+  // session are different things: the first takes the parameter out
+  // of the URL, the second is part of the one URL update that opens
+  // the overlay. The flag tells them apart.
+  const startedRef = useRef(false);
 
   const sessions = running.data?.sessions ?? [];
 
@@ -120,31 +129,69 @@ export function Focus() {
     setSearchParams(params, { replace: true });
   }
 
-  async function startCountdown(label: string, minutes: number) {
-    try {
-      await start.mutateAsync({
-        label,
-        mode: "countdown",
-        duration_minutes: minutes,
-        category: "break",
-      });
-      toast.push(`${label} started.`, "success");
-      // The session is server state and the invalidation has already
-      // refetched the active list, so the overlay opens on it.
-      openFullscreen();
-    } catch (error) {
-      toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
-    }
+  // The start dialog is URL state too: the `?start` parameter opens
+  // it, presence-based, the way `?fullscreen` opens the overlay
+  // (ADR-044). The phone's quick add tray points at it, so another
+  // surface has to be able to reach it (ADR-052).
+  const starting = searchParams.has("start");
+
+  function openStartDialog() {
+    const params = new URLSearchParams(searchParams);
+    params.set("start", "1");
+    setSearchParams(params);
   }
 
-  async function startCountUp(item: (typeof QUICK_STARTS)[number]) {
+  function closeStartDialog() {
+    const params = new URLSearchParams(searchParams);
+    params.delete("start");
+    setSearchParams(params, { replace: true });
+  }
+
+  // The session was started from the dialog: the overlay opens and
+  // the dialog closes, in one URL update.
+  //
+  // The two cannot be two calls. The query string of a render is
+  // what `useSearchParams` hands out, so a second call in the same
+  // handler would start from the string before the first one and
+  // would drop the overlay's parameter. One call, one string.
+  //
+  // The update replaces the entry the dialog pushed, so the browser
+  // back button closes the overlay, the way it closes the overlay
+  // the page opened by itself (ADR-044).
+  function handleDialogStarted() {
+    startedRef.current = true;
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.delete("start");
+        params.set("fullscreen", "1");
+        return params;
+      },
+      { replace: true },
+    );
+  }
+
+  function handleDialogOpenChange(open: boolean) {
+    if (open) {
+      openStartDialog();
+      return;
+    }
+    // The close that follows a started session is already in the
+    // URL: the one update above closed the dialog and opened the
+    // overlay.
+    if (startedRef.current) {
+      startedRef.current = false;
+      return;
+    }
+    closeStartDialog();
+  }
+
+  async function startQuickStart(item: QuickStart) {
     try {
-      await start.mutateAsync({
-        label: item.label,
-        mode: "countup",
-        category: item.category,
-      });
+      await start.mutateAsync(quickStartBody(item));
       toast.push(`${item.label} started.`, "success");
+      // The session is server state and the invalidation has already
+      // refetched the active list, so the overlay opens on it.
       openFullscreen();
     } catch (error) {
       toast.push(error instanceof Error ? error.message : "The session was not started.", "danger");
@@ -154,16 +201,12 @@ export function Focus() {
   // The start menu: work goes to the full dialog, the rest start
   // right away, each with its own label and category.
   const menuItems: MenuButtonItem[] = [
-    { id: "work", label: "Work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: () => setStarting(true) },
+    { id: "work", label: "Work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: openStartDialog },
     ...QUICK_STARTS.map((item) => ({
       id: item.id,
       label: item.label,
-      icon: item.icon,
-      onSelect: () => {
-        if (item.id === "short-break") void startCountdown("Short break", SHORT_BREAK_MINUTES);
-        else if (item.id === "long-break") void startCountdown("Long break", LONG_BREAK_MINUTES);
-        else void startCountUp(item);
-      },
+      icon: QUICK_START_ICONS[item.id],
+      onSelect: () => void startQuickStart(item),
     })),
   ];
 
@@ -253,8 +296,8 @@ export function Focus() {
 
       <FocusStartDialog
         open={starting}
-        onOpenChange={setStarting}
-        onStarted={openFullscreen}
+        onOpenChange={handleDialogOpenChange}
+        onStarted={handleDialogStarted}
       />
 
       <CompleteTaskDialog

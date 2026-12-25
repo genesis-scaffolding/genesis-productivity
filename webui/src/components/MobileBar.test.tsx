@@ -59,4 +59,23 @@ describe("the phone's bottom bar", () => {
     expect(screen.getByText("1 selected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actions" })).toBeInTheDocument();
   });
+
+  /**
+   * The capture button and its tray.
+   *
+   * The button opens the quick add tray, and the tray goes with the
+   * bar: a selection takes the bottom of the phone.
+   */
+  it("carries the quick add button", () => {
+    renderPhone({ selection: false });
+
+    expect(screen.getByRole("button", { name: "Add a task" })).toBeInTheDocument();
+  });
+
+  it("takes the tray with it when a selection is up", () => {
+    renderPhone({ selection: true });
+
+    expect(screen.queryByRole("button", { name: "Add a task" })).toBeNull();
+    expect(document.getElementById("quick-add-tray")).toBeNull();
+  });
 });

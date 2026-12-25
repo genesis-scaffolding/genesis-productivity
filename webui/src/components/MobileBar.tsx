@@ -1,9 +1,10 @@
-import { MoreVertical, Plus } from "lucide-react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { MoreVertical } from "lucide-react";
+import { NavLink, useLocation } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
 import { PRIMARY_NAV } from "@/nav";
 import { useLayout } from "@/providers/layout-provider";
+import { MobileQuickAdd } from "./MobileQuickAdd";
 import { Button } from "./ui/button";
 
 /**
@@ -19,8 +20,10 @@ import { Button } from "./ui/button";
  * **It is a phone thing.** The desktop has the rail, and the bar is
  * hidden from `lg` up.
  *
- * The capture button opens the task form, which is a page
- * (`/tasks/new`). The button is hidden on the form itself.
+ * The capture button opens the quick add tray, a column of pills
+ * above it: add a task, work, and the five quick sessions
+ * (`MobileQuickAdd`, ADR-052). The button is hidden on the task form
+ * itself.
  *
  * It is the phone's surface and it stays one: below `lg` every add
  * task affordance navigates to the page. The desktop opens the side
@@ -29,7 +32,6 @@ import { Button } from "./ui/button";
  */
 export function MobileBar() {
   const { setMobileNavOpen, bulkSelectionActive } = useLayout();
-  const navigate = useNavigate();
   const location = useLocation();
 
   // On the form itself the capture button is the thing you are
@@ -90,22 +92,7 @@ export function MobileBar() {
           </Button>
         </nav>
 
-        {onTheForm ? null : (
-          <Button
-            size="icon"
-            className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
-            aria-label="Add a task"
-            onClick={() =>
-              // The form remembers where it was opened from, so the
-              // way back goes back.
-              navigate(
-                `/tasks/new?returnTo=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
-              )
-            }
-          >
-            <Plus aria-hidden="true" className="size-6" />
-          </Button>
-        )}
+        {onTheForm ? null : <MobileQuickAdd />}
       </div>
       </div>
     </>

@@ -711,3 +711,159 @@ wide.
   first merge keeps `052` and the other renumbers (see the merge chore
   above).
 - The ADR is still `Proposed`.
+
+## The second round of this task: the tray's two modes
+
+The brief of this round (Gen's words) is in
+`/tmp/se-jfomh9-round2-brief.md`:
+
+> "i have a small improvement that I want to make. The current codebase is
+> already fine, all functions are good. I just want a bit more.
+>
+> Essentially, when a count down or count up session is already running, I
+> want to have a pill with red-ish background to stop the current session,
+> and all other pills related to starting sessions are not displayed. When
+> there is no session on going, then the pills for starting sessions would
+> display."
+
+The reading this round is built on: the tray has two modes.
+
+- **Idle** - the start pills, exactly as they are today: work, short break,
+  long break, workout, play, sleep.
+- **Running** - one red-ish pill that stops the running session, and none of
+  the start pills.
+- **"Add a task" is not a starting pill.** It stays in both modes.
+
+### The decisions
+
+1. **The mode is derived from the running-session poll, in the tray
+   itself.** The tray reads `useRunningSession()` and takes `sessions[0]`,
+   the rule the clock pill, the overlay and the focus page follow. The
+   shell already mounts that query (`MobileFocusPill`), so the tray joins
+   the poll the app already runs and asks for nothing of its own. The
+   pending state counts as idle: the tray must never show an empty
+   column. The switch happens in place: the poll updates the query, the
+   component re-renders, the pills of the other mode unmount. The button
+   does not move and the tray does not close. There is no animation on the
+   switch, because a pill that mounts while the tray is open mounts already
+   in place, and there is no from-state to transition from.
+2. **The stop pill.** The label is "Stop session", the wording the overlay
+   uses for the same action. Its accessible name names the session
+   (`Stop session: <label>`), because the phone's clock pill shows only the
+   clock, so the tray is the one place the reader learns which session the
+   pill stops. The icon is the app's own stop mark (`Square`, filled). The
+   skin is the phone's danger vocabulary (`border-danger/50 bg-danger/15
+   text-danger`), the same red the clock pill uses, so it reads as
+   destructive and still reads as one of the tray's pills. A solid
+   `bg-danger text-white` was rejected: it stops being a tray pill.
+3. **The stop.** `POST /productivity/time_log/{uid}/stop` with the
+   session's category, the request the overlay and the clock pill send. A
+   success toast `Stopped: <label>`, a danger toast with the API's message
+   when the server refuses. No navigation: a stop ends the thing the reader
+   was looking at, and the reader stays on the page they were on. No
+   confirmation: stopping is immediate everywhere else in the app, and the
+   confirm dialog in the app belongs to *discard*, a different action.
+4. **"Add a task" stays in both modes**, in the same place: the pill
+   nearest the button, the action the button did before the tray existed.
+   In the running mode the column is two pills: add a task, then stop
+   session.
+5. **More than one running session.** The server allows it. The stop pill
+   stops the most recent one (`sessions[0]`), the rule the clock pill
+   follows, so the two phone surfaces never disagree about which session
+   is "the running one". The pill carries the clock pill's count badge
+   (`+1`), so the tray never pretends there is only one session. A stop
+   pill per session was rejected: Gen asked for one pill, and a column of
+   stop pills for sessions the reader cannot see would be a list of
+   identical commands.
+
+### The code
+
+One component, `webui/src/components/MobileQuickAdd.tsx`:
+
+- the tray mounts `useRunningSession()` and reads `sessions[0]`;
+- the pill list is built from the mode: the running mode holds "Add a
+  task" and the stop pill, the idle mode holds "Add a task", "Work" and
+  the five quick starts;
+- the pill gained an optional accessible name and a `danger` flag, and the
+  pill's colour classes are now the last ones in the class list, so
+  `text-danger` wins over `text-ink`;
+- the stop is `useStopFocusSession()`, the same mutation the overlay and
+  the clock pill use, and the toast is the app's wording.
+
+The tests grew with it. The stub now routes on the URL (the poll and the
+actions answer differently), and `renderTray` returns the query client, so
+a test can push a new payload into the cache and watch the mode switch.
+
+### The files
+
+1. `webui/src/components/MobileQuickAdd.tsx` - the mode, the stop pill, the
+   stop action, the pill's tone.
+2. `webui/src/components/MobileQuickAdd.test.tsx` - the stub grows a URL
+   branch, and the mode and stop tests are new.
+3. `docs/adr/adr-052-the-phone-quick-add-tray.md` - the two modes, the
+   stop pill, the poll-driven mode and the no-navigation stop.
+4. `docs/plans/t-jfomh9-quick-add-mobile.md` - this section.
+5. `docs/webui-mobile-first.md` - one line in the shell section: the tray
+   has two modes, and the stop pill is the phone's destructive surface.
+
+Not touched: the API, the Python backend, the router, the providers, the
+vendored `components/ui/` layer, `lib/focus-quick-starts.ts`, the focus
+page, the clock, the overlay and the card.
+
+### The risks, accepted
+
+- The mode is poll-driven, so it is up to five seconds late. That is the
+  app's existing poll, not a defect of this change.
+- In the window between a session starting elsewhere and the poll, the
+  tray still offers the start pills, and a mis-tap starts a second
+  session. The server allows it; the session is stopped from the clock
+  pill or the focus page.
+- The stop is immediate and there is no confirmation, like everywhere else
+  in the app.
+- The switch is not animated.
+
+### What ran
+
+In the worktree:
+
+```
+make webui-typecheck   # clean
+make webui-lint        # clean
+make webui-test        # 83 files, 829 tests, green
+make test              # 1430 passed, 120 deselected
+make check             # green: the build, the lint and the 829 tests
+```
+
+The browser check, on the dev instance, with the fake data only:
+
+- the idle tray at 390: the seven pills, in the order of the brief;
+- the start from the tray: one `POST /productivity/time_log` with the
+  five minute countdown, the toast "Short break started.", and the landing
+  on `/focus?fullscreen=1`;
+- the running tray: "Add a task" and the red-ish "Stop session", and
+  none of the start pills;
+- the stop: one `POST /productivity/time_log/{uid}/stop` with the
+  category in the body, the toast "Stopped: Short break", the tray
+  closed, and no navigation (the URL is the one the reader was on);
+- the seven start pills back after the stop;
+- the poll-driven switch: a session started from outside the browser
+  (the API, not the page) showed up in the open tray within one poll
+  interval, and the tray swapped to the stop pill in place;
+- two running sessions: the "+1" badge on the stop pill, and the stop
+  hit the most recent session;
+- `make webui-shot ROUTE=/tasks WIDTHS=360,390,1440`: 0 pages reported
+  problems;
+- `make webui-probe`: PASS (the frame never scrolls, the headers fit,
+  the filter panel fits).
+
+The pictures are in `.dev/screens/`:
+
+- `0360-tasks-quick-add-tray-running.png` (the running tray at 360)
+- `0390-tasks-quick-add-tray-idle.png` (the idle tray)
+- `0390-tasks-quick-add-tray-running.png` (the running tray)
+- `0390-tasks-quick-add-tray-after-stop.png` (the toast, the closed
+  tray)
+- `0390-tasks-quick-add-tray-idle-again.png` (the start pills back)
+- `0390-tasks-quick-add-tray-poll-switch.png` (the poll-driven switch)
+- `0390-tasks-quick-add-tray-two-sessions.png` (the "+1" badge)
+- `0360-tasks.png`, `0390-tasks.png`, `1440-tasks.png` (the page itself)

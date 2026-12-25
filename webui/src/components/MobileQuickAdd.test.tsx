@@ -312,7 +312,10 @@ describe("the quick add tray with a running session", () => {
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
 
-    expect(pills().map((pill) => pill.textContent)).toEqual(["Add a task", "Stop session"]);
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "Stop Short break",
+    ]);
     // None of the start pills is there.
     for (const name of ["Work", "Short break", "Long break", "Workout", "Play", "Sleep"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
@@ -340,7 +343,7 @@ describe("the quick add tray with a running session", () => {
     await user.click(screen.getByRole("button", { name: "Add a task" }));
 
     expect(
-      screen.getByRole("button", { name: "Stop session: Sleep" }),
+      screen.getByRole("button", { name: "Stop Sleep" }),
     ).toBeInTheDocument();
   });
 
@@ -367,7 +370,7 @@ describe("the quick add tray with a running session", () => {
     await waitFor(() => {
       expect(pills().map((pill) => pill.textContent)).toEqual([
         "Add a task",
-        "Stop session",
+        "Stop Short break",
       ]);
     });
     // The tray stayed open and the button did not move.
@@ -400,7 +403,7 @@ describe("the quick add tray with a running session", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Stop session: Short break" }));
+    await user.click(screen.getByRole("button", { name: "Stop Short break" }));
 
     await waitFor(() => {
       const stopped = calls.find((call) => call.url.endsWith("/productivity/time_log/s-1/stop"));
@@ -426,7 +429,7 @@ describe("the quick add tray with a running session", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Stop session: Short break" }));
+    await user.click(screen.getByRole("button", { name: "Stop Short break" }));
 
     await waitFor(() => {
       expect(screen.getByText("The session was refused.")).toBeInTheDocument();
@@ -451,11 +454,11 @@ describe("the quick add tray with a running session", () => {
     await user.click(screen.getByRole("button", { name: "Add a task" }));
 
     // One stop pill, and it carries the count of the other sessions.
-    const stopPills = screen.queryAllByRole("button", { name: /^Stop session/ });
+    const stopPills = screen.queryAllByRole("button", { name: /^Stop / });
     expect(stopPills).toHaveLength(1);
-    expect(stopPills[0]?.textContent).toBe("Stop session+1");
+    expect(stopPills[0]?.textContent).toBe("Stop Sleep+1");
 
-    await user.click(screen.getByRole("button", { name: "Stop session: Sleep" }));
+    await user.click(screen.getByRole("button", { name: "Stop Sleep" }));
 
     await waitFor(() => {
       const stopped = calls.find((call) => call.url.endsWith("/productivity/time_log/s-2/stop"));

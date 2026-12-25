@@ -96,13 +96,18 @@ no session is running, the pills are the ones in the table above. While
 a session is running, the start pills are gone: a tray that offered to
 start a session while one was running would be offering to start a
 second one. The tray then holds two pills, from the button upwards:
-**Add a task** and **Stop session**.
+**Add a task** and **Stop <label>** ("Stop Sleep", "Stop Short break").
+The stop pill names the session it stops, so the reader does not have to
+look up which one is running before the tap.
 
 **The stop pill stops the running session and nothing else.** It sends
 `POST /productivity/time_log/{uid}/stop` with the session's category,
 the request the overlay and the clock pill send, and it toasts
-`Stopped: <label>`. It does not navigate: a stop ends the thing the
-reader was looking at, and the reader stays on the page they were on.
+`Stopped: <label>`. Its accessible name is the label on the pill
+("Stop <label>"), so the name and the text agree and the "+1" badge of
+the other running sessions stays out of the name. It does not navigate: a
+stop ends the thing the reader was looking at, and the reader stays on
+the page they were on.
 It carries the phone's danger skin (`border-danger/50`, `bg-danger/15`,
 `text-danger`), the same red the clock pill uses, so it reads as
 destructive and still reads as one of the tray's pills.

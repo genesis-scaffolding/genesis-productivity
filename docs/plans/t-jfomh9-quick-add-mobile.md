@@ -747,11 +747,14 @@ The reading this round is built on: the tray has two modes.
    does not move and the tray does not close. There is no animation on the
    switch, because a pill that mounts while the tray is open mounts already
    in place, and there is no from-state to transition from.
-2. **The stop pill.** The label is "Stop session", the wording the overlay
-   uses for the same action. Its accessible name names the session
-   (`Stop session: <label>`), because the phone's clock pill shows only the
-   clock, so the tray is the one place the reader learns which session the
-   pill stops. The icon is the app's own stop mark (`Square`, filled). The
+2. **The stop pill.** The label names the session it stops: "Stop Sleep",
+   "Stop Short break", the pill's own "Stop" plus the running session's
+   label. The phone's clock pill shows only the clock, so the tray is the
+   one place the reader learns which session the pill stops, and the pill
+   says so itself rather than leaving it to the accessible name alone.
+   The accessible name is the same text ("Stop <label>"), so the name and
+   the label agree, and the "+1" badge of the other running sessions stays
+   out of the name. The icon is the app's own stop mark (`Square`, filled). The
    skin is the phone's danger vocabulary (`border-danger/50 bg-danger/15
    text-danger`), the same red the clock pill uses, so it reads as
    destructive and still reads as one of the tray's pills. A solid
@@ -840,7 +843,8 @@ The browser check, on the dev instance, with the fake data only:
 - the start from the tray: one `POST /productivity/time_log` with the
   five minute countdown, the toast "Short break started.", and the landing
   on `/focus?fullscreen=1`;
-- the running tray: "Add a task" and the red-ish "Stop session", and
+- the running tray: "Add a task" and the red-ish "Stop <label>" ("Stop
+  Short break"), and
   none of the start pills;
 - the stop: one `POST /productivity/time_log/{uid}/stop` with the
   category in the body, the toast "Stopped: Short break", the tray
@@ -867,3 +871,48 @@ The pictures are in `.dev/screens/`:
 - `0390-tasks-quick-add-tray-poll-switch.png` (the poll-driven switch)
 - `0390-tasks-quick-add-tray-two-sessions.png` (the "+1" badge)
 - `0360-tasks.png`, `0390-tasks.png`, `1440-tasks.png` (the page itself)
+
+## The third round of this task: the stop pill names the session
+
+The brief of this round (Gen's words) is in `/tmp/se-jfomh9-brief3.md`:
+
+> "adjust to the pill content it nice. For the pill style, the current
+> style is fine. Please make that one line change."
+
+The reading: the stop pill's content names the session it stops. The pill
+read "Stop session" and the session's name was only in the accessible
+name and in the toast; the reader could not see which session the pill
+would stop.
+
+### The decisions
+
+1. **The pill's label is "Stop <label>"** ("Stop Sleep", "Stop Short
+   break"), the running session's own label after the word "Stop". The
+   style (the danger wash) is untouched.
+2. **The accessible name matches the visible label** ("Stop <label>"),
+   not "Stop session: <label>". The name and the text on the pill agree,
+   and the "+1" badge of the other running sessions stays out of the
+   name. The overlay's own "Stop session" button is a different surface
+   and keeps its wording.
+
+### The files
+
+1. `webui/src/components/MobileQuickAdd.tsx` - the stop pill's label and
+   its accessible name.
+2. `webui/src/components/MobileQuickAdd.test.tsx` - the tests that
+   assert the label and the name.
+3. `docs/adr/adr-052-the-phone-quick-add-tray.md` - the pill's label.
+4. `docs/plans/t-jfomh9-quick-add-mobile.md` - this section.
+
+### What ran
+
+```
+make webui-typecheck   # clean
+make webui-lint        # clean
+make webui-test        # 83 files, 829 tests, green
+make test              # 1430 passed, 120 deselected
+```
+
+The browser check, on the dev instance: the running tray's stop pill
+reads "Stop <label>" and still stops the session, with the toast
+"Stopped: <label>".

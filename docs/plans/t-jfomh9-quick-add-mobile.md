@@ -1,23 +1,24 @@
-# Plan: t-jfomh9 - the phone's quick add tray (round 2)
+# Plan: t-jfomh9 - the phone's quick add tray
 
 Task: "Improve the quick add button on mobile".
 
 Branch: `se/t-jfomh9-quick-add-mobile` (worktree at
 `/home/gentran/Documents/worktrees/t-jfomh9-quick-add-mobile/genesis-productivity`).
 Sync done: `git fetch origin && git merge origin/master` said "Already up to
-date" (no conflict to resolve). No commit, no push; the developer signs off
-before commit.
+date" (no conflict to resolve).
 
-This is round 2. Round 1 was rejected at the gate. The human's decisions are
-recorded in "The decisions this round is built on" below, and every one of
-them is in this plan. Gen has reviewed the shape of the work and will not
-review round 2, so an implementer can work from this plan without further
-human input.
+This is the plan of record: the change is built, and this file says what
+was built. It was written in round 2 (round 1 was rejected at the gate)
+and updated after the implementation and the code review, so the sketches
+and the sequences here are the ones in the code. Where the code departs
+from the round 2 sketch, the difference is written down in the section it
+belongs to.
 
 ADR: `docs/adr/adr-052-the-phone-quick-add-tray.md` (kept, status
-`Proposed`, updated in this round for the session pills' navigation). The
-plan is filed in the repository as
-`docs/plans/t-jfomh9-quick-add-mobile.md` with the implementation.
+`Proposed`, updated for the session pills' navigation and for the single
+URL update the start dialog's close needs). The plan is filed in the
+repository as `docs/plans/t-jfomh9-quick-add-mobile.md` with the
+implementation.
 
 ## The decisions this round is built on
 
@@ -167,47 +168,19 @@ form, hidden while a selection is up) and renders `<MobileQuickAdd />` where
 the raw `Button` is today.
 
 Shape of the markup (the button and the tray in one `relative` wrapper, the
-tray absolutely above the button):
+tray absolutely above the button). This is the markup as built:
 
 ```tsx
 <div className="relative">
-  {/* The tray: transparent, so the pills read as hovering. */}
-  <div
-    id="quick-add-tray"
-    role="group"
-    aria-label="Quick add"
-    inert={!open}
-    className={cn(
-      "absolute bottom-full right-0 z-10 mb-3 flex flex-col items-end gap-2",
-      "transition-all duration-200 ease-out motion-reduce:transition-none",
-      open ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0",
-    )}
-  >
-    {PILLS.map((pill, index) => (
-      <button
-        key={pill.id}
-        type="button"
-        style={{ transitionDelay: `${(PILLS.length - 1 - index) * 40}ms` }}
-        className={cn(
-          "flex min-h-11 items-center gap-2 rounded-full border border-line bg-panel px-4",
-          "text-body text-ink shadow-[var(--bar-shadow)] backdrop-blur-sm",
-          "transition-all duration-200 ease-out motion-reduce:transition-none",
-          open ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0",
-        )}
-      >
-        <pill.icon aria-hidden="true" className="size-4" />
-        {pill.label}
-      </button>
-    ))}
-  </div>
-
-  {/* The button: a plus that turns into an x. */}
+  {/* The button: a plus that turns into an x. It comes first in the
+      DOM, so the tab order is the button and then the pills. */}
   <Button
+    ref={buttonRef}
     size="icon"
+    className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
     aria-label={open ? "Close the quick add menu" : "Add a task"}
     aria-expanded={open}
     aria-controls="quick-add-tray"
-    className="size-14 min-h-14 min-w-14 rounded-full shadow-[var(--bar-shadow)]"
     onClick={() => setOpen((value) => !value)}
   >
     <Plus
@@ -218,6 +191,38 @@ tray absolutely above the button):
       )}
     />
   </Button>
+
+  {/* The tray: transparent, so the pills read as hovering. */}
+  <div
+    id="quick-add-tray"
+    role="group"
+    aria-label="Quick add"
+    inert={!open}
+    aria-hidden={!open}
+    className={cn(
+      "pointer-events-none absolute bottom-full right-0 z-10 mb-3 flex flex-col-reverse items-end gap-2",
+      "transition-all duration-200 ease-out motion-reduce:transition-none",
+      open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0",
+    )}
+  >
+    {pills.map((pill, index) => (
+      <button
+        key={pill.id}
+        type="button"
+        style={{ transitionDelay: open ? `${index * 40}ms` : "0ms" }}
+        className={cn(
+          "pointer-events-auto flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-panel px-4",
+          "text-body text-ink shadow-[var(--bar-shadow)] backdrop-blur-sm",
+          "transition-all duration-200 ease-out motion-reduce:transition-none",
+          open ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0",
+        )}
+        onClick={pill.run}
+      >
+        {pill.icon}
+        {pill.label}
+      </button>
+    ))}
+  </div>
 </div>
 ```
 
@@ -228,32 +233,50 @@ Decisions inside that sketch, and why:
   unmounted when closed cannot animate out, and the `+` would snap back
   while the pills vanish. `inert` takes the closed tray out of the tab order
   and out of the accessibility tree (the repo already uses `inert` this
-  way).
+  way), and `aria-hidden` says the same thing to the browsers that do not
+  know `inert` yet.
+- **The column is reversed: `flex-col-reverse`.** The list is in the
+  brief's order (Add a task first, Sleep last), so the DOM order and the
+  focus order are the order the pills are read in. The column is reversed,
+  so the visual order from the button upwards is Add a task, Work, Short
+  break, Long break, Workout, Play, Sleep: the action nearest the button
+  is the one the button did before the tray existed.
+- **The labels do not wrap (`whitespace-nowrap`).** The tray is
+  shrink-to-fit inside the 56px button wrapper, so a label that may wrap
+  wraps inside a narrow pill: "Add a task" came out on two lines. The
+  widest pill is about 132px, which fits at 360 wide.
 - **The pills roll out from the button**: each pill starts translated down
   and transparent and rises into place, and the delay runs from the button
   upwards (the pill nearest the button has no delay, the topmost has the
-  largest). `PILLS` is written top-to-bottom, so the delay is
-  `(PILLS.length - 1 - index) * 40ms`.
+  largest). The list is in the brief's order, so the delay is
+  `index * 40ms`. The delay is dropped while the tray closes, so the
+  column collapses as one.
 - **`rotate-45` on the `Plus`** is the `x`: the two arms of the plus end up
   on the diagonals.
 - **`motion-reduce:transition-none`** on every animated class: the repo
   already honours the reduced motion preference (`MobileFocusPill.tsx:93`).
-- **The tab order is the button, then the pills**: the tray is rendered
-  after the button in the DOM and positioned absolutely, so the visual order
-  and the focus order agree.
+- **The button comes first in the DOM**, so the tab order is the button and
+  then the pills. The tray is positioned absolutely, so the DOM order does
+  not decide where the column is drawn.
+- **The tray does not take the taps that miss a pill.** The tray is
+  `pointer-events-none` and the pills are `pointer-events-auto`, so the
+  transparent gaps between the pills pass the tap through to the content.
 - **Escape closes the tray** and gives the focus back to the button. A press
   outside the tray does **not** close it (decided): there is no backdrop,
   and the `x` and Escape are the two ways out.
 - **No height cap and no scroller on the tray** (decided): the column is
-  `flex flex-col gap-2` and nothing else. Seven pills are about 430 pixels.
-  A phone in landscape may clip the topmost pill; that is accepted, not
-  designed around. Non-goal: the tray does not adapt to a short viewport.
+  `flex flex-col-reverse gap-2` and nothing else. Seven pills are about 430
+  pixels. A phone in landscape may clip the topmost pill; that is accepted,
+  not designed around. Non-goal: the tray does not adapt to a short
+  viewport.
 
 ### 2. The pill list, and what each pill does
 
 The pills, in the order the brief names them (nearest the button first).
-The list is written top-to-bottom in the code, so the DOM order and the
-focus order match the reading order.
+The list is written in that order in the code, so the DOM order and the
+focus order are the order the brief names; the column is reversed
+(`flex-col-reverse`), so the visual order from the button upwards is the
+same order.
 
 | Pill | Icon | Action |
 |---|---|---|
@@ -352,11 +375,45 @@ In `routes/focus.tsx`:
 Presence-based, any value opens it, a hand-edited value does not break the
 page: the `?fullscreen` rule of ADR-044, copied.
 
-The dialog's own `onStarted` still calls `openFullscreen()`, so starting a
-session from the dialog lands the reader in the overlay, as it does today.
-The order is unchanged: `onStarted()` pushes `?fullscreen=1` (the `?start=1`
-is still in the query string at that moment), then `onOpenChange(false)`
-replaces the URL without `?start`. The URL ends as `?fullscreen=1`.
+**The session started from the dialog is one URL update.** The dialog's own
+`onStarted` does not call `openFullscreen()` and the close does not call
+`closeStartDialog()`: it does one update that takes `?start` out and puts
+`?fullscreen=1` in, with a replace.
+
+The reason is mechanical. `useSearchParams` hands out the query string of
+the render, not of the last update, so two updates in the same handler both
+start from the string before the first one. The sequence this plan first
+described - `onStarted()` pushes `?fullscreen=1`, then `onOpenChange(false)`
+replaces the URL without `?start` - therefore ends on a URL without
+`?fullscreen`, and the overlay never opens. One update, one string:
+
+```tsx
+function handleDialogStarted() {
+  startedRef.current = true;
+  setSearchParams(
+    (current) => {
+      const params = new URLSearchParams(current);
+      params.delete("start");
+      params.set("fullscreen", "1");
+      return params;
+    },
+    { replace: true },
+  );
+}
+```
+
+The dialog's own close - the Cancel button, the Escape - is the other
+path, and it takes `?start` out with a replace, the way `closeFullscreen`
+takes `?fullscreen` out. The two are told apart by a flag: the close that
+follows a started session is already in the URL, so it does not touch it
+again.
+
+The replace matters for the back button. The dialog pushed `?start=1`, and
+the update replaces that entry with `?fullscreen=1`, so the history is
+`/focus` and `/focus?fullscreen=1`: the browser back button closes the
+overlay, the way it closes the overlay the page opened by itself
+(ADR-044). A push would have left `?start=1` between the two, and the back
+button would have opened the dialog instead of closing the overlay.
 
 This is the focus page's own path. The tray's session pills do not go
 through the dialog: they POST and navigate themselves (section 2), so the
@@ -435,24 +492,29 @@ Frontend (`webui/src`):
    dialog opens the overlay) keep passing unchanged: they assert that the
    request body and the URL contain the right things, not that the URL is
    exactly equal to something.
+9. `App.test.tsx` - the shell test mounts the `ToastProvider`, which the
+   real tree has (`AppProviders`) and the shell's bar now needs, because
+   the tray raises a toast.
 
 Docs:
 
-9. `docs/adr/adr-052-the-phone-quick-add-tray.md` - **new** (kept from
-   round 1, updated in round 2). Renumber if `t-3mp789` merged first.
-10. `docs/plans/t-jfomh9-quick-add-mobile.md` - **new**, this plan, filed
+10. `docs/adr/adr-052-the-phone-quick-add-tray.md` - **new** (kept from
+    round 1, updated in round 2 and in the review round). Renumber if
+    `t-3mp789` merged first.
+11. `docs/plans/t-jfomh9-quick-add-mobile.md` - **new**, this plan, filed
     with the implementation.
-11. `docs/webui-mobile-first.md` - one line in the shell section: the
+12. `docs/webui-mobile-first.md` - one line in the shell section: the
     phone's capture button opens a tray, and the tray is an overlay that
     adds no scrollbar.
 
 Optional (a browser check a unit test cannot make):
 
-12. `tools/quick-add-tray-probe.mjs` and a `make webui-quick-add-tray-probe`
+13. `tools/quick-add-tray-probe.mjs` and a `make webui-quick-add-tray-probe`
     target - the tray opens, the frame does not scroll, the pills are inside
     the viewport at 360 and 390 wide. The repo commits probes for exactly
     this kind of check (`tools/scroll-probe.mjs`,
-    `tools/task-panel-probe.mjs`).
+    `tools/task-panel-probe.mjs`). Not written: the browser check was done
+    by hand with the dev instance and the picture harness.
 
 Not touched: `webui/src/components/ui/` (the vendored layer), the providers,
 `webui/src/api/` (the mutation and the types are already there), the router
@@ -607,25 +669,45 @@ Browser verification, per `docs/webui-dev-workflow.md`, on the dev instance
 
 ## What ran
 
+The implementation pass, in the worktree:
+
 ```
 git fetch origin && git merge origin/master        # Already up to date
-npm ci                                             # the SPA's dependencies
 npm run typecheck                                  # clean
 npm run lint                                       # clean
-npm run test                                       # 81 files, 802 tests, green
+npm run test                                       # 83 files, 822 tests, green
+make test                                          # 1430 passed, 120 deselected
+make webui-build                                   # built
 ```
+
+The browser check, on the dev instance, with the fake data only:
+
+```
+make dev-up                                        # the dev instance
+make dev-reset && make dev-down                    # the data back, the instance stopped
+```
+
+The open tray was driven by hand in the browser at 360 and 390 wide: the
+pills are one line each, the tray fits, and nothing is clipped. The
+pictures are in `.dev/screens/`:
+
+- `.dev/screens/0360-tasks-quick-add-tray.png`
+- `.dev/screens/0390-tasks-quick-add-tray.png`
+- `.dev/screens/0390-tasks-quick-add-closed.png` (the x, and the plus again)
+- `.dev/screens/0390-focus-start-dialog.png` (the work pill)
+- `.dev/screens/0390-focus-fullscreen-short-break.png` (the short break pill)
+
+The review round found one thing: the tray is shrink-to-fit inside the
+56px button wrapper, so a label that may wrap wrapped inside a narrow
+pill ("Add a task" came out on two lines). The labels do not wrap
+(`whitespace-nowrap`), and the widest pill is 132px, which fits at 360
+wide.
 
 ## What did not finish
 
-- Nothing is implemented. No application file was changed. The only file
-  written is the ADR (`docs/adr/adr-052-the-phone-quick-add-tray.md`), and
-  it is `Proposed`.
-- No commit, no push. The developer signs off before commit.
-- The browser verification was not run: this is an investigate and plan
-  pass, and the dev instance was never started. The QA plan has it.
-- The Python gate (`make test`, `make typecheck`, `make lint`) was not run
-  in this pass: nothing in Python changes, and the plan lists them as a
-  "stays green" gate for the implementation.
+- The optional probe (`tools/quick-add-tray-probe.mjs`) was not written.
+  The browser check was done by hand and with the picture harness.
 - The ADR number is not settled: `t-3mp789` drafts an `adr-052` too. The
   first merge keeps `052` and the other renumbers (see the merge chore
   above).
+- The ADR is still `Proposed`.

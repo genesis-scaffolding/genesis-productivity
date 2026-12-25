@@ -86,7 +86,14 @@ The pills, from the button upwards:
 | Sleep | Starts a count-up session, category `sleep`. |
 
 The order is the one the brief names: the action nearest the button
-is the one the button does today.
+is the one the button does today. The column is drawn bottom to top
+(`flex-col-reverse`), so the DOM order and the focus order are that
+same order, and the roll-out runs from the button upwards: the pill
+nearest the button comes first.
+
+The pills' labels do not wrap. The tray is shrink-to-fit inside the
+button's wrapper, so a label that may wrap wraps inside a narrow
+pill; the widest pill is about 132px, which fits on a 360px phone.
 
 **A session pill starts the session and then opens it.** The five
 session pills send the request and navigate to `/focus?fullscreen=1`,
@@ -136,6 +143,17 @@ dialog follows it.
 The dialog's open state is therefore the one exception to "open and
 closed is local state" in the conventions. It is an exception with a
 reason: another surface in the app has to be able to point at it.
+
+**A change that touches the query string is one update.** The query
+string a render hands out is the string of that render, not the string
+of the last update, so two updates in one handler both start from the
+string before the first one. Starting a session from the dialog is
+therefore one update and not two: it takes `?start` out and puts
+`?fullscreen=1` in. Two updates would have ended on a URL without
+`?fullscreen`, and the overlay would not have opened. The update
+replaces the entry the dialog pushed, so the browser back button closes
+the overlay, the way it closes the overlay the page opened by itself
+(ADR-044).
 
 ### 5. The add task action does not change
 

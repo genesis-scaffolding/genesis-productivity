@@ -193,7 +193,9 @@ export function MobileQuickAdd() {
 
       {/* The tray: transparent, so the pills read as hovering.
           The pills are drawn bottom to top: the column is reversed,
-          so the first pill is the one nearest the button. */}
+          so the first pill is the one nearest the button.
+          The tray is shrink-to-fit, so a label that may wrap would
+          wrap inside a narrow pill: the labels do not wrap. */}
       <div
         id={TRAY_ID}
         role="group"
@@ -215,7 +217,7 @@ export function MobileQuickAdd() {
             type="button"
             style={{ transitionDelay: open ? `${index * PILL_DELAY_MS}ms` : "0ms" }}
             className={cn(
-              "pointer-events-auto flex min-h-11 items-center gap-2 rounded-full border border-line bg-panel px-4",
+              "pointer-events-auto flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-panel px-4",
               "text-body text-ink shadow-[var(--bar-shadow)] backdrop-blur-sm",
               "transition-all duration-200 ease-out motion-reduce:transition-none",
               open ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0",

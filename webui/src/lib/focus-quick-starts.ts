@@ -1,0 +1,107 @@
+/**
+ * The quick starts.
+ *
+ * The sessions a start menu can begin without a dialog: a short
+ * break, a long break, and the count-up sessions for a workout, for
+ * play and for sleep.
+ *
+ * The list lives here, in the leaf layer, because two surfaces read
+ * it: the focus page's "Start session" menu and the phone's quick
+ * add tray (ADR-052). One list decides what a short break is - five
+ * minutes, category `break` - so the two surfaces cannot drift.
+ *
+ * The icons are not here. They are decoration, they are drawn with
+ * `aria-hidden`, and each surface draws its own.
+ */
+import type { TimeLogCategory, TimeLogMode } from "@/lib/focus";
+
+/** The short break: five minutes. */
+export const SHORT_BREAK_MINUTES = 5;
+
+/** The long break: fifteen minutes. */
+export const LONG_BREAK_MINUTES = 15;
+
+/** One session a start menu can begin without a dialog. */
+export interface QuickStart {
+  /** The stable name of the quick start. */
+  id: string;
+  /** The label the session is recorded under. */
+  label: string;
+  /** The category the session is recorded under. */
+  category: TimeLogCategory;
+  /** The mode of the session: a countdown or a count-up. */
+  mode: TimeLogMode;
+  /** The length of a countdown, in minutes. A count-up has none. */
+  durationMinutes: number | null;
+}
+
+/**
+ * The quick starts, in the order a start menu lists them.
+ *
+ * The order is the one the focus page's menu has always had: the
+ * breaks first, then the count-up sessions.
+ */
+export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
+  {
+    id: "short-break",
+    label: "Short break",
+    category: "break",
+    mode: "countdown",
+    durationMinutes: SHORT_BREAK_MINUTES,
+  },
+  {
+    id: "long-break",
+    label: "Long break",
+    category: "break",
+    mode: "countdown",
+    durationMinutes: LONG_BREAK_MINUTES,
+  },
+  {
+    id: "workout",
+    label: "Workout",
+    category: "workout",
+    mode: "countup",
+    durationMinutes: null,
+  },
+  {
+    id: "play",
+    label: "Play",
+    category: "play",
+    mode: "countup",
+    durationMinutes: null,
+  },
+  {
+    id: "sleep",
+    label: "Sleep",
+    category: "sleep",
+    mode: "countup",
+    durationMinutes: null,
+  },
+];
+
+/** The body a quick start sends to the API. */
+export interface QuickStartBody {
+  /** The label of the session. */
+  label: string;
+  /** The mode of the session. */
+  mode: TimeLogMode;
+  /** The length of a countdown. A count-up sends none. */
+  duration_minutes: number | null;
+  /** The category of the session. */
+  category: TimeLogCategory;
+}
+
+/**
+ * The request body of a quick start.
+ *
+ * One function, so the two surfaces send the same request: the
+ * focus page's menu and the phone's tray.
+ */
+export function quickStartBody(start: QuickStart): QuickStartBody {
+  return {
+    label: start.label,
+    mode: start.mode,
+    duration_minutes: start.durationMinutes,
+    category: start.category,
+  };
+}

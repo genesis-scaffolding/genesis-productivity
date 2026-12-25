@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LayoutProvider } from "@/providers/layout-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
+import { ToastProvider } from "@/providers/toast-provider";
 
 import { App } from "./App";
 
@@ -53,15 +54,19 @@ function renderShell() {
   const { container } = render(
     <QueryClientProvider client={client}>
       <ThemeProvider>
-        <LayoutProvider>
-          <MemoryRouter initialEntries={["/"]}>
-            <Routes>
-              <Route path="/" element={<App />}>
-                <Route index element={<div>the page</div>} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-        </LayoutProvider>
+        {/* The toast stack is above the router in the app
+            (`AppProviders`), and the shell's bar raises a toast. */}
+        <ToastProvider>
+          <LayoutProvider>
+            <MemoryRouter initialEntries={["/"]}>
+              <Routes>
+                <Route path="/" element={<App />}>
+                  <Route index element={<div>the page</div>} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </LayoutProvider>
+        </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>,
   );

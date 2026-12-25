@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryKeys } from "@/api/keys";
@@ -582,6 +582,9 @@ describe("the focus page", () => {
     await waitFor(() => {
       expect(urlSearch()).toContain("fullscreen");
     });
+    // The dialog's parameter is gone: the one URL update opened the
+    // overlay and closed the dialog.
+    expect(urlSearch()).not.toContain("start");
     const overlay = screen.getByRole("region", { name: "Focus session" });
     expect(overlay).toHaveTextContent("Deep work");
   });
@@ -609,6 +612,83 @@ describe("the focus page", () => {
     expect(
       calls.some((call) => call.url.includes("/productivity/tasks/t-1") && call.body),
     ).toBe(false);
+  });
+});
+
+/**
+ * The start dialog is URL state.
+ *
+ * The `?start` parameter opens it, presence-based, the way
+ * `?fullscreen` opens the overlay (ADR-044). The phone's quick add
+ * tray points at it, so the dialog has to be linkable (ADR-052).
+ */
+describe("the start dialog is URL state", () => {
+  /** The page in a router of its own, so the history can be read. */
+  function renderFocusInRouter(entry: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/focus", element: <Focus /> }], {
+      initialEntries: [entry],
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  it("opens the dialog from the parameter alone", async () => {
+    stubFetch([]);
+
+    renderFocusInRouter("/focus?start=1");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Start a focus session");
+  });
+
+  it("opens the dialog from a hand-edited parameter, and the page still works", async () => {
+    stubFetch([]);
+
+    renderFocusInRouter("/focus?start=anything");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Start a focus session");
+    // The page behind the dialog is the page, not a broken one.
+    expect(screen.getByRole("heading", { name: "Focus", hidden: true })).toBeInTheDocument();
+  });
+
+  it("puts the parameter in the URL when the menu opens the dialog", async () => {
+    const user = userEvent.setup();
+    stubFetch([]);
+    const router = renderFocusInRouter("/focus");
+
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(router.state.location.search).toContain("start=1");
+  });
+
+  it("takes the parameter out of the URL when the dialog closes, without a new entry", async () => {
+    const user = userEvent.setup();
+    stubFetch([]);
+    const router = renderFocusInRouter("/focus");
+
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+    await screen.findByRole("dialog");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(router.state.location.search).not.toContain("start");
+    // The entry was replaced, so the page behind the dialog is still
+    // this page.
+    expect(router.state.historyAction).toBe("REPLACE");
   });
 });
 

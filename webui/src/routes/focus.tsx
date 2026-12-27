@@ -201,10 +201,10 @@ export function Focus() {
   // The start menu: work goes to the full dialog, the rest start
   // right away, each with its own label and category.
   const menuItems: MenuButtonItem[] = [
-    { id: "work", label: "Work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: openStartDialog },
+    { id: "work", label: "Start work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: openStartDialog },
     ...QUICK_STARTS.map((item) => ({
       id: item.id,
-      label: item.label,
+      label: item.display_label,
       icon: QUICK_START_ICONS[item.id],
       onSelect: () => void startQuickStart(item),
     })),

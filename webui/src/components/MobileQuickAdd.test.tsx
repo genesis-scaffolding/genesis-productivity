@@ -177,12 +177,12 @@ describe("the quick add tray", () => {
     // The pills are the ones the brief names, in its order.
     expect(pills().map((pill) => pill.textContent)).toEqual([
       "Add a task",
-      "Work",
-      "Short break",
-      "Long break",
-      "Workout",
-      "Play",
-      "Sleep",
+      "Start work",
+      "Start short break",
+      "Start long break",
+      "Start workout",
+      "Start play",
+      "Start sleep",
     ]);
   });
 
@@ -238,7 +238,7 @@ describe("the quick add tray", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Work" }));
+    await user.click(screen.getByRole("button", { name: "Start work" }));
 
     expect(screen.getByTestId("location")).toHaveTextContent("/focus?start=1");
   });
@@ -249,7 +249,7 @@ describe("the quick add tray", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Short break" }));
+    await user.click(screen.getByRole("button", { name: "Start short break" }));
 
     await waitFor(() => {
       const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
@@ -272,7 +272,7 @@ describe("the quick add tray", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Sleep" }));
+    await user.click(screen.getByRole("button", { name: "Start sleep" }));
 
     await waitFor(() => {
       const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
@@ -294,7 +294,7 @@ describe("the quick add tray", () => {
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Short break" }));
+    await user.click(screen.getByRole("button", { name: "Start short break" }));
 
     await waitFor(() => {
       expect(screen.getByText("The session was refused.")).toBeInTheDocument();
@@ -317,7 +317,7 @@ describe("the quick add tray with a running session", () => {
       "Stop Short break",
     ]);
     // None of the start pills is there.
-    for (const name of ["Work", "Short break", "Long break", "Workout", "Play", "Sleep"]) {
+    for (const name of ["Start work", "Start short break", "Start long break", "Start workout", "Start play", "Start sleep"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -355,12 +355,12 @@ describe("the quick add tray with a running session", () => {
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     expect(pills().map((pill) => pill.textContent)).toEqual([
       "Add a task",
-      "Work",
-      "Short break",
-      "Long break",
-      "Workout",
-      "Play",
-      "Sleep",
+      "Start work",
+      "Start short break",
+      "Start long break",
+      "Start workout",
+      "Start play",
+      "Start sleep",
     ]);
 
     // The poll delivers a running session.
@@ -387,12 +387,12 @@ describe("the quick add tray with a running session", () => {
     await waitFor(() => {
       expect(pills().map((pill) => pill.textContent)).toEqual([
         "Add a task",
-        "Work",
-        "Short break",
-        "Long break",
-        "Workout",
-        "Play",
-        "Sleep",
+        "Start work",
+        "Start short break",
+        "Start long break",
+        "Start workout",
+        "Start play",
+        "Start sleep",
       ]);
     });
   });

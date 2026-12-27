@@ -9,8 +9,7 @@ import {
   Square,
   Timer,
   Zap,
-} from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+} from "lucide-react";import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
@@ -237,13 +236,13 @@ export function MobileQuickAdd() {
         },
         {
           id: "work",
-          label: "Work",
+          label: "Start work",
           icon: <Brain aria-hidden="true" className="size-4" />,
           run: () => pick(openWorkDialog),
         },
         ...QUICK_STARTS.map((quickStart) => ({
           id: quickStart.id,
-          label: quickStart.label,
+          label: quickStart.display_label,
           icon: QUICK_START_ICONS[quickStart.id],
           run: () => pick(() => void startQuickStart(quickStart)),
         })),

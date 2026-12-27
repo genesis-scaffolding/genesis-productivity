@@ -61,23 +61,12 @@ const APPOINTMENT: TaskOut = { ...TASK, uid: "t-appointment", title: "See the de
 /** The task of the second page of the assignments section. */
 const SECOND_PAGE: TaskOut = { ...TASK, uid: "t-second", title: "Book the flight" };
 
-/** A task completed today, so it is on the board, crossed out. */
-const COMPLETED_TODAY: TaskOut = {
-  ...TASK,
-  uid: "t-completed",
-  title: "Renew the passport",
-  status: "completed",
-  assigned_date: "2026-09-15",
-  completed_at: "2026-12-11T08:00:00.000Z",
-};
-
 /** The tasks by their uid: the bar reads the ones it cannot see. */
 const TASKS_BY_UID: Record<string, TaskOut> = {
   [ASSIGNMENT.uid]: ASSIGNMENT,
   [DEADLINE.uid]: DEADLINE,
   [APPOINTMENT.uid]: APPOINTMENT,
   [SECOND_PAGE.uid]: SECOND_PAGE,
-  [COMPLETED_TODAY.uid]: COMPLETED_TODAY,
 };
 
 /** The rows a window of the dashboard answers with. */
@@ -92,20 +81,39 @@ interface Windows {
   appointments?: TaskOut[];
   /** The number of rows that match the assignments window. */
   assignmentsTotal?: number;
-  /** The rows completed today, for the merged page one. Shared by
-      every section's completed-today query. */
-  completed?: TaskOut[];
-  /** The number of rows completed today. */
-  completedTotal?: number;
   /** The projects query fails. */
   projectsFail?: boolean;
 }
 
 function stubFetch(windows: Windows = {}) {
   const calls: string[] = [];
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  // The open tasks the stub answers with, per window. The tick-off
+  // test removes a task from here, so the refetch after the patch
+  // answers without it, the way the server would.
+  const openByWindow: Record<string, TaskOut[]> = {
+    assignments: windows.assignments ?? [TASK],
+    deadlines: windows.deadlines ?? [TASK],
+    appointments: windows.appointments ?? [TASK],
+  };
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
+    // The patch: the task's status changes in the stub's own state,
+    // and the refetches that follow answer without the completed task.
+    if (url.startsWith("/api/v1/productivity/tasks/") && init?.method === "PATCH") {
+      const body = JSON.parse(String(init.body)) as { status?: string };
+      const uid = decodeURIComponent(url.split("/").pop() ?? "");
+      const found = Object.values(openByWindow)
+        .flat()
+        .find((task) => task.uid === uid);
+      if (found && body.status === "completed") {
+        for (const rows of Object.values(openByWindow)) {
+          const index = rows.findIndex((task) => task.uid === uid);
+          if (index >= 0) rows.splice(index, 1);
+        }
+      }
+      return jsonResponse(found ?? TASK);
+    }
     // The task by its uid: the bar reads the tasks it cannot see.
     if (url.startsWith("/api/v1/productivity/tasks/")) {
       const uid = decodeURIComponent(url.split("/").pop() ?? "");
@@ -114,38 +122,29 @@ function stubFetch(windows: Windows = {}) {
       return jsonResponse({ detail: "not found" }, 404);
     }
     if (url.startsWith("/api/v1/productivity/tasks")) {
-      // The completed-today list of a section: the same window, the
-      // completed status only, in one page. It is answered on its own,
-      // before the open-window branches, because it carries the same
-      // window params and would otherwise be answered as the open
-      // list.
-      if (url.includes("completed_at_start")) {
-        const items = windows.completed ?? [];
-        const total = windows.completedTotal ?? 0;
-        return jsonResponse({ items, total, offset: 0, limit: 500 });
-      }
       // Every window is a query of its own, and each one answers
-      // with its own total.
-      const total = url.includes("assigned_date_end")
-        ? 3
-        : url.includes("hard_deadline_end")
-          ? 5
-          : url.includes("scheduled_start_start")
-            ? 7
-            : 1;
-      const items = url.includes("assigned_date_end")
+      // with its own total. The totals follow the stub's state: the
+      // rows of the window are the open rows the stub holds, unless
+      // the test pinned the count. The assignments window pages: the
+      // first page carries the first row, the second page the rest.
+      const openRows = url.includes("assigned_date_end")
         ? url.includes("offset=50")
-          ? (windows.assignmentsSecondPage ?? windows.assignments ?? [TASK])
-          : (windows.assignments ?? [TASK])
-        : url.includes("hard_deadline_end")
-          ? (windows.deadlines ?? [TASK])
+          ? (windows.assignmentsSecondPage ?? (openByWindow.assignments ?? [TASK]).slice(1))
+          : (openByWindow.assignments ?? [TASK]).slice(0, 1)        : url.includes("hard_deadline_end")
+          ? (openByWindow.deadlines ?? [TASK])
           : url.includes("scheduled_start_start")
-            ? (windows.appointments ?? [TASK])
+            ? (openByWindow.appointments ?? [TASK])
             : [TASK];
+      // The total is the window's own count, not the page's: the
+      // assignments window of the paging test holds two rows across
+      // its two pages.
+      const total = url.includes("assigned_date_end")
+        ? (windows.assignmentsTotal ?? (openByWindow.assignments ?? [TASK]).length)
+        : openRows.length;
       const assignmentsTotal = url.includes("assigned_date_end")
         ? (windows.assignmentsTotal ?? total)
         : total;
-      return jsonResponse({ items, total: assignmentsTotal, offset: 0, limit: 50 });
+      return jsonResponse({ items: openRows, total: assignmentsTotal, offset: 0, limit: 50 });
     }
     if (url.startsWith("/api/v1/productivity/projects")) {
       if (windows.projectsFail) return jsonResponse({ detail: "boom" }, 500);
@@ -182,9 +181,6 @@ function stubHeldFetch() {
       return jsonResponse({ items: [], total: 2, offset: 0, limit: 1 });
     }
     if (url.startsWith("/api/v1/productivity/tasks")) {
-      if (url.includes("completed_at_start")) {
-        return jsonResponse({ items: [], total: 0, offset: 0, limit: 500 });
-      }
       const total = url.includes("assigned_date_end")
         ? 3
         : url.includes("hard_deadline_end")
@@ -319,14 +315,9 @@ describe("the dashboard", () => {
     expect(taskCalls.some((url) => url.includes("scheduled_start_start"))).toBe(true);
     expect(taskCalls.some((url) => url.includes("scheduled_start_end"))).toBe(true);
 
-    // The completed-today list is its own query, per section: the same
-    // window, the completed status only, in one page.
-    const completedCalls = taskCalls.filter((url) => url.includes("completed_at_start"));
-    expect(completedCalls.length).toBe(3);
-    for (const call of completedCalls) {
-      expect(call).toContain("status=completed");
-      expect(call).toContain("limit=500");
-    }
+    // The completed-today list is gone: the section asks for the open
+    // work only, one query per window.
+    expect(taskCalls.some((url) => url.includes("completed_at_start"))).toBe(false);
 
     // The open lists carry the API's own filters: the open statuses and
     // the page.
@@ -342,14 +333,14 @@ describe("the dashboard", () => {
     stubFetch();
     renderDashboard();
 
-    // The four figures of the strip: the assignments, the deadlines,
-    // the appointments and the active projects. Every number is the
-    // envelope's `total`, not the number of rows that arrived.
+    // The stub answers every window with its own total: one open row
+    // per window, so the figures are one, not the fixed numbers of
+    // the old stub.
     await waitFor(() => {
-      expect(cardValue("Assignments")).toBe("3");
+      expect(cardValue("Assignments")).toBe("1");
     });
-    expect(cardValue("Deadlines")).toBe("5");
-    expect(cardValue("Appointments")).toBe("7");
+    expect(cardValue("Deadlines")).toBe("1");
+    expect(cardValue("Appointments")).toBe("1");
     expect(cardValue("Projects")).toBe("2");
   });
 
@@ -378,15 +369,14 @@ describe("the dashboard", () => {
     expect(cardValue("Projects")).toBe("2");
   });
 
-  it("shows the work completed today, crossed out, in the section", async () => {
-    // One open task in the assignments window, and one task completed
-    // today. The section is the open list plus the completed-today,
-    // so it shows two, and the count is the sum of the two totals.
+  it("shows the open work only: a completed task is gone from the table", async () => {
+    // The API answers the open window with one open task. The section
+    // shows that one row and no completed work: the completed-today
+    // fetch is gone, so there is nothing to merge and nothing to
+    // duplicate.
     stubFetch({
       assignments: [ASSIGNMENT],
       assignmentsTotal: 1,
-      completed: [COMPLETED_TODAY],
-      completedTotal: 1,
     });
     renderDashboard();
 
@@ -394,49 +384,41 @@ describe("the dashboard", () => {
       h.closest("section") as HTMLElement,
     );
 
-    // The completed task is on the page, in the section.
     await waitFor(() => {
-      expect(within(sectionEl).getByText("Renew the passport")).toBeInTheDocument();
+      expect(within(sectionEl).getByText(ASSIGNMENT.title)).toBeInTheDocument();
     });
-    // It reads as done: the status badge says completed.
-    expect(within(sectionEl).getByText("Completed")).toBeInTheDocument();
-
-    // The count is the sum of the open total and the completed-today
-    // total: one plus one is two, not the one open row that arrived.
-    expect(within(sectionEl).getByText(/Active assignments \(2\)/)).toBeInTheDocument();
+    // The count is the open total, not the open total plus a
+    // completed-today total.
+    expect(within(sectionEl).getByText(/Active assignments \(1\)/)).toBeInTheDocument();
   });
 
-  it("sorts the completed-today into the section's own order", async () => {
-    // Two open tasks and one completed-today. The section's sort is
-    // assigned_date ascending, so the completed task (assigned
-    // 2026-09-15) lands between them, not appended at the end.
-    const earlier: TaskOut = { ...ASSIGNMENT, uid: "t-early", title: "Early one", assigned_date: "2026-09-01" };
-    const later: TaskOut = { ...ASSIGNMENT, uid: "t-late", title: "Late one", assigned_date: "2026-09-20" };
-    const done: TaskOut = { ...COMPLETED_TODAY, uid: "t-done2", title: "Done in between", assigned_date: "2026-09-15" };
-    stubFetch({
-      assignments: [later, earlier],
-      assignmentsTotal: 2,
-      completed: [done],
-      completedTotal: 1,
-    });
+  it("the count drops when a task is ticked off", async () => {
+    const user = userEvent.setup();
+    stubFetch();
     renderDashboard();
 
-    const sectionEl = await screen.findByRole("heading", { name: /Active assignments/ }).then((h) =>
-      h.closest("section") as HTMLElement,
-    );
     await waitFor(() => {
-      expect(within(sectionEl).getByText("Done in between")).toBeInTheDocument();
+      expect(row(section("Active assignments"), ASSIGNMENT.title)).toBeInTheDocument();
     });
 
-    // The rows, in the order the page shows them: assigned date
-    // ascending, the completed task in the middle.
-    const texts = within(sectionEl)
-      .getAllByRole("row")
-      .map((r) => r.textContent ?? "");
-    const position = (name: string) => texts.findIndex((text) => text.includes(name));
-    expect(position("Early one")).toBeGreaterThanOrEqual(0);
-    expect(position("Early one")).toBeLessThan(position("Done in between"));
-    expect(position("Done in between")).toBeLessThan(position("Late one"));
+    // The strip's figure is the section's total: the one open row
+    // the stub answers with.
+    expect(cardValue("Assignments")).toBe("1");
+
+    // Tick the task off. The patch is optimistic: the row leaves the
+    // table the moment the tick goes out, and the counts follow when
+    // the refetch settles on what the server holds.
+    const tick = within(row(section("Active assignments"), ASSIGNMENT.title)).getByRole("checkbox");
+    await user.click(tick);
+
+    // The row is gone from the table, and the section's count is the
+    // open total the server answers with after the patch.
+    await waitFor(() => {
+      expect(within(section("Active assignments")).queryByText(ASSIGNMENT.title)).toBeNull();
+    });
+    await waitFor(() => {
+      expect(cardValue("Assignments")).not.toBe("1");
+    });
   });
 
   it("draws the projects figure as a placeholder when its query fails", async () => {
@@ -447,7 +429,7 @@ describe("the dashboard", () => {
     const view = renderDashboard();
 
     await waitFor(() => {
-      expect(cardValue("Assignments")).toBe("3");
+      expect(cardValue("Assignments")).toBe("1");
     });
     expect(cardValue("Projects")).toBeUndefined();
     // The other three figures have their numbers, and the fourth one
@@ -573,9 +555,12 @@ describe("the dashboard's selection", () => {
 
   it("names a selected task that left the screen", async () => {
     const user = userEvent.setup();
+    // Two open rows in the assignments window, and a total over the
+    // page size: the section pages, and the selected task of the
+    // first page is off the screen once the section turns its page.
+    const other: TaskOut = { ...ASSIGNMENT, uid: "t-other", title: "The other one" };
     stubFetch({
-      assignments: [ASSIGNMENT],
-      assignmentsSecondPage: [SECOND_PAGE],
+      assignments: [ASSIGNMENT, other],
       assignmentsTotal: 60,
       deadlines: [DEADLINE],
       appointments: [APPOINTMENT],
@@ -599,7 +584,7 @@ describe("the dashboard's selection", () => {
     await user.click(within(section("Active assignments")).getByRole("button", { name: "Next" }));
 
     await waitFor(() => {
-      expect(row(section("Active assignments"), SECOND_PAGE.title)).toBeInTheDocument();
+      expect(row(section("Active assignments"), other.title)).toBeInTheDocument();
     });
 
     // The bar reads the task it cannot see, and says so.

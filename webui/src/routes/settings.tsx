@@ -7,6 +7,7 @@ import { useLogout, usePatchUserConfig } from "@/api/mutations";
 import { useSession, useUserConfig } from "@/api/queries";
 import { BackupPanel } from "@/components/BackupPanel";
 import { ConfigField } from "@/components/ConfigField";
+import { NotificationPermissions } from "@/components/NotificationPermissions";
 import { PageHeader } from "@/components/PageHeader";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ const FOCUS_MUSIC_AUTOPLAY_KEY = "music_autoplay";
 type Group =
   | { kind: "appearance"; title: string; description: string }
   | { kind: "account"; title: string }
+  | { kind: "browser"; title: string }
   | { kind: "setup"; title: string; description: string }
   | {
       kind: "fields";
@@ -95,6 +97,10 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
     },
   ],
   notifications: [
+    {
+      kind: "browser",
+      title: "Browser notifications",
+    },
     {
       kind: "fields",
       title: "ntfy server",
@@ -273,6 +279,13 @@ export function Settings() {
             </div>
           </SettingsGroup>
         );
+
+      case "browser":
+        // The browser notification control (ADR-054): the one-time
+        // enable control and the status line. It is not a section of
+        // the configuration document: the permission is the
+        // browser's, not the server's.
+        return <NotificationPermissions key={group.title} />;
 
       case "account":
         return (

@@ -30,4 +30,14 @@ export default tseslint.config(
       globals: { ...globals.node, ...globals.browser },
     },
   },
+  {
+    // The service worker runs in the worker global scope, not the
+    // page's: `self` is its global. It is plain JavaScript, not part
+    // of the bundle, and it is not linted as a module.
+    files: ["webui/public/sw.js"],
+    languageOptions: {
+      globals: globals.serviceworker,
+      sourceType: "script",
+    },
+  },
 );

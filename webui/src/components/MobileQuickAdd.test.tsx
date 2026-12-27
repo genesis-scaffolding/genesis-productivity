@@ -232,15 +232,27 @@ describe("the quick add tray", () => {
     );
   });
 
-  it("opens the focus page with the start dialog", async () => {
+  it("starts the work session as a pomodoro countdown", async () => {
     const user = userEvent.setup();
-    const { client } = renderTray();
+    const { calls, client } = renderTray();
     await waitForPoll(client);
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
     await user.click(screen.getByRole("button", { name: "Start work" }));
 
-    expect(screen.getByTestId("location")).toHaveTextContent("/focus?start=1");
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
+      expect(started?.body).toEqual({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 25,
+        category: "work",
+      });
+    });
+    expect(screen.getByText("Work started.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/focus?fullscreen=1");
+    });
   });
 
   it("starts a short break and lands in the overlay", async () => {

@@ -1,4 +1,4 @@
-import { QUICK_STARTS, quickStartBody, LONG_BREAK_MINUTES, SHORT_BREAK_MINUTES } from "@/lib/focus-quick-starts";
+import { QUICK_STARTS, quickStartBody, LONG_BREAK_MINUTES, POMODORO_DURATION, SHORT_BREAK_MINUTES } from "@/lib/focus-quick-starts";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 describe("the quick starts", () => {
   it("lists the five sessions a start menu can begin without a dialog", () => {
     expect(QUICK_STARTS.map((start) => start.id)).toEqual([
+      "work",
       "short-break",
       "long-break",
       "workout",
@@ -41,6 +42,17 @@ describe("the quick starts", () => {
     expect(LONG_BREAK_MINUTES).toBe(15);
   });
 
+  it("makes the work session a pomodoro countdown of the work category", () => {
+    const work = QUICK_STARTS.find((start) => start.id === "work");
+    expect(work).toMatchObject({
+      label: "Work",
+      category: "work",
+      mode: "countdown",
+      durationMinutes: POMODORO_DURATION,
+    });
+    expect(POMODORO_DURATION).toBe(25);
+  });
+
   it("makes the workout, the play and the sleep count-ups of their own category", () => {
     const countUps = QUICK_STARTS.filter((start) => start.mode === "countup");
     expect(countUps.map((start) => start.label)).toEqual(["Workout", "Play", "Sleep"]);
@@ -53,6 +65,7 @@ describe("the quick starts", () => {
 
   it("carries a display label that says what pressing the pill does", () => {
     expect(QUICK_STARTS.map((start) => start.display_label)).toEqual([
+      "Start work",
       "Start short break",
       "Start long break",
       "Start workout",

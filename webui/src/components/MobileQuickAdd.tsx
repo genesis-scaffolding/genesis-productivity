@@ -9,7 +9,8 @@ import {
   Square,
   Timer,
   Zap,
-} from "lucide-react";import { useLocation, useNavigate } from "react-router-dom";
+} from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
@@ -39,9 +40,9 @@ import { Button } from "./ui/button";
  * that covers it.
  *
  * **The pills, from the button upwards:** add a task, work, short
- * break, long break, workout, play, sleep. The order is the one the
- * brief names: the action nearest the button is the one the button
- * did before the tray existed.
+ * break, long break, workout, play, sleep. Every session pill is a
+ * quick start from the shared list: it starts right away, no form.
+ * The custom session form lives on the focus page's menu, not here.
  *
  * **The tray has two modes, and the running session decides which.**
  * While no session is running, the tray offers the start pills above.
@@ -52,15 +53,11 @@ import { Button } from "./ui/button";
  * is not a starting pill, and it is what the button did before the
  * tray existed.
  *
- * **A session pill starts the session and then opens it.** The five
+ * **A session pill starts the session and then opens it.** The six
  * session pills send the request the focus page's menu sends and
  * navigate to `/focus?fullscreen=1`, which is where that menu lands.
  * The tray is the phone's copy of the menu, and a copy that behaved
  * differently would be a second thing to learn.
- *
- * **The `Work` pill is a link.** It navigates to `/focus?start=1`,
- * which is the focus page's start dialog, reached by a URL instead
- * of by a click. That is why the dialog's open state is URL state.
  *
  * The tray's own open state is local: it is a transient affordance,
  * not a destination, and a link that opens a tray is not a link
@@ -80,6 +77,7 @@ const PILL_DELAY_MS = 40;
  * them; the behaviour they stand for is the shared list.
  */
 const QUICK_START_ICONS: Record<string, ReactNode> = {
+  work: <Brain aria-hidden="true" className="size-4" />,
   "short-break": <Coffee aria-hidden="true" className="size-4" />,
   "long-break": <Timer aria-hidden="true" className="size-4" />,
   workout: <Dumbbell aria-hidden="true" className="size-4" />,
@@ -150,11 +148,6 @@ export function MobileQuickAdd() {
   // opened from, so the way back goes back (ADR-042).
   function openTaskForm() {
     navigate(newTaskHref(`${location.pathname}${location.search}`));
-  }
-
-  // The focus page with its start dialog open.
-  function openWorkDialog() {
-    navigate("/focus?start=1");
   }
 
   async function startQuickStart(quickStart: QuickStart) {
@@ -233,12 +226,6 @@ export function MobileQuickAdd() {
           label: "Add a task",
           icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
           run: () => pick(openTaskForm),
-        },
-        {
-          id: "work",
-          label: "Start work",
-          icon: <Brain aria-hidden="true" className="size-4" />,
-          run: () => pick(openWorkDialog),
         },
         ...QUICK_STARTS.map((quickStart) => ({
           id: quickStart.id,

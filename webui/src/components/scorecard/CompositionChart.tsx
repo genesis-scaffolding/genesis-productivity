@@ -1,73 +1,119 @@
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-
 import type { TimeLogCategory } from "@/lib/focus";
 import { categoryLabel } from "@/lib/focus";
-import { CATEGORY_HEX, CATEGORY_ORDER } from "@/lib/categoryColors";
+import { CATEGORY_HEX } from "@/lib/categoryColors";
 import { formatMinutes } from "@/lib/format";
-import {
-  CHART_TOOLTIP_CONTENT_STYLE,
-  CHART_TOOLTIP_ITEM_STYLE,
-  CHART_TOOLTIP_LABEL_STYLE,
-} from "@/lib/scorecard";
+
+/**
+ * The order the waffle and its legend read the categories in.
+ *
+ * The reader's order: work first, the active categories next, the
+ * rest and sleep last. The shared `CATEGORY_ORDER` serves the daily
+ * activity chart's stacking and stays as it is; this list is the
+ * composition chart's own.
+ */
+const WAFFLE_ORDER: ReadonlyArray<TimeLogCategory> = [
+  "work",
+  "learning",
+  "workout",
+  "housework",
+  "family",
+  "play",
+  "break",
+  "personal",
+  "other",
+  "sleep",
+];
 
 /**
  * The life-balance composition: the ten categories over the trailing
- * 30 days, as a donut.
+ * 30 days, as a waffle.
  *
  * The chart is the view of the API's `minutes_by_category` (minutes,
  * over the trailing 30): the browser draws the categories it is given
  * and the share each one takes. Categories with no minutes are not
  * drawn; the legend lists only what is there.
+ *
+ * **The waffle is a 10 by 10 grid of 100 cells, one per percent of
+ * the logged time.** A pie is poor at comparing the angles of small,
+ * similar slices, and the long tail of a life is mostly small slices;
+ * a cell per percent makes 4% against 6% a count, which the eye does
+ * accurately. The cells are filled in the shared category palette,
+ * in the chart's own order, largest share first.
+ *
+ * **The chart's order is the reader's order, not the palette's.**
+ * The shared `CATEGORY_ORDER` stacks the daily activity chart and is
+ * left alone; this chart lists the categories in the order they are
+ * read: work first, then the active categories, sleep and the rest
+ * last. `personal` and `other` keep their palette positions after
+ * `break` and before `sleep` when they carry minutes.
+ *
+ * **The grid is the logged time, not all the time.** The unlogged
+ * hours are the vast majority of a 30 day window and would bury the
+ * chart in grey; the coverage (logged hours over the hours in the
+ * window) is a caption line instead. `totalMinutes` carries it.
  */
 export function CompositionChart({
   minutesByCategory,
 }: {
   minutesByCategory: Record<string, number>;
 }) {
-  const data = CATEGORY_ORDER.filter((cat) => (minutesByCategory[cat] ?? 0) > 0).map((cat) => ({
+  const data = WAFFLE_ORDER.filter((cat) => (minutesByCategory[cat] ?? 0) > 0).map((cat) => ({
     category: cat as TimeLogCategory,
     minutes: minutesByCategory[cat] ?? 0,
   }));
   const total = data.reduce((sum, row) => sum + row.minutes, 0);
   if (total <= 0) return null;
+
+  // One cell per percent, filled largest share first, and the
+  // rounding is the largest-remainder method so the cells always sum
+  // to exactly 100: no cell is invented and none is lost.
+  const exact = data.map((row) => (row.minutes / total) * 100);
+  const floors = exact.map(Math.floor);
+  let remainder = 100 - floors.reduce((sum, value) => sum + value, 0);
+  const order = exact
+    .map((value, index) => ({ index, fraction: value - (floors[index] ?? 0) }))
+    .sort((a, b) => b.fraction - a.fraction);
+  const cells: number[] = [...floors];
+  for (const { index } of order) {
+    if (remainder <= 0) break;
+    cells[index] = (cells[index] ?? 0) + 1;
+    remainder -= 1;
+  }
+  const filled: TimeLogCategory[] = [];
+  data.forEach((row, index) => {
+    for (let i = 0; i < (cells[index] ?? 0); i += 1) filled.push(row.category);
+  });
+
+  // The coverage: the logged hours over the hours in the window.
+  const windowHours = 30 * 24;
+  const loggedHours = total / 60;
+  const coverage = Math.round((loggedHours / windowHours) * 100);
+
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row">
-      <div className="relative h-44 w-44 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              dataKey="minutes"
-              nameKey="category"
-              innerRadius="68%"
-              outerRadius="100%"
-              paddingAngle={2}
-              stroke="var(--panel)"
-              strokeWidth={1}
-              isAnimationActive={false}
-            >
-              {data.map((row) => (
-                <Cell key={row.category} fill={CATEGORY_HEX[row.category] ?? CATEGORY_HEX.other} />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value, name) => [
-                `${formatMinutes(Number(value))} (${Math.round(((Number(value) / total) * 100))}%)`,
-                categoryLabel(String(name)),
-              ]}
-              contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
-              itemStyle={CHART_TOOLTIP_ITEM_STYLE}
-              labelStyle={CHART_TOOLTIP_LABEL_STYLE}
-              wrapperStyle={{ zIndex: 10 }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-figure leading-none font-semibold text-ink tabular-nums">
-            {formatMinutes(total)}
-          </span>
-          <span className="text-label text-ink-muted">30 days</span>
+      <div className="flex w-44 shrink-0 flex-col items-center gap-2">
+        <div
+          role="img"
+          aria-label={`Waffle of the logged time: ${data
+            .map((row) => `${categoryLabel(row.category)} ${Math.round((row.minutes / total) * 100)} percent`)
+            .join(", ")}`}
+          className="grid w-40 grid-cols-10 gap-px"
+        >
+          {Array.from({ length: 100 }, (_, index) => {
+            const category = filled[index];
+            return (
+              <span
+                key={index}
+                className="aspect-square rounded-[1px]"
+                style={{ background: category ? CATEGORY_HEX[category] ?? CATEGORY_HEX.other : "transparent" }}
+                title={category ? `${categoryLabel(category)}: ${formatMinutes(data.find((row) => row.category === category)!.minutes)}` : undefined}
+              />
+            );
+          })}
         </div>
+        <p className="text-center text-label text-ink-muted tabular-nums">
+          {formatMinutes(total)} logged of {windowHours} h ({coverage}%)
+        </p>
       </div>
       <ul className="grid flex-1 grid-cols-2 gap-x-4 gap-y-1.5 self-center">
         {data.map((row) => (

@@ -14,6 +14,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
+import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
 import { useRunningSession } from "@/api/queries";
 import type { ActiveSession } from "@/api/types";
 import {
@@ -154,6 +155,15 @@ export function MobileQuickAdd() {
     try {
       await start.mutateAsync(quickStartBody(quickStart));
       toast.push(`${quickStart.label} started.`, "success");
+      // The notification permission is asked once, from this gesture
+      // (ADR-054): the moment the notifications are about.
+      const ask = askNotificationPermissionOnce();
+      if (ask === "unsupported") {
+        toast.push(
+          "To get focus notifications on this device, add the app to your Home Screen and open it from its icon.",
+          "info",
+        );
+      }
       // The same landing the focus page's menu lands on: the session
       // in the fullscreen overlay (ADR-044).
       navigate("/focus?fullscreen=1");

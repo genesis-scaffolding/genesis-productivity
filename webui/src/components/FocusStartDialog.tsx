@@ -23,6 +23,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TIME_LOG_CATEGORIES, categoryLabel } from "@/lib/focus";
+import {
+  defaultPromptStorage,
+  markPrompted,
+  notificationSupport,
+  shouldPromptNow,
+} from "@/lib/notifications";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useToast } from "@/providers/toast-provider";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
@@ -39,6 +45,33 @@ const FALLBACK_CATEGORY: TimeLogCategory = "personal";
 
 /** The default countdown length. */
 const DEFAULT_DURATION = 25;
+
+/**
+ * Ask for the notification permission, once (ADR-054).
+ *
+ * The moment is the start of a focus session: it is a user gesture,
+ * which the prompt needs, and it is the moment the notifications are
+ * about. The bookkeeping keeps the app from asking twice; the
+ * browser's own answer governs what happens after the ask.
+ *
+ * The return says what happened, so the caller can answer it:
+ * `"prompted"` the browser's prompt is on its way, `"unsupported"`
+ * the feature test failed (an iPhone Safari tab: the instruction to
+ * add the app to the Home Screen is the path there), `"skipped"`
+ * the app already asked once or the browser already answered.
+ */
+export function askNotificationPermissionOnce(): "prompted" | "unsupported" | "skipped" {
+  const support = notificationSupport({
+    hasNotificationApi: "Notification" in window,
+    hasServiceWorker: "serviceWorker" in navigator,
+  });
+  if (support === "unsupported") return "unsupported";
+  const storage = defaultPromptStorage();
+  if (!shouldPromptNow(support, storage)) return "skipped";
+  markPrompted(storage);
+  void Notification.requestPermission();
+  return "prompted";
+}
 
 export interface FocusStartDialogProps {
   /** The dialog is open. */
@@ -149,6 +182,17 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
         task_id: task === NO_TASK ? null : task,
       });
       toast.push(`Started: ${trimmed}`, "success");
+      // The notification permission is asked once, from this gesture
+      // (ADR-054): the moment the notifications are about. In an
+      // iPhone Safari tab the feature test fails, and the instruction
+      // to add the app to the Home Screen is shown instead.
+      const ask = askNotificationPermissionOnce();
+      if (ask === "unsupported") {
+        toast.push(
+          "To get focus notifications on this device, add the app to your Home Screen and open it from its icon.",
+          "info",
+        );
+      }
       onStarted?.();
       onOpenChange(false);
     } catch (error) {

@@ -20,6 +20,7 @@ import { MenuButton, type MenuButtonItem } from "@/components/MenuButton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
 import { focusBackgroundUrl, focusMusicAutoplay, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
+import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
 import {
   QUICK_STARTS,
   quickStartBody,
@@ -191,6 +192,15 @@ export function Focus() {
     try {
       await start.mutateAsync(quickStartBody(item));
       toast.push(`${item.label} started.`, "success");
+      // The notification permission is asked once, from this gesture
+      // (ADR-054): the moment the notifications are about.
+      const ask = askNotificationPermissionOnce();
+      if (ask === "unsupported") {
+        toast.push(
+          "To get focus notifications on this device, add the app to your Home Screen and open it from its icon.",
+          "info",
+        );
+      }
       // The session is server state and the invalidation has already
       // refetched the active list, so the overlay opens on it.
       openFullscreen();

@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MobileBar } from "./components/MobileBar";
 import { MobileFocusPill } from "./components/MobileFocusPill";
 import { MobileNav } from "./components/MobileNav";
+import { FocusNotifications } from "./components/FocusNotifications";
 import { PageContainer } from "./components/PageContainer";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
@@ -72,6 +73,11 @@ export function App() {
       <MobileNav />
       <MobileBar />
       <MobileFocusPill />
+      {/* The browser notifications of the focus sessions (ADR-054):
+          the shell is where the running-session poll runs, so the
+          hook observes the poll here and the two triggers fire on
+          every route. It renders nothing. */}
+      <FocusNotifications />
     </div>
   );
 }

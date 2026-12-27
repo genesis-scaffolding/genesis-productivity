@@ -1,0 +1,22 @@
+{
+  "name": "Genesis Productivity",
+  "short_name": "Genesis",
+  "description": "Tasks, focus sessions, journal and contacts, on the server of your own.",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "theme_color": "#4f46e5",
+  "background_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

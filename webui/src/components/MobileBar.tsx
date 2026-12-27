@@ -58,12 +58,16 @@ export function MobileBar() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-canvas via-canvas/70 to-transparent lg:hidden"
       />
+      {/* The nav pill: centred on the frame on its own.
+          The capture button used to sit beside it in the same row,
+          and its weight pulled the pair's centre off the frame's
+          centre. The pill is centred by itself now; the button is
+          pinned to the right edge on its own. */}
       <div
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(1rem+env(safe-area-inset-bottom))] lg:hidden"
         aria-label="Main navigation"
       >
-      <div className="pointer-events-auto flex items-center gap-2">
-        <nav className="flex items-center gap-0.5 rounded-full border border-line bg-panel p-1 shadow-[var(--bar-shadow)]">
+        <nav className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-line bg-panel p-1 shadow-[var(--bar-shadow)]">
           {PRIMARY_NAV.map((item) => (
             <NavLink
               key={item.to}
@@ -91,10 +95,16 @@ export function MobileBar() {
             <MoreVertical aria-hidden="true" className="size-4" />
           </Button>
         </nav>
+      </div>
 
-        {onTheForm ? null : <MobileQuickAdd />}
-      </div>
-      </div>
+      {/* The capture button: pinned to the right edge of the frame,
+          clear of the centred nav pill. The tray rises above it
+          along the same edge (ADR-052). */}
+      {onTheForm ? null : (
+        <div className="pointer-events-auto fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-3 z-40 lg:hidden">
+          <MobileQuickAdd />
+        </div>
+      )}
     </>
   );
 }

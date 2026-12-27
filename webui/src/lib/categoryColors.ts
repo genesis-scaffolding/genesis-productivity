@@ -32,7 +32,7 @@ export const CATEGORY_FILL: Record<string, string> = {
   personal: "fill-amber-500",
   housework: "fill-orange-600",
   break: "fill-teal-400",
-  sleep: "fill-indigo-400",
+  sleep: "fill-purple-400",
   play: "fill-sky-500",
   other: "fill-ink-muted",
 };
@@ -46,7 +46,7 @@ export const CATEGORY_SWATCH: Record<string, string> = {
   personal: "bg-amber-500",
   housework: "bg-orange-600",
   break: "bg-teal-400",
-  sleep: "bg-indigo-400",
+  sleep: "bg-purple-400",
   play: "bg-sky-500",
   other: "bg-ink-muted",
 };
@@ -67,7 +67,10 @@ export const CATEGORY_HEX: Record<string, string> = {
   personal: "#f59e0b",
   housework: "#ea580c",
   break: "#2dd4bf",
-  sleep: "#818cf8",
+  // Not indigo: indigo sits next to the brand blue in hue and
+  // lightness, and work and sleep read as one family. Purple is
+  // free in this palette and reads as night against work's blue.
+  sleep: "#c084fc",
   play: "#0ea5e9",
   other: "var(--ink-muted)",
 };

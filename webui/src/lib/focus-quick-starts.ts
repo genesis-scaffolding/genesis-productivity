@@ -21,6 +21,15 @@ export const SHORT_BREAK_MINUTES = 5;
 /** The long break: fifteen minutes. */
 export const LONG_BREAK_MINUTES = 15;
 
+/**
+ * The work session: twenty-five minutes, the pomodoro.
+ *
+ * A constant for now. It becomes configuration later, so a reader
+ * can set the length of their own work session; the quick start
+ * reads it from here until then.
+ */
+export const POMODORO_DURATION = 25;
+
 /** One session a start menu can begin without a dialog. */
 export interface QuickStart {
   /** The stable name of the quick start. */
@@ -48,10 +57,18 @@ export interface QuickStart {
 /**
  * The quick starts, in the order a start menu lists them.
  *
- * The order is the one the focus page's menu has always had: the
- * breaks first, then the count-up sessions.
+ * The work session leads: it is the one pressed most. The breaks
+ * follow, then the count-up sessions.
  */
 export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
+  {
+    id: "work",
+    label: "Work",
+    display_label: "Start work",
+    category: "work",
+    mode: "countdown",
+    durationMinutes: POMODORO_DURATION,
+  },
   {
     id: "short-break",
     label: "Short break",

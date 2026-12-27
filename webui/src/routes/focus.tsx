@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Brain, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
+import { Brain, ClipboardList, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { useStartFocusSession } from "@/api/mutations";
@@ -35,6 +35,7 @@ import { useToast } from "@/providers/toast-provider";
  * (`lib/focus-quick-starts`).
  */
 const QUICK_START_ICONS: Record<string, React.ReactNode> = {
+  work: <Brain aria-hidden="true" className="size-4" />,
   "short-break": <Coffee aria-hidden="true" className="size-4" />,
   "long-break": <Timer aria-hidden="true" className="size-4" />,
   workout: <Dumbbell aria-hidden="true" className="size-4" />,
@@ -198,16 +199,23 @@ export function Focus() {
     }
   }
 
-  // The start menu: work goes to the full dialog, the rest start
-  // right away, each with its own label and category.
+  // The start menu: the quick starts start right away, each with
+  // its own label and category. The custom session is the last item:
+  // it opens the dialog that takes the detail the quick starts do
+  // not ask for.
   const menuItems: MenuButtonItem[] = [
-    { id: "work", label: "Start work", icon: <Brain aria-hidden="true" className="size-4" />, onSelect: openStartDialog },
     ...QUICK_STARTS.map((item) => ({
       id: item.id,
       label: item.display_label,
       icon: QUICK_START_ICONS[item.id],
       onSelect: () => void startQuickStart(item),
     })),
+    {
+      id: "custom",
+      label: "Start custom session",
+      icon: <ClipboardList aria-hidden="true" className="size-4" />,
+      onSelect: openStartDialog,
+    },
   ];
 
   // The day's figures. The focus time and its sessions count the

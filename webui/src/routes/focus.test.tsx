@@ -289,6 +289,30 @@ describe("the focus page", () => {
     });
   });
 
+  it("starts the work session as a pomodoro through the API", async () => {
+    const calls = stubFetch([]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started).toBeDefined();
+      expect(started?.body).toMatchObject({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 25,
+        category: "work",
+      });
+    });
+  });
+
   it("starts a short break through the API", async () => {
     const calls = stubFetch([]);
     const user = userEvent.setup();
@@ -573,7 +597,7 @@ describe("the focus page", () => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start custom session" }));
 
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Session label"), "Deep work");
@@ -665,7 +689,7 @@ describe("the start dialog is URL state", () => {
     const router = renderFocusInRouter("/focus");
 
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start custom session" }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(router.state.location.search).toContain("start=1");
@@ -677,7 +701,7 @@ describe("the start dialog is URL state", () => {
     const router = renderFocusInRouter("/focus");
 
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start custom session" }));
     await screen.findByRole("dialog");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));

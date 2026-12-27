@@ -102,9 +102,26 @@ def test_the_policy_forbids_inline_scripts() -> None:
     script_src = CONTENT_SECURITY_POLICY.split("script-src")[1].split(";")[0]
     style_src = CONTENT_SECURITY_POLICY.split("style-src")[1].split(";")[0]
 
-    assert script_src.strip() == "'self'"
+    # The app's own scripts only, plus the YouTube IFrame Player API
+    # and its asset host (ADR-053). Inline scripts stay forbidden.
+    assert script_src.strip() == "'self' https://www.youtube.com https://s.ytimg.com"
     assert "unsafe-inline" in style_src
     assert "'unsafe-eval'" not in CONTENT_SECURITY_POLICY
+
+
+def test_the_policy_allows_the_youtube_frames_and_scripts() -> None:
+    """The YouTube music relaxation (ADR-053), pinned.
+
+    The focus overlay's music can be a YouTube video: the IFrame
+    Player API script loads from ``www.youtube.com`` (which loads its
+    own assets from ``s.ytimg.com``), and the player's embed iframe
+    lives on ``www.youtube.com`` or ``www.youtube-nocookie.com``.
+    These are the only third-party origins the policy allows beyond
+    the blanket ``img-src`` of ADR-044.
+    """
+    frame_src = CONTENT_SECURITY_POLICY.split("frame-src")[1].split(";")[0]
+
+    assert frame_src.strip() == "https://www.youtube.com https://www.youtube-nocookie.com"
 
 
 def test_the_policy_allows_an_arbitrary_origin_image() -> None:

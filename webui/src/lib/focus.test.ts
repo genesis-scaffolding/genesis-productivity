@@ -11,6 +11,7 @@ import {
   focusMusicTrack,
   formatClock,
   minutesToNextMilestone,
+  parseYouTubeUrl,
   remainingSeconds,
   sessionLabel,
   sessionSeconds,
@@ -266,5 +267,173 @@ describe("the focus music autoplay", () => {
 
   it("is on when the account has turned it on", () => {
     expect(focusMusicAutoplay({ "focus.music_autoplay": true })).toBe(true);
+  });
+});
+
+/**
+ * The YouTube reference of the focus music (ADR-053).
+ *
+ * The parse decides the playback backend: a YouTube video or playlist
+ * rides the hidden player, everything else the audio path. The rules
+ * are exact hosts, never a substring match, and the ids are checked
+ * against the YouTube id alphabet.
+ */
+describe("the YouTube reference", () => {
+  it("parses a watch link", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: false,
+    });
+  });
+
+  it("parses a youtu.be link, ignoring its query", () => {
+    expect(parseYouTubeUrl("https://youtu.be/dQw4w9WgXcQ?t=42")).toEqual({
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: false,
+    });
+  });
+
+  it("parses the embed, shorts, live and v shapes", () => {
+    const embed = {
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: false,
+    };
+
+    expect(parseYouTubeUrl("https://www.youtube.com/embed/dQw4w9WgXcQ")).toEqual(embed);
+    expect(parseYouTubeUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toEqual(embed);
+    expect(parseYouTubeUrl("https://www.youtube.com/live/dQw4w9WgXcQ")).toEqual(embed);
+    expect(parseYouTubeUrl("https://m.youtube.com/v/dQw4w9WgXcQ")).toEqual(embed);
+  });
+
+  it("parses a watch link on every YouTube host", () => {
+    const embed = {
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: false,
+    };
+
+    expect(parseYouTubeUrl("https://youtube.com/watch?v=dQw4w9WgXcQ")).toEqual(embed);
+    expect(parseYouTubeUrl("https://www.youtube-nocookie.com/watch?v=dQw4w9WgXcQ")).toEqual(embed);
+  });
+
+  it("ignores the watch link's other parameters", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s&si=abc&feature=share")).toEqual({
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: false,
+    });
+  });
+
+  it("does not care about the query order", () => {
+    const list = {
+      src: "https://www.youtube.com/embed/videoseries?list=PLtestplaylist01",
+      videoId: "",
+      listId: "PLtestplaylist01",
+      fromMusic: false,
+    };
+
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?list=PLtestplaylist01&v=dQw4w9WgXcQ")).toEqual(list);
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLtestplaylist01")).toEqual(list);
+  });
+
+  it("parses a playlist link", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/playlist?list=PLtestplaylist01")).toEqual({
+      src: "https://www.youtube.com/embed/videoseries?list=PLtestplaylist01",
+      videoId: "",
+      listId: "PLtestplaylist01",
+      fromMusic: false,
+    });
+  });
+
+  it("parses a YouTube Music playlist id", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/playlist?list=OLAK5uy_nK2F7XqJmZ3")).toEqual({
+      src: "https://www.youtube.com/embed/videoseries?list=OLAK5uy_nK2F7XqJmZ3",
+      videoId: "",
+      listId: "OLAK5uy_nK2F7XqJmZ3",
+      fromMusic: false,
+    });
+  });
+
+  it("parses an embed videoseries link", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/embed/videoseries?list=PLtestplaylist01")).toEqual({
+      src: "https://www.youtube.com/embed/videoseries?list=PLtestplaylist01",
+      videoId: "",
+      listId: "PLtestplaylist01",
+      fromMusic: false,
+    });
+  });
+
+  it("normalises a music.youtube.com watch link", () => {
+    expect(parseYouTubeUrl("https://music.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      videoId: "dQw4w9WgXcQ",
+      listId: "",
+      fromMusic: true,
+    });
+  });
+
+  it("normalises a music.youtube.com playlist link", () => {
+    expect(parseYouTubeUrl("https://music.youtube.com/playlist?list=OLAK5uy_nK2F7XqJmZ3")).toEqual({
+      src: "https://www.youtube.com/embed/videoseries?list=OLAK5uy_nK2F7XqJmZ3",
+      videoId: "",
+      listId: "OLAK5uy_nK2F7XqJmZ3",
+      fromMusic: true,
+    });
+  });
+
+  it("rejects a music.youtube.com browse link, which then takes the audio path", () => {
+    // The input then behaves as a non-YouTube URL: the audio path,
+    // CSP-blocked, "Music failed". That is honest (ADR-053).
+    expect(parseYouTubeUrl("https://music.youtube.com/browsempcluj")).toBeNull();
+    expect(parseYouTubeUrl("https://music.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw")).toBeNull();
+    expect(parseYouTubeUrl("https://music.youtube.com/search?q=lofi")).toBeNull();
+    expect(parseYouTubeUrl("https://music.youtube.com/library")).toBeNull();
+  });
+
+  it("rejects the adversarial hosts", () => {
+    expect(parseYouTubeUrl("https://evilyoutube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(parseYouTubeUrl("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(parseYouTubeUrl("https://notyoutube.be/dQw4w9WgXcQ")).toBeNull();
+    expect(parseYouTubeUrl("https://www.youtubekids.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+  });
+
+  it("rejects the other schemes", () => {
+    expect(parseYouTubeUrl("ftp://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(parseYouTubeUrl("javascript:alert(1)")).toBeNull();
+    expect(parseYouTubeUrl("//www.youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+  });
+
+  it("rejects the invalid ids", () => {
+    // Ten characters, too short.
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXc")).toBeNull();
+    // Twelve characters, too long.
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQx")).toBeNull();
+    // Not the id alphabet.
+    expect(parseYouTubeUrl("https://www.youtube.com/watch?v=dQw4w9WgXc!")).toBeNull();
+    // A playlist id of twelve characters, too short.
+    expect(parseYouTubeUrl("https://www.youtube.com/playlist?list=PLtestplayl")).toBeNull();
+    // No id at all.
+    expect(parseYouTubeUrl("https://www.youtube.com/watch")).toBeNull();
+    expect(parseYouTubeUrl("https://youtu.be/")).toBeNull();
+  });
+
+  it("rejects the empty string and the non-URL", () => {
+    expect(parseYouTubeUrl("")).toBeNull();
+    expect(parseYouTubeUrl("not a url")).toBeNull();
+    expect(parseYouTubeUrl("/music/night-hum.mp3")).toBeNull();
+  });
+
+  it("rejects the shapes that are not content", () => {
+    expect(parseYouTubeUrl("https://www.youtube.com/")).toBeNull();
+    expect(parseYouTubeUrl("https://www.youtube.com/feed/subscriptions")).toBeNull();
+    expect(parseYouTubeUrl("https://www.youtube.com/results?search_query=lofi")).toBeNull();
   });
 });

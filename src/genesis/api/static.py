@@ -34,21 +34,27 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..assets import BACKGROUNDS_URL_PREFIX, MUSIC_URL_PREFIX, backgrounds_dir, music_dir
 
-# The policy of ADR-037 section 3. ``script-src 'self'`` forbids inline
-# scripts; ``style-src 'unsafe-inline'`` is needed because the vendored
-# shadcn layer sets style attributes. ``img-src`` allows any origin
-# (ADR-044): the fullscreen focus overlay draws a user-chosen image
-# whose origin is unknowable, so an allowlist is not possible. An
-# image cannot read the page it is drawn on.
+# The policy of ADR-037 section 3, with the one relaxation ADR-044
+# records and the two ADR-053 adds. ``script-src`` allows the YouTube
+# IFrame Player API (ADR-053): the focus overlay's music can be a
+# YouTube video, and the API script loads from ``www.youtube.com``,
+# which in turn loads its own assets from ``s.ytimg.com``. Inline
+# scripts stay forbidden. ``frame-src`` allows the player's embed
+# iframe, on ``www.youtube.com`` (the nocookie host is allowed so the
+# embed source can move there without another ADR). ``img-src``
+# allows any origin (ADR-044): the fullscreen focus overlay draws a
+# user-chosen image whose origin is unknowable, so an allowlist is
+# not possible. An image cannot read the page it is drawn on.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self'; "
+    "script-src 'self' https://www.youtube.com https://s.ytimg.com; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: *; "
     "font-src 'self' data:; "
     "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'none'; "
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
     "frame-ancestors 'none'"
 )
 

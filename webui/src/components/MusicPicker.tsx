@@ -112,10 +112,13 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
           <Input
             id={`${id}-url`}
             type="text"
-            placeholder="https://example.com/night-hum.mp3"
+            placeholder="https://example.com/night-hum.mp3 or a YouTube video or playlist link"
             value={value}
             onChange={(event) => onChange(event.target.value)}
           />
+          <p className="text-label text-ink-muted">
+            A YouTube video, playlist or YouTube Music link plays as background music.
+          </p>
         </div>
       ) : null}
     </div>

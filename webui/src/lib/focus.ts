@@ -326,3 +326,144 @@ export function focusMusicAutoplay(values: Record<string, unknown>): boolean {
   if (typeof value === "boolean") return value;
   return true;
 }
+
+/**
+ * A YouTube reference parsed into the embed the hidden player needs
+ * (ADR-053).
+ *
+ * There is no audio-only YouTube API: background music via YouTube
+ * is a hidden *video* player, and the embed source is what the
+ * player is created with. A single video carries its `videoId`; a
+ * playlist carries its `listId`. `fromMusic` only marks that the
+ * reference came from `music.youtube.com`, which is normalised to
+ * the youtube.com embed: that host cannot be framed and has no embed
+ * API of its own.
+ */
+export interface YouTubeEmbed {
+  /** The embed source: https://www.youtube.com/embed/<id> or .../embed/videoseries?list=<id>. */
+  src: string;
+  /** The video id of a single video. Empty for a playlist. */
+  videoId: string;
+  /** The playlist id when the reference is a playlist. Empty for a single video. */
+  listId: string;
+  /** True when the URL came from music.youtube.com (label suffix only). */
+  fromMusic: boolean;
+}
+
+/** The hosts that carry playable YouTube content. Exact matches only. */
+const YOUTUBE_HOSTS: ReadonlySet<string> = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+  "youtu.be",
+  "www.youtu.be",
+]);
+
+/** The hosts whose whole path is the video id: `youtu.be/<id>`. */
+const SHORTENER_HOSTS: ReadonlySet<string> = new Set(["youtu.be", "www.youtu.be"]);
+
+/** A YouTube video id: eleven characters of the id alphabet. */
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** A YouTube playlist id: `PL...` or `OLAK5uy_...`, thirteen to sixty-four characters. */
+const PLAYLIST_ID = /^[A-Za-z0-9_-]{13,64}$/;
+
+function videoEmbed(videoId: string, fromMusic: boolean): YouTubeEmbed {
+  return {
+    src: `https://www.youtube.com/embed/${videoId}`,
+    videoId,
+    listId: "",
+    fromMusic,
+  };
+}
+
+function playlistEmbed(listId: string, fromMusic: boolean): YouTubeEmbed {
+  return {
+    src: `https://www.youtube.com/embed/videoseries?list=${listId}`,
+    videoId: "",
+    listId,
+    fromMusic,
+  };
+}
+
+/**
+ * Parse a music reference as a YouTube video or playlist (ADR-053).
+ *
+ * Returns the embed the hidden player needs, or null when the
+ * reference is not a YouTube link the app can play. Null sends the
+ * reference down the existing `<audio>` path, so an unsupported
+ * `music.youtube.com` browse link lands there, fails the CSP and
+ * says "Music failed", which is honest.
+ *
+ * The rules, in order: the URL must parse and be http(s); the host
+ * must be an exact match of a known YouTube host (never a substring
+ * match, so `evilyoutube.com` does not match); the path and query
+ * must carry a recognisable shape with a valid id. `music.youtube.com`
+ * links are normalised to the youtube.com embed.
+ */
+export function parseYouTubeUrl(url: string): YouTubeEmbed | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+
+  const host = parsed.hostname.toLowerCase();
+  if (!YOUTUBE_HOSTS.has(host)) return null;
+  const fromMusic = host === "music.youtube.com";
+
+  const segments = parsed.pathname.split("/").filter((segment) => segment !== "");
+
+  if (SHORTENER_HOSTS.has(host)) {
+    // youtu.be/<id>: the whole path is the id, the query is ignored.
+    const [id] = segments;
+    if (!id || !VIDEO_ID.test(id)) return null;
+    return videoEmbed(id, fromMusic);
+  }
+
+  const [kind, id] = segments;
+  if (!kind) return null;
+
+  switch (kind) {
+    case "watch": {
+      // The query order does not matter: a link that carries a
+      // playlist id is a playlist, whether `v` comes first or last;
+      // a link that carries only a video id is a video. The extra
+      // parameters (`t`, `si`, `feature`) are ignored either way.
+      const list = parsed.searchParams.get("list");
+      if (list && PLAYLIST_ID.test(list)) return playlistEmbed(list, fromMusic);
+      const v = parsed.searchParams.get("v");
+      if (v && VIDEO_ID.test(v)) return videoEmbed(v, fromMusic);
+      return null;
+    }
+    case "playlist": {
+      const list = parsed.searchParams.get("list");
+      if (list && PLAYLIST_ID.test(list)) return playlistEmbed(list, fromMusic);
+      return null;
+    }
+    case "embed": {
+      if (id === "videoseries") {
+        const list = parsed.searchParams.get("list");
+        if (list && PLAYLIST_ID.test(list)) return playlistEmbed(list, fromMusic);
+        return null;
+      }
+      if (id && VIDEO_ID.test(id)) return videoEmbed(id, fromMusic);
+      return null;
+    }
+    case "shorts":
+    case "live":
+    case "v": {
+      if (id && VIDEO_ID.test(id)) return videoEmbed(id, fromMusic);
+      return null;
+    }
+    default:
+      // Everything else, including the music.youtube.com browse,
+      // channel, search and library links: not playable content.
+      return null;
+  }
+}

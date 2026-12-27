@@ -299,7 +299,7 @@ describe("the focus page", () => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Short break" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start short break" }));
 
     await waitFor(() => {
       const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
@@ -323,7 +323,7 @@ describe("the focus page", () => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Sleep" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start sleep" }));
 
     await waitFor(() => {
       const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
@@ -552,7 +552,7 @@ describe("the focus page", () => {
       expect(screen.getByText("Reading")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Sleep" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start sleep" }));
 
     await waitFor(() => {
       expect(urlSearch()).toContain("fullscreen");
@@ -573,7 +573,7 @@ describe("the focus page", () => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
 
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Session label"), "Deep work");
@@ -665,7 +665,7 @@ describe("the start dialog is URL state", () => {
     const router = renderFocusInRouter("/focus");
 
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(router.state.location.search).toContain("start=1");
@@ -677,7 +677,7 @@ describe("the start dialog is URL state", () => {
     const router = renderFocusInRouter("/focus");
 
     await user.click(screen.getByRole("button", { name: /Start session/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Work" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
     await screen.findByRole("dialog");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));

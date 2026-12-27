@@ -25,8 +25,18 @@ export const LONG_BREAK_MINUTES = 15;
 export interface QuickStart {
   /** The stable name of the quick start. */
   id: string;
-  /** The label the session is recorded under. */
+  /**
+   * The label the session is recorded under. This is the label sent
+   * to the API and stored in the time log: the session's name in
+   * the reader's stats. Plain, no verb prefix.
+   */
   label: string;
+  /**
+   * The label a human reads on the menu or the tray. Human
+   * consumption only, never sent to the API: it carries the verb
+   * that says what pressing the pill does.
+   */
+  display_label: string;
   /** The category the session is recorded under. */
   category: TimeLogCategory;
   /** The mode of the session: a countdown or a count-up. */
@@ -45,6 +55,7 @@ export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
   {
     id: "short-break",
     label: "Short break",
+    display_label: "Start short break",
     category: "break",
     mode: "countdown",
     durationMinutes: SHORT_BREAK_MINUTES,
@@ -52,6 +63,7 @@ export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
   {
     id: "long-break",
     label: "Long break",
+    display_label: "Start long break",
     category: "break",
     mode: "countdown",
     durationMinutes: LONG_BREAK_MINUTES,
@@ -59,6 +71,7 @@ export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
   {
     id: "workout",
     label: "Workout",
+    display_label: "Start workout",
     category: "workout",
     mode: "countup",
     durationMinutes: null,
@@ -66,6 +79,7 @@ export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
   {
     id: "play",
     label: "Play",
+    display_label: "Start play",
     category: "play",
     mode: "countup",
     durationMinutes: null,
@@ -73,6 +87,7 @@ export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
   {
     id: "sleep",
     label: "Sleep",
+    display_label: "Start sleep",
     category: "sleep",
     mode: "countup",
     durationMinutes: null,

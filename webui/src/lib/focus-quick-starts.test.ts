@@ -51,6 +51,20 @@ describe("the quick starts", () => {
     }
   });
 
+  it("carries a display label that says what pressing the pill does", () => {
+    expect(QUICK_STARTS.map((start) => start.display_label)).toEqual([
+      "Start short break",
+      "Start long break",
+      "Start workout",
+      "Start play",
+      "Start sleep",
+    ]);
+    // The recorded label is what the time log stores: plain, no verb.
+    for (const start of QUICK_STARTS) {
+      expect(start.display_label).toBe(`Start ${start.label.toLowerCase()}`);
+    }
+  });
+
   it("sends the body the API takes", () => {
     const shortBreak = QUICK_STARTS.find((start) => start.id === "short-break");
     expect(quickStartBody(shortBreak!)).toEqual({

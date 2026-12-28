@@ -14,8 +14,8 @@ import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { formatSnapshotTs } from "@/lib/format";
 import { useToast } from "@/providers/toast-provider";
 
@@ -153,15 +153,15 @@ export function ProfileDocument({ target, title, caption, emptyHint }: ProfileDo
             rows={20}
             label={`${title} markdown`}
           />
-          <div className="space-y-2">
-            <Label htmlFor={`${target}-note`}>Note (optional, recorded in the snapshot)</Label>
+          <Field>
+            <FieldLabel htmlFor={`${target}-note`}>Note (optional, recorded in the snapshot)</FieldLabel>
             <Input
               id={`${target}-note`}
               value={note}
               placeholder="A short description of what changed."
               onChange={(event) => setNote(event.target.value)}
             />
-          </div>
+          </Field>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={save} disabled={write.isPending}>
               {write.isPending ? "Saving..." : "Save"}

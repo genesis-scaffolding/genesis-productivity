@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
@@ -131,28 +131,28 @@ function ProjectFormBody({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-name">Name</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-name">Name</FieldLabel>
         <Input
           id="project-form-name"
           value={name}
           autoFocus
           onChange={(event) => setName(event.target.value)}
         />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-description">Description</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-description">Description</FieldLabel>
         <Textarea
           id="project-form-description"
           rows={3}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-tags">Tags</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-tags">Tags</FieldLabel>
         <TagsInput
           id="project-form-tags"
           tags={tags}
@@ -161,7 +161,7 @@ function ProjectFormBody({
           placeholder="Add a tag, press Enter…"
           ariaLabel="Add a tag"
         />
-      </div>
+      </Field>
 
       <div className="space-y-3 rounded-[var(--radius-sm)] border border-line bg-panel-muted/40 p-3">
         <label className="flex min-h-8 items-center gap-2 text-body">
@@ -174,17 +174,17 @@ function ProjectFormBody({
         </label>
         {isBacklog ? (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="project-form-backlog-type">Backlog type</Label>
+            <Field>
+              <FieldLabel htmlFor="project-form-backlog-type">Backlog type</FieldLabel>
               <Input
                 id="project-form-backlog-type"
                 value={backlogType}
                 placeholder="e.g. se"
                 onChange={(event) => setBacklogType(event.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="project-form-backlog-states">Allowed states</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="project-form-backlog-states">Allowed states</FieldLabel>
               <TagsInput
                 id="project-form-backlog-states"
                 tags={backlogStates}
@@ -192,14 +192,14 @@ function ProjectFormBody({
                 placeholder="Add a state, press Enter…"
                 ariaLabel="Add a state"
               />
-            </div>
+            </Field>
           </>
         ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-status">Status</Label>
+        <Field>
+          <FieldLabel htmlFor="project-form-status">Status</FieldLabel>
           <select
             id="project-form-status"
             className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
@@ -212,27 +212,27 @@ function ProjectFormBody({
               </option>
             ))}
           </select>
-        </div>
+        </Field>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-start">Start</Label>
+        <Field>
+          <FieldLabel htmlFor="project-form-start">Start</FieldLabel>
           <Input
             id="project-form-start"
             type="date"
             value={startDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
-        </div>
+        </Field>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-deadline">Deadline</Label>
+        <Field>
+          <FieldLabel htmlFor="project-form-deadline">Deadline</FieldLabel>
           <Input
             id="project-form-deadline"
             type="date"
             value={deadline}
             onChange={(event) => setDeadline(event.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
       <DialogFooter>

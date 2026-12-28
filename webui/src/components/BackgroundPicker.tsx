@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import type { ConfigOption } from "@/api/types";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -74,40 +74,42 @@ export function BackgroundPicker({ id, label, value, options, onChange }: Backgr
           />
         ) : null}
 
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <Label htmlFor={id} className="sr-only">{`${label}, built-in background`}</Label>
-          <Select
-            value={builtin ? builtin.value : CUSTOM}
-            onValueChange={(next) => {
-              if (next === CUSTOM) {
-                // The user wants a URL of their own: the built-in goes,
-                // the URL field is theirs to fill.
-                if (builtin) onChange("");
-                return;
-              }
-              onChange(next);
-            }}
-          >
-            <SelectTrigger id={id} className="w-full">
-              <span className="min-w-0 truncate">
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={CUSTOM}>Custom URL</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="min-w-0 flex-1">
+          <Field>
+            <FieldLabel htmlFor={id} className="sr-only">{`${label}, built-in background`}</FieldLabel>
+            <Select
+              value={builtin ? builtin.value : CUSTOM}
+              onValueChange={(next) => {
+                if (next === CUSTOM) {
+                  // The user wants a URL of their own: the built-in goes,
+                  // the URL field is theirs to fill.
+                  if (builtin) onChange("");
+                  return;
+                }
+                onChange(next);
+              }}
+            >
+              <SelectTrigger id={id} className="w-full">
+                <span className="min-w-0 truncate">
+                  <SelectValue />
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value={CUSTOM}>Custom URL</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
         </div>
       </div>
 
       {isCustom ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-url`}>{`${label}, custom URL`}</Label>
+        <Field>
+          <FieldLabel htmlFor={`${id}-url`}>{`${label}, custom URL`}</FieldLabel>
           <Input
             id={`${id}-url`}
             type="text"
@@ -115,7 +117,7 @@ export function BackgroundPicker({ id, label, value, options, onChange }: Backgr
             value={custom}
             onChange={(event) => onChange(event.target.value)}
           />
-        </div>
+        </Field>
       ) : null}
     </div>
   );

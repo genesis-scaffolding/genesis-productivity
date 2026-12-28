@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useSearchField } from "@/hooks/use-search-field";
 import { cn } from "@/lib/utils";
 
@@ -44,21 +44,23 @@ export function SearchField({
   const { inputRef, onChange } = useSearchField({ value, onCommit });
 
   return (
-    <div className={cn("min-w-0 flex-1 space-y-1.5", className)}>
-      <Label htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
-        {label}
-      </Label>
-      <div className="relative">
-        <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-        <Input
-          id={id}
-          ref={inputRef}
-          className={cn("pl-8", inputClassName)}
-          defaultValue={value}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
+    <div className={cn("min-w-0 flex-1", className)}>
+      <Field>
+        <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+          {label}
+        </FieldLabel>
+        <div className="relative">
+          <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
+          <Input
+            id={id}
+            ref={inputRef}
+            className={cn("pl-8", inputClassName)}
+            defaultValue={value}
+            placeholder={placeholder}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      </Field>
     </div>
   );
 }

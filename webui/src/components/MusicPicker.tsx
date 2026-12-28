@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import type { ConfigOption } from "@/api/types";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -69,46 +69,48 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1.5">
-        <Label htmlFor={id}>{`${label}, track`}</Label>
-        <Select
-          value={selected}
-          onValueChange={(next) => {
-            if (next === CUSTOM) {
-              // The user wants a track of their own: the choice goes,
-              // the URL field is theirs to fill.
-              setCustomMode(true);
-              if (builtin) onChange("");
-              return;
-            }
-            setCustomMode(false);
-            if (next === UNSET) {
-              onChange("");
-              return;
-            }
-            onChange(next);
-          }}
-        >
-          <SelectTrigger id={id} className="w-full">
-            <span className="min-w-0 truncate">
-              <SelectValue />
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            {tracks.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-            <SelectItem value={CUSTOM}>Custom URL</SelectItem>
-            <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
-          </SelectContent>
-        </Select>
+      <div>
+        <Field>
+          <FieldLabel htmlFor={id}>{`${label}, track`}</FieldLabel>
+          <Select
+            value={selected}
+            onValueChange={(next) => {
+              if (next === CUSTOM) {
+                // The user wants a track of their own: the choice goes,
+                // the URL field is theirs to fill.
+                setCustomMode(true);
+                if (builtin) onChange("");
+                return;
+              }
+              setCustomMode(false);
+              if (next === UNSET) {
+                onChange("");
+                return;
+              }
+              onChange(next);
+            }}
+          >
+            <SelectTrigger id={id} className="w-full">
+              <span className="min-w-0 truncate">
+                <SelectValue />
+              </span>
+            </SelectTrigger>
+            <SelectContent>
+              {tracks.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM}>Custom URL</SelectItem>
+              <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
       </div>
 
       {isCustom ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-url`}>{`${label}, custom URL`}</Label>
+        <Field>
+          <FieldLabel htmlFor={`${id}-url`}>{`${label}, custom URL`}</FieldLabel>
           <Input
             id={`${id}-url`}
             type="text"
@@ -116,10 +118,10 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
             value={value}
             onChange={(event) => onChange(event.target.value)}
           />
-          <p className="text-label text-ink-muted">
+          <FieldDescription className="text-label text-ink-muted">
             A YouTube video, playlist or YouTube Music link plays as background music.
-          </p>
-        </div>
+          </FieldDescription>
+        </Field>
       ) : null}
     </div>
   );

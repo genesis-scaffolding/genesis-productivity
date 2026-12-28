@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -151,8 +151,8 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
         </DialogHeader>
 
         <form className="min-w-0 space-y-4" onSubmit={handleLog}>
-          <div className="space-y-1.5">
-            <Label htmlFor="log-session-task">Linked task</Label>
+          <Field>
+            <FieldLabel htmlFor="log-session-task">Linked task</FieldLabel>
             <Select value={task} onValueChange={setTask}>
               {/* The trigger fills the column, and the value truncates:
                   a long task title is ellipsised, not a wider dialog.
@@ -173,7 +173,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
           {task !== NO_TASK ? (
             <label className="flex items-center gap-2 text-body">
@@ -186,8 +186,8 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
             </label>
           ) : null}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="log-session-label">Session label</Label>
+          <Field>
+            <FieldLabel htmlFor="log-session-label">Session label</FieldLabel>
             <Input
               id="log-session-label"
               value={label}
@@ -197,20 +197,20 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
                 setLabelTouched(true);
               }}
             />
-          </div>
+          </Field>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="log-session-start">Starting time</Label>
+            <Field className="min-w-0">
+              <FieldLabel htmlFor="log-session-start">Starting time</FieldLabel>
               <Input
                 id="log-session-start"
                 type="datetime-local"
                 value={start}
                 onChange={(event) => setStart(event.target.value)}
               />
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="log-session-duration">Duration (minutes)</Label>
+            </Field>
+            <Field className="min-w-0">
+              <FieldLabel htmlFor="log-session-duration">Duration (minutes)</FieldLabel>
               <Input
                 id="log-session-duration"
                 type="number"
@@ -219,11 +219,11 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
                 value={duration}
                 onChange={(event) => setDuration(event.target.value)}
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="log-session-category">Category</Label>
+          <Field>
+            <FieldLabel htmlFor="log-session-category">Category</FieldLabel>
             <Select value={category} onValueChange={setCategory}>
               <SelectTrigger id="log-session-category" className="w-full">
                 <span className="min-w-0 truncate">
@@ -238,7 +238,7 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={lodge.isPending}>

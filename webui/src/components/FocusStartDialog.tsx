@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -219,8 +219,8 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
         </DialogHeader>
 
         <form className="min-w-0 space-y-4" onSubmit={handleStart}>
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-task">Task</Label>
+          <Field>
+            <FieldLabel htmlFor="focus-task">Task</FieldLabel>
             <Select
               value={task}
               onValueChange={(value) => {
@@ -246,10 +246,10 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-label">Session label</Label>
+          <Field>
+            <FieldLabel htmlFor="focus-label">Session label</FieldLabel>
             <Input
               id="focus-label"
               value={label}
@@ -259,11 +259,11 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 setLabelTouched(true);
               }}
             />
-          </div>
+          </Field>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="focus-mode">Mode</Label>
+            <Field className="min-w-0">
+              <FieldLabel htmlFor="focus-mode">Mode</FieldLabel>
               <Select value={mode} onValueChange={(value) => setMode(value as TimeLogMode)}>
                 <SelectTrigger id="focus-mode" className="w-full">
                   <span className="min-w-0 truncate">
@@ -275,10 +275,10 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                   <SelectItem value="countup">Count up</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="focus-duration">Duration (minutes)</Label>
+            <Field className="min-w-0">
+              <FieldLabel htmlFor="focus-duration">Duration (minutes)</FieldLabel>
               <Input
                 id="focus-duration"
                 type="number"
@@ -288,11 +288,11 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 disabled={mode !== "countdown"}
                 onChange={(event) => setDurationDraft(event.target.value)}
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-category">Category</Label>
+          <Field>
+            <FieldLabel htmlFor="focus-category">Category</FieldLabel>
             <Select value={category} onValueChange={setCategory}>
               <SelectTrigger id="focus-category" className="w-full">
                 <span className="min-w-0 truncate">
@@ -308,11 +308,11 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-label text-ink-muted">
+            <FieldDescription className="text-label text-ink-muted">
               Will save as: {categoryLabel(resolved)}
               {category === AUTO_CATEGORY && inferred === null ? " (no signal, the default)" : ""}
-            </p>
-          </div>
+            </FieldDescription>
+          </Field>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={start.isPending}>

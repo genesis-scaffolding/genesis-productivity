@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { TextSkeleton } from "@/components/LoadingStates";
 import { useToast } from "@/providers/toast-provider";
@@ -101,24 +101,24 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="series-title">Title</Label>
+      <Field>
+        <FieldLabel htmlFor="series-title">Title</FieldLabel>
         <Input id="series-title" value={title} onChange={(event) => setTitle(event.target.value)} />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="series-description">Description</Label>
+      <Field>
+        <FieldLabel htmlFor="series-description">Description</FieldLabel>
         <Textarea
           id="series-description"
           rows={3}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-project">Project</Label>
+        <Field>
+          <FieldLabel htmlFor="series-project">Project</FieldLabel>
           <select
             id="series-project"
             className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
@@ -132,9 +132,9 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
               </option>
             ))}
           </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-priority">Priority</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-priority">Priority</FieldLabel>
           <Input
             id="series-priority"
             type="number"
@@ -143,12 +143,12 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             value={priority}
             onChange={(event) => setPriority(Number(event.target.value))}
           />
-        </div>
+        </Field>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-frequency">Repeats</Label>
+        <Field>
+          <FieldLabel htmlFor="series-frequency">Repeats</FieldLabel>
           <select
             id="series-frequency"
             className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
@@ -161,9 +161,9 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
               </option>
             ))}
           </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-interval">Every</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-interval">Every</FieldLabel>
           <Input
             id="series-interval"
             type="number"
@@ -172,9 +172,9 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             value={interval}
             onChange={(event) => setInterval(Number(event.target.value))}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-anchor">Anchor</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-anchor">Anchor</FieldLabel>
           <select
             id="series-anchor"
             className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
@@ -187,21 +187,21 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
               </option>
             ))}
           </select>
-        </div>
+        </Field>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-start">Start date</Label>
+        <Field>
+          <FieldLabel htmlFor="series-start">Start date</FieldLabel>
           <Input
             id="series-start"
             type="date"
             value={startDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-end">End date</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-end">End date</FieldLabel>
           <Input
             id="series-end"
             type="date"
@@ -217,11 +217,11 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             />
             No end date
           </label>
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="series-horizon">Future occurrences to keep ready</Label>
+      <Field>
+        <FieldLabel htmlFor="series-horizon">Future occurrences to keep ready</FieldLabel>
         <Input
           id="series-horizon"
           type="number"
@@ -230,7 +230,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
           value={horizon}
           onChange={(event) => setHorizon(Number(event.target.value))}
         />
-      </div>
+      </Field>
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>

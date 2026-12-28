@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/providers/toast-provider";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
@@ -235,142 +235,142 @@ function ContactFormBody({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="contact-form-name">Name</Label>
+      <Field>
+        <FieldLabel htmlFor="contact-form-name">Name</FieldLabel>
         <Input
           id="contact-form-name"
           value={draft.name}
           autoFocus
           onChange={(event) => set("name", event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-given-name">Given name</Label>
+        <Field>
+          <FieldLabel htmlFor="contact-form-given-name">Given name</FieldLabel>
           <Input
             id="contact-form-given-name"
             value={draft.given_name}
             onChange={(event) => set("given_name", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-family-name">Family name</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-family-name">Family name</FieldLabel>
           <Input
             id="contact-form-family-name"
             value={draft.family_name}
             onChange={(event) => set("family_name", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-nickname">Nickname</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-nickname">Nickname</FieldLabel>
           <Input
             id="contact-form-nickname"
             value={draft.nickname}
             onChange={(event) => set("nickname", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-organization">Organization</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-organization">Organization</FieldLabel>
           <Input
             id="contact-form-organization"
             value={draft.organization}
             onChange={(event) => set("organization", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-title">Title</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-title">Title</FieldLabel>
           <Input
             id="contact-form-title"
             value={draft.title}
             onChange={(event) => set("title", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-birthday">Birthday</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-birthday">Birthday</FieldLabel>
           <Input
             id="contact-form-birthday"
             type="date"
             value={draft.birthday}
             onChange={(event) => set("birthday", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-name-prefix">Name prefix</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-name-prefix">Name prefix</FieldLabel>
           <Input
             id="contact-form-name-prefix"
             value={draft.name_prefix}
             onChange={(event) => set("name_prefix", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-name-suffix">Name suffix</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-name-suffix">Name suffix</FieldLabel>
           <Input
             id="contact-form-name-suffix"
             value={draft.name_suffix}
             onChange={(event) => set("name_suffix", event.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="contact-form-additional-names">Additional names (one per line)</Label>
+      <Field>
+        <FieldLabel htmlFor="contact-form-additional-names">Additional names (one per line)</FieldLabel>
         <Textarea
           id="contact-form-additional-names"
           rows={2}
           value={draft.additional_names}
           onChange={(event) => set("additional_names", event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-emails">Emails (one per line)</Label>
+        <Field>
+          <FieldLabel htmlFor="contact-form-emails">Emails (one per line)</FieldLabel>
           <Textarea
             id="contact-form-emails"
             rows={3}
             value={draft.emails}
             onChange={(event) => set("emails", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-phones">Phones (one per line)</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-phones">Phones (one per line)</FieldLabel>
           <Textarea
             id="contact-form-phones"
             rows={3}
             value={draft.phones}
             onChange={(event) => set("phones", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-urls">URLs (one per line)</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-urls">URLs (one per line)</FieldLabel>
           <Textarea
             id="contact-form-urls"
             rows={3}
             value={draft.urls}
             onChange={(event) => set("urls", event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="contact-form-addresses">Addresses (one per line)</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="contact-form-addresses">Addresses (one per line)</FieldLabel>
           <Textarea
             id="contact-form-addresses"
             rows={3}
             value={draft.addresses}
             onChange={(event) => set("addresses", event.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="contact-form-note">Note</Label>
+      <Field>
+        <FieldLabel htmlFor="contact-form-note">Note</FieldLabel>
         <Textarea
           id="contact-form-note"
           rows={3}
           value={draft.note}
           onChange={(event) => set("note", event.target.value)}
         />
-      </div>
+      </Field>
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>

@@ -6,7 +6,7 @@ import { useRestoreBackup, useValidateBackup } from "@/api/mutations";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 
 /**
  * The backup panel: download, validate, restore.
@@ -85,8 +85,8 @@ export function BackupPanel() {
         description="Restoring overwrites every task, project, calendar event, time log entry, journal entry, contact, and your profile and life story. A snapshot of the current state is saved automatically before the overwrite."
       >
         <div className={`${GROUP_ROW} space-y-4`}>
-          <div className="space-y-2">
-            <Label htmlFor="backup-archive">Backup archive</Label>
+          <Field>
+            <FieldLabel htmlFor="backup-archive">Backup archive</FieldLabel>
             <input
               id="backup-archive"
               type="file"
@@ -94,7 +94,7 @@ export function BackupPanel() {
               className="block w-full text-body text-ink-muted file:mr-3 file:rounded-[var(--radius)] file:border file:border-line file:bg-panel-muted file:px-3 file:py-1.5 file:text-body file:text-ink"
               onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
             />
-          </div>
+          </Field>
 
           <Button
             type="button"
@@ -147,17 +147,19 @@ export function BackupPanel() {
             </p>
           ) : null}
 
-          <div className="flex items-center gap-2">
+          <Field orientation="horizontal">
             <Checkbox
               id="backup-acknowledge"
               checked={acknowledged}
               disabled={!report?.ok}
               onCheckedChange={(checked) => setAcknowledged(checked === true)}
             />
-            <Label htmlFor="backup-acknowledge" className="font-normal text-ink-muted">
-              I understand this will overwrite my current data.
-            </Label>
-          </div>
+            <FieldContent>
+              <FieldLabel htmlFor="backup-acknowledge" className="font-normal text-ink-muted">
+                I understand this will overwrite my current data.
+              </FieldLabel>
+            </FieldContent>
+          </Field>
 
           <Button
             type="button"

@@ -203,7 +203,22 @@ describe("the task detail", () => {
     });
 
     const link = screen.getAllByRole("link", { name: "The rent is paid" })[0];
-    expect(link).toHaveAttribute("href", "/journal/j-1");
+    expect(link).toHaveAttribute("href", "/journal/j-1?returnTo=%2Ftasks%2Ft-1");
+  });
+
+  it("links a journal entry with the task page as the returnTo", async () => {
+    stubDetail([ENTRY]);
+    renderDetail("/tasks/t-1?returnTo=%2Ftasks%3Fstatus%3Dopen");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("The rent is paid").length).toBeGreaterThan(0);
+    });
+
+    const link = screen.getAllByRole("link", { name: "The rent is paid" })[0];
+    expect(link).toHaveAttribute(
+      "href",
+      "/journal/j-1?returnTo=%2Ftasks%2Ft-1%3FreturnTo%3D%252Ftasks%253Fstatus%253Dopen",
+    );
   });
 
   it("offers to add a journal entry", async () => {

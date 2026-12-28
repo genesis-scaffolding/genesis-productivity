@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useSearchField } from "@/hooks/use-search-field";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export interface SearchFieldProps {
   placeholder?: string;
   /** The classes of the field's box. */
   className?: string;
-  /** The classes of the input. */
+  /** The classes of the input's box. The input fills it. */
   inputClassName?: string;
 }
 
@@ -30,6 +30,9 @@ export interface SearchFieldProps {
  * The field is uncontrolled: the text belongs to the reader while they
  * type, and the URL owns the filter. The change is debounced, so a
  * filter is one URL and not one per keystroke.
+ *
+ * The box is the shadcn `InputGroup`: the icon is an addon of the
+ * group, and the input is the group's own control.
  */
 export function SearchField({
   id,
@@ -49,17 +52,19 @@ export function SearchField({
         <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
           {label}
         </FieldLabel>
-        <div className="relative">
-          <Search aria-hidden="true" className="absolute top-2.5 left-2.5 size-4 text-ink-muted" />
-          <Input
+        <InputGroup className={cn(inputClassName)}>
+          <InputGroupAddon>
+            <Search aria-hidden="true" className="size-4" />
+          </InputGroupAddon>
+          <InputGroupInput
             id={id}
             ref={inputRef}
-            className={cn("pl-8", inputClassName)}
+            className="h-full"
             defaultValue={value}
             placeholder={placeholder}
             onChange={(event) => onChange(event.target.value)}
           />
-        </div>
+        </InputGroup>
       </Field>
     </div>
   );

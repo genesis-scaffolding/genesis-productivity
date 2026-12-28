@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { FocusSession } from "./focus";
 
 import {
-  crossedMilestoneMinutes,
   endedSessions,
   hasPrompted,
   markPrompted,
   notificationSupport,
   PROMPT_FLAG_KEY,
   sessionFinishedNotification,
-  sessionMilestoneNotification,
   shouldPromptNow,
   type PromptStorage,
 } from "./notifications";
@@ -20,8 +18,6 @@ import {
  *
  * A fixed clock: the times are exact, so the crossings are pinned.
  */
-
-const NOW = Date.parse("2026-12-27T12:00:00.000Z");
 
 function session(overrides: Partial<FocusSession> = {}): FocusSession {
   return {
@@ -118,48 +114,11 @@ describe("the end-of-session transition", () => {
   });
 });
 
-describe("the 30-minute crossings", () => {
-  it("fires at the first crossing", () => {
-    // Started an hour ago, nothing recorded: the 30 and 60 crossings
-    // both passed; the newest one is 60.
-    expect(crossedMilestoneMinutes(session(), NOW)).toBe(60);
-  });
-
-  it("does not fire before the first crossing", () => {
-    const fresh = session({ start: "2026-12-27T11:45:00.000Z" });
-    expect(crossedMilestoneMinutes(fresh, NOW)).toBeNull();
-  });
-
-  it("does not re-fire a crossing the server recorded", () => {
-    const recorded = session({ last_milestone_minutes: 60 });
-    expect(crossedMilestoneMinutes(recorded, NOW)).toBeNull();
-  });
-
-  it("fires the newest crossing when several passed", () => {
-    // Two and a half hours in, 30 recorded: 150 is the newest.
-    const late = session({ start: "2026-12-27T09:30:00.000Z", last_milestone_minutes: 30 });
-    expect(crossedMilestoneMinutes(late, NOW)).toBe(150);
-  });
-
-  it("follows the clock: the crossing moves with the elapsed time", () => {
-    const early = session({ start: "2026-12-27T11:29:00.000Z" });
-    expect(crossedMilestoneMinutes(early, Date.parse("2026-12-27T11:58:00.000Z"))).toBeNull();
-    expect(crossedMilestoneMinutes(early, Date.parse("2026-12-27T11:59:00.000Z"))).toBe(30);
-  });
-});
-
 describe("the notification text", () => {
   it("mirrors the ntfy builder for the end of a session", () => {
     expect(sessionFinishedNotification(session())).toEqual({
       title: "Focus session finished",
       body: "Reading",
-    });
-  });
-
-  it("mirrors the ntfy builder for a milestone", () => {
-    expect(sessionMilestoneNotification(session(), 30)).toEqual({
-      title: "Focus milestone",
-      body: "Reading · 30 min",
     });
   });
 

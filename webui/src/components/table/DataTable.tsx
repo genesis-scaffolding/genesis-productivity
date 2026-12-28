@@ -820,7 +820,10 @@ export function DataTable<T>({
           className={cn(
             // The card's own ground. The Item brings the border, the
             // radius and the padding; the panel colour is the app's.
-            "relative bg-panel",
+            // The gap is the app's too: the completion strip and the
+            // content column are the app's, and they sat 8 pixels
+            // apart before the Item came.
+            "relative gap-2 bg-panel",
             // The card is the container of its own fields: the
             // grid of fields answers to the card's width and not
             // to the screen's.

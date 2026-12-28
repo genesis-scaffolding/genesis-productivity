@@ -47,6 +47,25 @@ A component that carries application behaviour does not belong in the
 vendored layer. It goes in `webui/src/components/`. `DataTable` and
 `EmptyState` are the two examples the template ships.
 
+## What the app draws on the vendored layer
+
+The forms and the lists are built on the vendored components, so the
+app does not draw its own version of what shadcn already draws.
+ADR-055 decides it.
+
+| Surface | The vendored component |
+|---|---|
+| A form field | `Field`, `FieldLabel`, `FieldDescription`, `FieldError` |
+| A select | `Select` |
+| A checkbox | `Checkbox`, in a horizontal `Field` |
+| A list card | `Item` |
+| An empty state | `Empty` |
+| A search box | `InputGroup` |
+
+The application keeps the behaviour and the app's own tokens. The
+settings row (ADR-047) and the detail fact list (ADR-043) are the
+app's, because their shapes are not a field and not a card.
+
 ## The alias
 
 `@/` points at `webui/src/`. It is declared twice:
@@ -94,7 +113,8 @@ the vendored files use.
 | Piece | Why it is application code |
 |---|---|
 | `DataTable` | Sorting and filtering are application logic. |
-| `EmptyState` | shadcn has no equivalent. |
+| `EmptyState` | The shadcn `Empty` block is its shape; the component and its callers are the app's. |
+| `Pill` | The chip of the app's own type scale. The shadcn `Badge` is `h-5` and `text-xs`, and the `Pill` has a `body` size that a `Badge` cannot hold. |
 | `ToastProvider` | The shadcn `sonner` component needs `next-themes`, a second theme provider. |
 | `StatusBadge` | It carries the template's neutral, brand, success and danger tones. |
 

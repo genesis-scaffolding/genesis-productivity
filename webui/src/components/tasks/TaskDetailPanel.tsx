@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useDeleteTask, useDeleteJournal, useUpdateTask } from "@/api/mutations";
@@ -72,6 +72,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
   const deleteTask = useDeleteTask();
   const deleteJournal = useDeleteJournal();
   const toast = useToast();
+  const location = useLocation();
 
   const [deleting, setDeleting] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<string | null>(null);
@@ -276,7 +277,9 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
           >
             <div className="min-w-0">
               <Link
-                to={`/journal/${encodeURIComponent(entry.uid)}`}
+                to={`/journal/${encodeURIComponent(entry.uid)}?returnTo=${encodeURIComponent(
+                  `${location.pathname}${location.search}`,
+                )}`}
                 className="block truncate text-body text-ink hover:underline"
               >
                 {entry.title || entry.date}

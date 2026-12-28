@@ -6,6 +6,7 @@ import { useTaskTags } from "@/api/queries";
 import type { ProjectOut, ProjectStatus } from "@/api/types";
 import { TagsInput } from "@/components/TagsInput";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
@@ -164,14 +166,18 @@ function ProjectFormBody({
       </Field>
 
       <div className="space-y-3 rounded-[var(--radius-sm)] border border-line bg-panel-muted/40 p-3">
-        <label className="flex min-h-8 items-center gap-2 text-body">
-          <input
-            type="checkbox"
+        <Field orientation="horizontal" className="min-h-8">
+          <Checkbox
+            id="project-form-backlog"
             checked={isBacklog}
-            onChange={(event) => setIsBacklog(event.target.checked)}
+            onCheckedChange={(checked) => setIsBacklog(checked === true)}
           />
-          This project is a backlog.
-        </label>
+          <FieldContent>
+            <FieldLabel htmlFor="project-form-backlog" className="text-body">
+              This project is a backlog.
+            </FieldLabel>
+          </FieldContent>
+        </Field>
         {isBacklog ? (
           <>
             <Field>
@@ -200,18 +206,18 @@ function ProjectFormBody({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field>
           <FieldLabel htmlFor="project-form-status">Status</FieldLabel>
-          <select
-            id="project-form-status"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as ProjectStatus)}
-          >
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
+          <Select value={status} onValueChange={(value) => setStatus(value as ProjectStatus)}>
+            <SelectTrigger id="project-form-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROJECT_STATUSES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {statusLabel(value)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         <Field>

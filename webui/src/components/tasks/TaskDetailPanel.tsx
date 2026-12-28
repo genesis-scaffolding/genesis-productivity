@@ -19,6 +19,7 @@ import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -52,6 +53,14 @@ export interface TaskDetailPanelProps {
   /** The task was deleted. */
   onDeleted?: () => void;
 }
+
+/**
+ * The value of the backlog-state select when the task has no state.
+ *
+ * A select cannot carry an empty value, so the "No state" choice has
+ * a value of its own and the empty value is what the choice writes.
+ */
+const NO_STATE = "__none__";
 
 /**
  * The body of the task detail.
@@ -189,23 +198,25 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       title: "Backlog state",
       content: (
         <div className="flex flex-wrap items-center gap-3">
-          <select
-            aria-label="Backlog state"
-            className="rounded-[var(--radius-sm)] border border-line bg-panel px-2 py-1 text-body text-ink"
-            value={currentState ?? ""}
+          <Select
+            value={currentState ?? NO_STATE}
             disabled={updateTask.isPending}
-            onChange={(event) => {
-              const next = event.target.value;
-              chooseBacklogState(next === "" ? null : next);
+            onValueChange={(value) => {
+              chooseBacklogState(value === NO_STATE ? null : value);
             }}
           >
-            <option value="">No state</option>
-            {stateOptions.map((state) => (
-              <option key={state} value={state}>
-                {state}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Backlog state" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_STATE}>No state</SelectItem>
+              {stateOptions.map((state) => (
+                <SelectItem key={state} value={state}>
+                  {state}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {/* The free entry: a state the project does not name. */}
           <Input
             aria-label="A state of your own"

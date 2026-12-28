@@ -5,6 +5,7 @@ import { useLodgeFocusSession } from "@/api/mutations";
 import { useTask, useTaskList } from "@/api/queries";
 import type { TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -176,14 +177,18 @@ export function LogSessionDialog({ open, onOpenChange, taskId = null, onLogged }
           </Field>
 
           {task !== NO_TASK ? (
-            <label className="flex items-center gap-2 text-body">
-              <input
-                type="checkbox"
+            <Field orientation="horizontal">
+              <Checkbox
+                id="log-session-complete-task"
                 checked={completeTask}
-                onChange={(event) => setCompleteTask(event.target.checked)}
+                onCheckedChange={(checked) => setCompleteTask(checked === true)}
               />
-              Also mark the task as completed
-            </label>
+              <FieldContent>
+                <FieldLabel htmlFor="log-session-complete-task" className="text-body">
+                  Also mark the task as completed
+                </FieldLabel>
+              </FieldContent>
+            </Field>
           ) : null}
 
           <Field>

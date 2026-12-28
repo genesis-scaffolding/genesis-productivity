@@ -40,7 +40,9 @@ import {
 import { statusLabel, statusTone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import {
+  backlogStateTag,
   currentBacklogState,
+  stateFromBacklogTag,
   tagsAfterStateChoice,
 } from "@/lib/backlogState";
 import { recurrenceLabel } from "./task-columns";
@@ -59,8 +61,9 @@ export interface TaskDetailPanelProps {
  *
  * A select cannot carry an empty value, so the "No state" choice has
  * a value of its own and the empty value is what the choice writes.
+ * It is the app's unset sentinel, the one the bulk field uses.
  */
-const NO_STATE = "__none__";
+const NO_STATE = "__unset__";
 
 /**
  * The body of the task detail.
@@ -199,10 +202,10 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
       content: (
         <div className="flex flex-wrap items-center gap-3">
           <Select
-            value={currentState ?? NO_STATE}
+            value={currentState === null ? NO_STATE : backlogStateTag(currentState)}
             disabled={updateTask.isPending}
             onValueChange={(value) => {
-              chooseBacklogState(value === NO_STATE ? null : value);
+              chooseBacklogState(value === NO_STATE ? null : stateFromBacklogTag(value));
             }}
           >
             <SelectTrigger aria-label="Backlog state" className="w-40">
@@ -211,7 +214,7 @@ export function TaskDetailPanel({ task, backTo, onDeleted }: TaskDetailPanelProp
             <SelectContent>
               <SelectItem value={NO_STATE}>No state</SelectItem>
               {stateOptions.map((state) => (
-                <SelectItem key={state} value={state}>
+                <SelectItem key={state} value={backlogStateTag(state)}>
                   {state}
                 </SelectItem>
               ))}

@@ -14,8 +14,10 @@ import type {
 } from "@/api/types";
 import { ProjectPicker } from "@/components/tasks/ProjectPicker";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { TagsInput } from "@/components/TagsInput";
 import { toDayInput, toLocalInput } from "@/lib/datetime";
@@ -277,18 +279,18 @@ export function TaskForm({
         </Field>
         <Field>
           <FieldLabel htmlFor="task-form-status">Status</FieldLabel>
-          <select
-            id="task-form-status"
-            className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as TaskStatus)}
-          >
-            {TASK_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
+          <Select value={status} onValueChange={(value) => setStatus(value as TaskStatus)}>
+            <SelectTrigger id="task-form-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TASK_STATUSES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {statusLabel(value)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         {/* The priority as three bands, not a number. The number is
@@ -380,31 +382,38 @@ export function TaskForm({
 
       {!task ? (
         <FormGroup title="Repetition">
-          <label className="flex min-h-11 items-center gap-2 text-body">
-            <input
-              type="checkbox"
+          <Field orientation="horizontal" className="min-h-11">
+            <Checkbox
+              id="task-form-recurrent"
               checked={recurrent}
-              onChange={(event) => setRecurrent(event.target.checked)}
+              onCheckedChange={(checked) => setRecurrent(checked === true)}
             />
-            This task repeats
-          </label>
+            <FieldContent>
+              <FieldLabel htmlFor="task-form-recurrent" className="text-body">
+                This task repeats
+              </FieldLabel>
+            </FieldContent>
+          </Field>
           {recurrent ? (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="task-form-frequency">Repeats</FieldLabel>
-                  <select
-                    id="task-form-frequency"
-                    className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+                  <Select
                     value={frequency}
-                    onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
+                    onValueChange={(value) => setFrequency(value as RecurrenceFrequency)}
                   >
-                    {FREQUENCIES.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="task-form-frequency" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FREQUENCIES.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="task-form-interval">Every</FieldLabel>
@@ -421,18 +430,21 @@ export function TaskForm({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="task-form-anchor">Anchor</FieldLabel>
-                  <select
-                    id="task-form-anchor"
-                    className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+                  <Select
                     value={anchor}
-                    onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
+                    onValueChange={(value) => setAnchor(value as RecurrenceAnchor)}
                   >
-                    {ANCHORS.map((value) => (
-                      <option key={value} value={value}>
-                        {value.replace("_", " ")}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="task-form-anchor" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ANCHORS.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value.replace("_", " ")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="task-form-horizon">Ready ahead</FieldLabel>

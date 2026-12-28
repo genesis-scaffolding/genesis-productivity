@@ -15,11 +15,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
-import { useRunningSession } from "@/api/queries";
+import { useRunningSession, useUserConfig } from "@/api/queries";
 import type { ActiveSession } from "@/api/types";
 import {
-  QUICK_STARTS,
+  focusDurations,
   quickStartBody,
+  quickStarts,
   type QuickStart,
 } from "@/lib/focus-quick-starts";
 import { newTaskHref } from "@/lib/task-new-link";
@@ -116,6 +117,14 @@ export function MobileQuickAdd() {
   // is as fresh as the clock pill at the top of the frame.
   const running = useRunningSession();
   const sessions = running.data?.sessions ?? [];
+  // The lengths of the countdown sessions, from the user's
+  // configuration: the tray is the phone's copy of the focus page's
+  // menu, so it starts the session of the length the account
+  // configured. The query key is the one the focus page and the
+  // settings page use, so there is one request stream and the two
+  // surfaces cannot disagree.
+  const config = useUserConfig();
+  const durations = focusDurations(config.data?.fields ?? []);
   // The most recent session leads: the clock pill's rule, the
   // overlay's rule, the focus page's rule.
   const live = sessions[0] ?? null;
@@ -237,7 +246,7 @@ export function MobileQuickAdd() {
           icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
           run: () => pick(openTaskForm),
         },
-        ...QUICK_STARTS.map((quickStart) => ({
+        ...quickStarts(durations).map((quickStart) => ({
           id: quickStart.id,
           label: quickStart.display_label,
           icon: QUICK_START_ICONS[quickStart.id],

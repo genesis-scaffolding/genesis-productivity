@@ -43,6 +43,14 @@ const FOCUS_DEFAULT_MUSIC_KEY = "music_track";
 const FOCUS_MUSIC_AUTOPLAY_KEY = "music_autoplay";
 
 /**
+ * The keys of the three session durations in the focus section.
+ *
+ * The lengths of the work session and of the two breaks: the quick
+ * starts begin a session of that length.
+ */
+const FOCUS_DURATION_KEYS = ["pomodoro_minutes", "short_break_minutes", "long_break_minutes"];
+
+/**
  * One group of the settings page.
  *
  * A group is a card (ADR-047). A group of fields draws them from one
@@ -110,6 +118,14 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
     },
   ],
   focus: [
+    {
+      kind: "fields",
+      title: "Session durations",
+      description:
+        "The length of the work session and of the two breaks. The quick starts use them.",
+      section: "focus",
+      keys: FOCUS_DURATION_KEYS,
+    },
     {
       kind: "fields",
       title: "Default background",

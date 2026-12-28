@@ -45,7 +45,24 @@ const LONG_TASK: TaskOut = {
   tags: [],
 };
 
-function stubFetch() {
+/** A duration field of the configuration document. */
+function durationField(path: string, value: number) {
+  return {
+    path,
+    section: "focus",
+    key: path.replace("focus.", ""),
+    label: "Pomodoro",
+    type: "integer",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+  };
+}
+
+function stubFetch(fields: unknown[] = []) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.startsWith("/api/v1/productivity/tasks")) {
@@ -53,6 +70,9 @@ function stubFetch() {
     }
     if (url.includes("/categories/infer")) {
       return jsonResponse({ category: "work" });
+    }
+    if (url.startsWith("/api/v1/user-config")) {
+      return jsonResponse({ fields });
     }
     return jsonResponse({ detail: "Not Found" }, 404);
   });
@@ -166,5 +186,34 @@ describe("the start dialog", () => {
     const duration = screen.getByLabelText("Duration (minutes)");
     expect(duration.parentElement).toHaveClass("min-w-0");
     expect(screen.getByLabelText("Mode").parentElement).toHaveClass("min-w-0");
+  });
+
+  /**
+   * The length the dialog opens on.
+   *
+   * The custom session opens on the length the account configured for
+   * its work session. The document arrives after the dialog is
+   * mounted, so the draft follows it.
+   */
+  it("opens on the configured length of the work session", async () => {
+    stubFetch([durationField("focus.pomodoro_minutes", 40)]);
+
+    renderDialog();
+
+    const duration = await screen.findByLabelText("Duration (minutes)");
+    await waitFor(() => {
+      expect(duration).toHaveValue(40);
+    });
+  });
+
+  it("opens on the built-in length when the document says nothing", async () => {
+    stubFetch();
+
+    renderDialog();
+
+    const duration = await screen.findByLabelText("Duration (minutes)");
+    await waitFor(() => {
+      expect(duration).toHaveValue(25);
+    });
   });
 });

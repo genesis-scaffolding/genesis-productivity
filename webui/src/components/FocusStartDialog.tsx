@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useInferCategory, useStartFocusSession } from "@/api/mutations";
-import { useTask, useTaskList } from "@/api/queries";
+import { useTask, useTaskList, useUserConfig } from "@/api/queries";
 import type { TimeLogCategory, TimeLogMode } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TIME_LOG_CATEGORIES, categoryLabel } from "@/lib/focus";
+import { focusDurations } from "@/lib/focus-quick-starts";
 import {
   defaultPromptStorage,
   markPrompted,
@@ -42,9 +43,6 @@ const AUTO_CATEGORY = "auto";
 
 /** The fallback the domain uses when the inference has no signal. */
 const FALLBACK_CATEGORY: TimeLogCategory = "personal";
-
-/** The default countdown length. */
-const DEFAULT_DURATION = 25;
 
 /**
  * Ask for the notification permission, once (ADR-054).
@@ -103,7 +101,15 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const [labelText, setLabelText] = useState("");
   const [labelTouched, setLabelTouched] = useState(false);
   const [mode, setMode] = useState<TimeLogMode>("countdown");
-  const [duration, setDuration] = useState(String(DEFAULT_DURATION));
+  // The length of the countdown the dialog opens on: the account's
+  // configured pomodoro, read from the configuration document. The
+  // draft is the user's own once they type one, and it is the
+  // document's until then: the document arrives after the dialog is
+  // mounted, and the draft follows it.
+  const config = useUserConfig();
+  const durations = focusDurations(config.data?.fields ?? []);
+  const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const duration = durationDraft ?? String(durations.pomodoroMinutes);
   const [task, setTask] = useState<string>(taskId ?? NO_TASK);
   const [category, setCategory] = useState<string>(AUTO_CATEGORY);
 
@@ -280,7 +286,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 max={240}
                 value={duration}
                 disabled={mode !== "countdown"}
-                onChange={(event) => setDuration(event.target.value)}
+                onChange={(event) => setDurationDraft(event.target.value)}
               />
             </div>
           </div>

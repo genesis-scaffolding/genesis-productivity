@@ -41,6 +41,9 @@ def facade(config_path: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     monkeypatch.delenv("GENESIS__RECURRENCE__DEFAULT_MATERIALIZED_FUTURE_COUNT", raising=False)
     monkeypatch.delenv("GENESIS__FOCUS__BACKGROUND_URL", raising=False)
     monkeypatch.delenv("GENESIS__FOCUS__MUSIC_TRACK", raising=False)
+    monkeypatch.delenv("GENESIS__FOCUS__POMODORO_MINUTES", raising=False)
+    monkeypatch.delenv("GENESIS__FOCUS__SHORT_BREAK_MINUTES", raising=False)
+    monkeypatch.delenv("GENESIS__FOCUS__LONG_BREAK_MINUTES", raising=False)
     # The legacy onboarding state file lives under the state home.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     return SettingsFacade(Configs(yaml_path=config_path))
@@ -68,6 +71,9 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "onboarding.completed_at",
         "onboarding.current_step",
         "onboarding.attempts",
+        "focus.pomodoro_minutes",
+        "focus.short_break_minutes",
+        "focus.long_break_minutes",
         "focus.background_url",
         "focus.music_track",
         "focus.music_autoplay",
@@ -727,6 +733,107 @@ def test_a_wrong_music_autoplay_is_rejected(facade: SettingsFacade, config_path:
     with pytest.raises(ConfigFieldError, match="must be a boolean"):
         facade.patch_config({"focus": {"music_autoplay": "yes"}})
     assert "focus" not in _raw(config_path)
+
+
+# ---------------------------------------------------------------------------
+# The focus durations
+# ---------------------------------------------------------------------------
+
+
+def test_the_focus_durations_default_to_the_built_in_lengths(facade: SettingsFacade) -> None:
+    """The app ships with a pomodoro, a short break and a long break."""
+    document = facade.user_config()
+    for path, value in (
+        ("focus.pomodoro_minutes", 25),
+        ("focus.short_break_minutes", 5),
+        ("focus.long_break_minutes", 15),
+    ):
+        field = document.field(path)
+        assert field is not None
+        assert field.type == "integer"
+        assert field.value == value
+        assert field.stored is None
+        assert field.source is ConfigSource.DEFAULT
+        assert field.clearable is True
+
+
+def test_the_focus_durations_carry_their_environment_variable(facade: SettingsFacade) -> None:
+    """Each duration has an override of its own, the way the section does."""
+    document = facade.user_config()
+    pomodoro = document.field("focus.pomodoro_minutes")
+    short_break = document.field("focus.short_break_minutes")
+    long_break = document.field("focus.long_break_minutes")
+    assert pomodoro is not None
+    assert short_break is not None
+    assert long_break is not None
+    assert pomodoro.env_var == "GENESIS__FOCUS__POMODORO_MINUTES"
+    assert short_break.env_var == "GENESIS__FOCUS__SHORT_BREAK_MINUTES"
+    assert long_break.env_var == "GENESIS__FOCUS__LONG_BREAK_MINUTES"
+
+
+def test_a_stored_focus_duration_reports_the_yaml_layer(facade: SettingsFacade, config_path: Path) -> None:
+    config_path.write_text(yaml.safe_dump({"focus": {"pomodoro_minutes": 40}}))
+
+    field = facade.user_config().field("focus.pomodoro_minutes")
+    assert field is not None
+    assert field.value == 40
+    assert field.stored == 40
+    assert field.source is ConfigSource.YAML
+
+
+def test_the_environment_wins_over_the_file_for_a_focus_duration(
+    facade: SettingsFacade, config_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path.write_text(yaml.safe_dump({"focus": {"pomodoro_minutes": 40}}))
+    monkeypatch.setenv("GENESIS__FOCUS__POMODORO_MINUTES", "50")
+
+    field = facade.user_config().field("focus.pomodoro_minutes")
+    assert field is not None
+    assert field.value == 50
+    assert field.stored == 40
+    assert field.source is ConfigSource.ENVIRONMENT
+
+
+def test_a_focus_duration_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"focus": {"pomodoro_minutes": 40}})
+    assert _raw(config_path)["focus"]["pomodoro_minutes"] == 40
+
+    document = facade.patch_config({"focus": {"pomodoro_minutes": None}})
+    assert "pomodoro_minutes" not in _raw(config_path)["focus"]
+    field = document.field("focus.pomodoro_minutes")
+    assert field is not None
+    # The cleared value falls back to the built-in length.
+    assert field.value == 25
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_out_of_range_focus_duration_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    for bad in (0, -5, 241):
+        with pytest.raises(ConfigFieldError, match="between 1 and 240"):
+            facade.patch_config({"focus": {"pomodoro_minutes": bad}})
+    assert "focus" not in _raw(config_path)
+
+
+def test_a_non_integer_focus_duration_is_rejected(facade: SettingsFacade) -> None:
+    with pytest.raises(ConfigFieldError, match="must be an integer"):
+        facade.patch_config({"focus": {"short_break_minutes": "twenty"}})
+
+
+def test_a_stored_focus_duration_that_is_not_a_length_counts_as_unset(
+    facade: SettingsFacade, config_path: Path
+) -> None:
+    """A value a session cannot have is unset, so the chain walks on."""
+    config_path.write_text(yaml.safe_dump({"focus": {"pomodoro_minutes": 0, "long_break_minutes": "twenty"}}))
+
+    document = facade.user_config()
+    pomodoro = document.field("focus.pomodoro_minutes")
+    assert pomodoro is not None
+    assert pomodoro.value == 25
+    assert pomodoro.source is ConfigSource.DEFAULT
+    long_break = document.field("focus.long_break_minutes")
+    assert long_break is not None
+    assert long_break.value == 15
+    assert long_break.source is ConfigSource.DEFAULT
 
 
 # ---------------------------------------------------------------------------

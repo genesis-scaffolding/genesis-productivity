@@ -716,6 +716,114 @@ describe("the start dialog is URL state", () => {
   });
 });
 
+/** A duration field of the configuration document. */
+function durationField(path: string, value: number) {
+  return {
+    path,
+    section: "focus",
+    key: path.replace("focus.", ""),
+    label: "Pomodoro",
+    type: "integer",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+  };
+}
+
+/**
+ * The quick starts take their lengths from the configuration.
+ *
+ * The lengths are the account's own: the document carries them, and
+ * the quick start begins a session of that length.
+ */
+describe("the quick starts take their lengths from the configuration", () => {
+  it("starts the work session of the configured length", async () => {
+    const calls = stubFetch([], [durationField("focus.pomodoro_minutes", 40)]);
+    const user = userEvent.setup();
+
+    const { client } = renderFocus();
+
+    // The document has landed: the lengths are the configured ones.
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started?.body).toMatchObject({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 40,
+        category: "work",
+      });
+    });
+  });
+
+  it("starts the breaks of their configured lengths", async () => {
+    const calls = stubFetch([], [
+      durationField("focus.short_break_minutes", 7),
+      durationField("focus.long_break_minutes", 20),
+    ]);
+    const user = userEvent.setup();
+
+    const { client } = renderFocus();
+
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start short break" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started?.body).toMatchObject({
+        label: "Short break",
+        duration_minutes: 7,
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start long break" }));
+
+    await waitFor(() => {
+      const started = calls.filter((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started.at(-1)?.body).toMatchObject({
+        label: "Long break",
+        duration_minutes: 20,
+      });
+    });
+  });
+
+  it("starts the built-in length when the document says nothing", async () => {
+    const calls = stubFetch([]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start work" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started?.body).toMatchObject({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 25,
+      });
+    });
+  });
+});
+
 /** A background field of the configuration document. */
 function backgroundField(path: string, value: string) {
   return {

@@ -83,6 +83,46 @@ those two names would collide with them. No category is named that
 today; the field specs skip the collision when a category is added.
 """
 
+FOCUS_POMODORO_MINUTES_KEY = "pomodoro_minutes"
+"""The key of the work session's length in the ``focus`` section."""
+
+FOCUS_SHORT_BREAK_MINUTES_KEY = "short_break_minutes"
+"""The key of the short break's length in the ``focus`` section."""
+
+FOCUS_LONG_BREAK_MINUTES_KEY = "long_break_minutes"
+"""The key of the long break's length in the ``focus`` section."""
+
+FOCUS_POMODORO_MINUTES_ENV_VAR = "GENESIS__FOCUS__POMODORO_MINUTES"
+
+FOCUS_SHORT_BREAK_MINUTES_ENV_VAR = "GENESIS__FOCUS__SHORT_BREAK_MINUTES"
+
+FOCUS_LONG_BREAK_MINUTES_ENV_VAR = "GENESIS__FOCUS__LONG_BREAK_MINUTES"
+
+DEFAULT_POMODORO_MINUTES = 25
+"""The built-in length of the work session, in minutes."""
+
+DEFAULT_SHORT_BREAK_MINUTES = 5
+"""The built-in length of the short break, in minutes."""
+
+DEFAULT_LONG_BREAK_MINUTES = 15
+"""The built-in length of the long break, in minutes."""
+
+MIN_FOCUS_DURATION_MINUTES = 1
+"""The shortest length a focus session may have, in minutes."""
+
+MAX_FOCUS_DURATION_MINUTES = 240
+"""The longest length a focus session may have, in minutes."""
+
+FOCUS_DURATION_KEYS: tuple[str, str, str] = (
+    FOCUS_POMODORO_MINUTES_KEY,
+    FOCUS_SHORT_BREAK_MINUTES_KEY,
+    FOCUS_LONG_BREAK_MINUTES_KEY,
+)
+"""The keys of the three focus durations in the ``focus`` section."""
+
+FOCUS_DURATION_PATHS: frozenset[str] = frozenset(f"focus.{key}" for key in FOCUS_DURATION_KEYS)
+"""The paths of the three focus durations in the document."""
+
 
 class ConfigFieldError(ValueError):
     """Raised when a patch names an unknown field or an invalid value.
@@ -103,6 +143,31 @@ def _validated(validator: Callable[[str], str], value: str) -> str:
         return validator(value)
     except ValueError as exc:
         raise ConfigFieldError(str(exc)) from exc
+
+
+def _focus_minutes(value: Any) -> int | None:
+    """Return the value as a number of minutes, or ``None``.
+
+    ``None`` means the value is not a length a focus session can
+    have: not a number, not a whole number of minutes, or outside
+    the range the field allows. A value like that counts as unset, so
+    the chain walks on to the next layer, the rule every other field
+    of the document follows.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        minutes = value
+    elif isinstance(value, str):
+        try:
+            minutes = int(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if not (MIN_FOCUS_DURATION_MINUTES <= minutes <= MAX_FOCUS_DURATION_MINUTES):
+        return None
+    return minutes
 
 
 @dataclass(frozen=True)
@@ -322,6 +387,45 @@ _FIELD_SPECS: dict[str, dict[str, Any]] = {
         "env_var": None,
         "clearable": False,
         "readonly": True,
+    },
+    # The lengths of the three focus session types. The SPA reads
+    # them and starts a session of that length; no Python code
+    # consumes them, because the backend never starts a session on
+    # its own. They come first in the focus block, so the document
+    # and the settings tab show them in the same order.
+    "focus.pomodoro_minutes": {
+        "section": "focus",
+        "key": FOCUS_POMODORO_MINUTES_KEY,
+        "label": "Pomodoro",
+        "type": "integer",
+        "env_var": FOCUS_POMODORO_MINUTES_ENV_VAR,
+        "clearable": True,
+        "help": (
+            f"The length of the work session the quick start begins. The default is {DEFAULT_POMODORO_MINUTES} minutes."
+        ),
+    },
+    "focus.short_break_minutes": {
+        "section": "focus",
+        "key": FOCUS_SHORT_BREAK_MINUTES_KEY,
+        "label": "Short break",
+        "type": "integer",
+        "env_var": FOCUS_SHORT_BREAK_MINUTES_ENV_VAR,
+        "clearable": True,
+        "help": (
+            "The length of the short break the quick start begins. "
+            f"The default is {DEFAULT_SHORT_BREAK_MINUTES} minutes."
+        ),
+    },
+    "focus.long_break_minutes": {
+        "section": "focus",
+        "key": FOCUS_LONG_BREAK_MINUTES_KEY,
+        "label": "Long break",
+        "type": "integer",
+        "env_var": FOCUS_LONG_BREAK_MINUTES_ENV_VAR,
+        "clearable": True,
+        "help": (
+            f"The length of the long break the quick start begins. The default is {DEFAULT_LONG_BREAK_MINUTES} minutes."
+        ),
     },
     # The default background of the fullscreen focus overlay: the
     # first field the SPA reads and no Python code consumes
@@ -622,8 +726,65 @@ class SettingsFacade:
         background_url, background_source = self._focus_background(stored_focus)
         music_track, music_source = self._focus_music_track(stored_focus)
         autoplay, autoplay_source = self._focus_music_autoplay(stored_focus)
+        pomodoro, pomodoro_source = self._focus_duration(
+            stored_focus,
+            FOCUS_POMODORO_MINUTES_KEY,
+            FOCUS_POMODORO_MINUTES_ENV_VAR,
+            DEFAULT_POMODORO_MINUTES,
+        )
+        short_break, short_break_source = self._focus_duration(
+            stored_focus,
+            FOCUS_SHORT_BREAK_MINUTES_KEY,
+            FOCUS_SHORT_BREAK_MINUTES_ENV_VAR,
+            DEFAULT_SHORT_BREAK_MINUTES,
+        )
+        long_break, long_break_source = self._focus_duration(
+            stored_focus,
+            FOCUS_LONG_BREAK_MINUTES_KEY,
+            FOCUS_LONG_BREAK_MINUTES_ENV_VAR,
+            DEFAULT_LONG_BREAK_MINUTES,
+        )
 
         values: dict[str, ConfigField] = {
+            "focus.pomodoro_minutes": ConfigField(
+                path="focus.pomodoro_minutes",
+                section="focus",
+                key=FOCUS_POMODORO_MINUTES_KEY,
+                label="Pomodoro",
+                type="integer",
+                value=pomodoro,
+                stored=stored_focus.get(FOCUS_POMODORO_MINUTES_KEY),
+                source=pomodoro_source,
+                env_var=FOCUS_POMODORO_MINUTES_ENV_VAR,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.pomodoro_minutes"]["help"]),
+            ),
+            "focus.short_break_minutes": ConfigField(
+                path="focus.short_break_minutes",
+                section="focus",
+                key=FOCUS_SHORT_BREAK_MINUTES_KEY,
+                label="Short break",
+                type="integer",
+                value=short_break,
+                stored=stored_focus.get(FOCUS_SHORT_BREAK_MINUTES_KEY),
+                source=short_break_source,
+                env_var=FOCUS_SHORT_BREAK_MINUTES_ENV_VAR,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.short_break_minutes"]["help"]),
+            ),
+            "focus.long_break_minutes": ConfigField(
+                path="focus.long_break_minutes",
+                section="focus",
+                key=FOCUS_LONG_BREAK_MINUTES_KEY,
+                label="Long break",
+                type="integer",
+                value=long_break,
+                stored=stored_focus.get(FOCUS_LONG_BREAK_MINUTES_KEY),
+                source=long_break_source,
+                env_var=FOCUS_LONG_BREAK_MINUTES_ENV_VAR,
+                clearable=True,
+                help=str(_FIELD_SPECS["focus.long_break_minutes"]["help"]),
+            ),
             "ntfy.url": ConfigField(
                 path="ntfy.url",
                 section="ntfy",
@@ -944,6 +1105,35 @@ class SettingsFacade:
         return default_value, default_source
 
     @staticmethod
+    def _focus_duration(
+        stored_focus: Mapping[str, Any],
+        key: str,
+        env_var: str,
+        default: int,
+    ) -> tuple[int, ConfigSource]:
+        """Return a focus duration and the layer it came from.
+
+        The layers are environment -> YAML -> built-in default. The
+        built-in default is the length the app ships with: 25 minutes
+        for the work session, 5 for the short break and 15 for the
+        long one.
+
+        A value that is not a length a session can have counts as
+        unset, so the chain walks on, the rule every other field of
+        the document follows.
+        """
+        env_value = os.environ.get(env_var)
+        if env_value is not None and env_value != "":
+            minutes = _focus_minutes(env_value)
+            if minutes is not None:
+                return minutes, ConfigSource.ENVIRONMENT
+        if key in stored_focus:
+            minutes = _focus_minutes(stored_focus[key])
+            if minutes is not None:
+                return minutes, ConfigSource.YAML
+        return default, ConfigSource.DEFAULT
+
+    @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
         """Return the effective recurrence count and its layer."""
         env_count = os.environ.get(RECURRENCE_COUNT_ENV_VAR)
@@ -1049,6 +1239,10 @@ class SettingsFacade:
                 raise ConfigFieldError(f"{path} must be an integer")
             if path == "recurrence.default_materialized_future_count" and not (1 <= value <= 100):
                 raise ConfigFieldError(f"{path} must be between 1 and 100")
+            if path in FOCUS_DURATION_PATHS and not (MIN_FOCUS_DURATION_MINUTES <= value <= MAX_FOCUS_DURATION_MINUTES):
+                raise ConfigFieldError(
+                    f"{path} must be between {MIN_FOCUS_DURATION_MINUTES} and {MAX_FOCUS_DURATION_MINUTES}"
+                )
             return value
         if kind == "boolean":
             if not isinstance(value, bool):

@@ -24,6 +24,7 @@ Reached via ``Facade.settings`` on the parent
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -123,12 +124,57 @@ FOCUS_DURATION_KEYS: tuple[str, str, str] = (
 FOCUS_DURATION_PATHS: frozenset[str] = frozenset(f"focus.{key}" for key in FOCUS_DURATION_KEYS)
 """The paths of the three focus durations in the document."""
 
+QUICK_ACTIONS_SECTION = "quick_actions"
+"""The section of the quick action list in the configuration file."""
+
+QUICK_ACTIONS_ITEMS_KEY = "items"
+"""The key of the quick action list in the ``quick_actions`` section."""
+
+QUICK_ACTIONS_ITEMS_PATH = "quick_actions.items"
+"""The path of the quick action list in the document."""
+
+MAX_QUICK_ACTION_ITEMS = 7
+"""How many quick actions the tray may hold at once.
+
+The tray holds seven pills today, so seven is the cap: the menu
+does not look crowded (ADR-055).
+"""
+
+QUICK_ACTION_ID_PATTERN = re.compile(r"^[a-z0-9_-]+$")
+"""The shape of one quick action id.
+
+The backend checks the shape of an id, not its name: the names are
+the frontend's (ADR-055).
+"""
+
 
 class ConfigFieldError(ValueError):
     """Raised when a patch names an unknown field or an invalid value.
 
     The API turns it into a 422.
     """
+
+
+def _validate_quick_action_items(path: str, value: str) -> str:
+    """Return the quick action list, or refuse it.
+
+    The list is one string: the ids of the actions, separated by
+    commas (ADR-055). The backend owns the shape of the list and its
+    cap; the names of the actions are the frontend's, so a name the
+    frontend does not know is dropped there, not refused here.
+
+    An empty value is a valid list: it is the selection of nothing.
+    An empty item inside the list is a mistake and is refused.
+    """
+    items = [token.strip() for token in value.split(",")] if value else []
+    if any(token == "" for token in items):
+        raise ConfigFieldError(f"{path} must not hold an empty item")
+    for token in items:
+        if not QUICK_ACTION_ID_PATTERN.match(token):
+            raise ConfigFieldError(f"{path} holds lower case names only (letters, digits, - and _)")
+    if len(items) > MAX_QUICK_ACTION_ITEMS:
+        raise ConfigFieldError(f"{path} holds at most {MAX_QUICK_ACTION_ITEMS} items")
+    return ",".join(items)
 
 
 def _validated(validator: Callable[[str], str], value: str) -> str:
@@ -540,7 +586,23 @@ def _category_label(category: TimeLogCategory) -> str:
 
 _FIELD_SPECS.update(_focus_field_specs())
 
-SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding", "focus")
+# The quick action list of the phone's quick add tray (ADR-055). The
+# list is one string: the ids of the actions, separated by commas.
+# The names of the actions are the frontend's, so the backend holds
+# no copy of them; it checks the shape of the list and its cap.
+_FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH] = {
+    "section": QUICK_ACTIONS_SECTION,
+    "key": QUICK_ACTIONS_ITEMS_KEY,
+    "label": "Quick action items",
+    "type": "string",
+    "env_var": None,
+    "clearable": True,
+    "help": (
+        "The actions the phone's quick add menu offers, in order, separated by commas. Unset means the app's own list."
+    ),
+}
+
+SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding", "focus", QUICK_ACTIONS_SECTION)
 """The sections the configuration document carries."""
 
 
@@ -715,6 +777,9 @@ class SettingsFacade:
         stored_focus = raw.get("focus") or {}
         if not isinstance(stored_focus, dict):
             stored_focus = {}
+        stored_quick_actions = raw.get(QUICK_ACTIONS_SECTION) or {}
+        if not isinstance(stored_quick_actions, dict):
+            stored_quick_actions = {}
 
         decision = self.onboarding_decision()
         stored_onboarding = raw.get("onboarding") or {}
@@ -744,6 +809,7 @@ class SettingsFacade:
             FOCUS_LONG_BREAK_MINUTES_ENV_VAR,
             DEFAULT_LONG_BREAK_MINUTES,
         )
+        quick_action_items, quick_action_items_source = self._quick_action_items(stored_quick_actions)
 
         values: dict[str, ConfigField] = {
             "focus.pomodoro_minutes": ConfigField(
@@ -948,6 +1014,19 @@ class SettingsFacade:
                 clearable=True,
                 help=str(_FIELD_SPECS["focus.music_autoplay"]["help"]),
             ),
+            "quick_actions.items": ConfigField(
+                path=QUICK_ACTIONS_ITEMS_PATH,
+                section=QUICK_ACTIONS_SECTION,
+                key=QUICK_ACTIONS_ITEMS_KEY,
+                label="Quick action items",
+                type="string",
+                value=quick_action_items,
+                stored=stored_quick_actions.get(QUICK_ACTIONS_ITEMS_KEY),
+                source=quick_action_items_source,
+                env_var=None,
+                clearable=True,
+                help=str(_FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH]["help"]),
+            ),
         }
         # The category backgrounds and the category tracks, one field
         # each, generated from the enum of categories (ADR-045,
@@ -1134,6 +1213,25 @@ class SettingsFacade:
         return default, ConfigSource.DEFAULT
 
     @staticmethod
+    def _quick_action_items(stored_quick_actions: Mapping[str, Any]) -> tuple[str, ConfigSource]:
+        """Return the quick action list and the layer it came from.
+
+        The list is one string: the ids of the actions, separated by
+        commas (ADR-055). There is no environment override: the list
+        is the account's own choice.
+
+        The key's presence tells "unset" from "chosen nothing": an
+        absent key is the app's own list, and a stored empty string
+        is an empty selection.
+        """
+        if QUICK_ACTIONS_ITEMS_KEY not in stored_quick_actions:
+            return "", ConfigSource.DEFAULT
+        value = stored_quick_actions[QUICK_ACTIONS_ITEMS_KEY]
+        if not isinstance(value, str):
+            return "", ConfigSource.YAML
+        return value, ConfigSource.YAML
+
+    @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
         """Return the effective recurrence count and its layer."""
         env_count = os.environ.get(RECURRENCE_COUNT_ENV_VAR)
@@ -1225,6 +1323,8 @@ class SettingsFacade:
                 return _validated(validate_ntfy_url, value)
             if path == "ntfy.topic":
                 return _validated(validate_ntfy_topic, value)
+            if path == QUICK_ACTIONS_ITEMS_PATH:
+                return _validate_quick_action_items(path, value)
             return value
         if kind == "background":
             if not isinstance(value, str):

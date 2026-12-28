@@ -69,44 +69,42 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
 
   return (
     <div className="space-y-3">
-      <div>
-        <Field>
-          <FieldLabel htmlFor={id}>{`${label}, track`}</FieldLabel>
-          <Select
-            value={selected}
-            onValueChange={(next) => {
-              if (next === CUSTOM) {
-                // The user wants a track of their own: the choice goes,
-                // the URL field is theirs to fill.
-                setCustomMode(true);
-                if (builtin) onChange("");
-                return;
-              }
-              setCustomMode(false);
-              if (next === UNSET) {
-                onChange("");
-                return;
-              }
-              onChange(next);
-            }}
-          >
-            <SelectTrigger id={id} className="w-full">
-              <span className="min-w-0 truncate">
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {tracks.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={CUSTOM}>Custom URL</SelectItem>
-              <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
+      <Field>
+        <FieldLabel htmlFor={id}>{`${label}, track`}</FieldLabel>
+        <Select
+          value={selected}
+          onValueChange={(next) => {
+            if (next === CUSTOM) {
+              // The user wants a track of their own: the choice goes,
+              // the URL field is theirs to fill.
+              setCustomMode(true);
+              if (builtin) onChange("");
+              return;
+            }
+            setCustomMode(false);
+            if (next === UNSET) {
+              onChange("");
+              return;
+            }
+            onChange(next);
+          }}
+        >
+          <SelectTrigger id={id} className="w-full">
+            <span className="min-w-0 truncate">
+              <SelectValue />
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {tracks.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>Custom URL</SelectItem>
+            <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
 
       {isCustom ? (
         <Field>

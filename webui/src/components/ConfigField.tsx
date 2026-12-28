@@ -9,7 +9,7 @@ import { GROUP_ROW } from "@/components/settings/SettingsGroup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FieldLabel } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { configEffectiveLabel, configSourceLabel, configStoredLabel } from "@/lib/config";
 
@@ -218,9 +218,7 @@ export function ConfigField({ field, variant = "row" }: ConfigFieldProps) {
         )}
 
         {error ? (
-          <p role="alert" className="text-body text-danger">
-            {error}
-          </p>
+          <FieldError className="text-body text-danger">{error}</FieldError>
         ) : null}
 
         {field.readonly ? null : (

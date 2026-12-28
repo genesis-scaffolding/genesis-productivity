@@ -35,9 +35,11 @@ const ANCHORS: RecurrenceAnchor[] = ["assigned_date", "hard_deadline", "schedule
  * The value of the project select when the series has no project.
  *
  * A select cannot carry an empty value, so the "(none)" choice has a
- * value of its own and the empty value is what the field stores.
+ * value of its own and the empty value is what the field stores. The
+ * value is the app's unset sentinel, the one the bulk field uses: a
+ * project's uid is generated, so nothing can collide with it.
  */
-const NO_PROJECT = "__none__";
+const NO_PROJECT = "__unset__";
 
 export interface SeriesFormDialogProps {
   /** The dialog is open. */

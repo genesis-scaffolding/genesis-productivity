@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +62,45 @@ const DOCUMENT = {
       stored: null,
       source: "default",
       env_var: null,
+      clearable: true,
+      readonly: false,
+    },
+    {
+      path: "focus.pomodoro_minutes",
+      section: "focus",
+      key: "pomodoro_minutes",
+      label: "Pomodoro",
+      type: "integer",
+      value: 25,
+      stored: null,
+      source: "default",
+      env_var: "GENESIS__FOCUS__POMODORO_MINUTES",
+      clearable: true,
+      readonly: false,
+    },
+    {
+      path: "focus.short_break_minutes",
+      section: "focus",
+      key: "short_break_minutes",
+      label: "Short break",
+      type: "integer",
+      value: 5,
+      stored: null,
+      source: "default",
+      env_var: "GENESIS__FOCUS__SHORT_BREAK_MINUTES",
+      clearable: true,
+      readonly: false,
+    },
+    {
+      path: "focus.long_break_minutes",
+      section: "focus",
+      key: "long_break_minutes",
+      label: "Long break",
+      type: "integer",
+      value: 15,
+      stored: null,
+      source: "default",
+      env_var: "GENESIS__FOCUS__LONG_BREAK_MINUTES",
       clearable: true,
       readonly: false,
     },
@@ -164,10 +203,19 @@ function QueryString() {
 function renderSettings(entry = "/settings") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   stubMedia();
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      if (url === "/api/v1/user-config" && init?.method === "PATCH") {
+        return jsonResponse(DOCUMENT);
+      }
       if (url === "/api/v1/user-config") return jsonResponse(DOCUMENT);
       return jsonResponse({});
     }),
@@ -185,6 +233,7 @@ function renderSettings(entry = "/settings") {
       </ThemeProvider>
     </QueryClientProvider>,
   );
+  return { calls };
 }
 
 afterEach(() => {
@@ -253,6 +302,56 @@ describe("the settings page", () => {
     const card = title.closest('[data-slot="card"]');
     // The category backgrounds group holds the backgrounds only.
     expect(card?.textContent).not.toContain("Music: Work");
+  });
+
+  /**
+   * The session durations on the focus tab.
+   *
+   * The lengths of the work session and of the two breaks are
+   * settings of their own, and they come first: the card is the
+   * top-most one of the Focus tab.
+   */
+  it("shows the session durations first on the focus tab", async () => {
+    renderSettings("/settings?tab=focus");
+
+    expect(await screen.findByText("Session durations")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Pomodoro")).toBeInTheDocument();
+    expect(screen.getByLabelText("Short break")).toBeInTheDocument();
+    expect(screen.getByLabelText("Long break")).toBeInTheDocument();
+
+    // The durations are the first card of the tab.
+    const titles = Array.from(
+      document.querySelectorAll('[data-slot="card-title"]'),
+    ).map((node) => node.textContent);
+    expect(titles[0]).toBe("Session durations");
+  });
+
+  it("keeps the durations out of the other focus groups", async () => {
+    renderSettings("/settings?tab=focus");
+
+    const title = await screen.findByText("Category backgrounds");
+    const card = title.closest('[data-slot="card"]');
+    // The background groups hold the backgrounds only.
+    expect(card?.textContent).not.toContain("Pomodoro");
+  });
+
+  it("saves a duration into the focus section", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderSettings("/settings?tab=focus");
+
+    const field = await screen.findByLabelText("Pomodoro");
+    await user.clear(field);
+    await user.type(field, "40");
+    const controls = field.closest("div.min-w-0.space-y-3");
+    expect(controls).not.toBeNull();
+    await user.click(within(controls as HTMLElement).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      const patched = calls.find(
+        (call) => call.method === "PATCH" && call.url === "/api/v1/user-config",
+      );
+      expect(patched?.body).toEqual({ focus: { pomodoro_minutes: 40 } });
+    });
   });
 
   it("shows the setup state on the setup tab", async () => {

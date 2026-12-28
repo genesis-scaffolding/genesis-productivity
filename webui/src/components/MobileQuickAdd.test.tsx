@@ -54,6 +54,7 @@ function stubApi(
   active: ActiveSession[] = [],
   status = 201,
   detail = "The session was refused.",
+  fields: unknown[] = [],
 ): ApiStub {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   let sessions = active;
@@ -68,6 +69,10 @@ function stubApi(
     if (url.endsWith("/productivity/time_log/active")) {
       return jsonResponse({ sessions, count: sessions.length });
     }
+    // The configuration document: the lengths of the sessions.
+    if (url.startsWith("/api/v1/user-config")) {
+      return jsonResponse({ fields });
+    }
     if (status >= 400) return jsonResponse({ detail }, status);
     return jsonResponse({ uid: "l-1", label: "Short break" }, status);
   });
@@ -77,6 +82,23 @@ function stubApi(
     setActive: (next) => {
       sessions = next;
     },
+  };
+}
+
+/** A duration field of the configuration document. */
+function durationField(path: string, value: number) {
+  return {
+    path,
+    section: "focus",
+    key: path.replace("focus.", ""),
+    label: "Pomodoro",
+    type: "integer",
+    value,
+    stored: value,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
   };
 }
 
@@ -108,6 +130,7 @@ function renderTray(
     active?: ActiveSession[];
     status?: number;
     detail?: string;
+    fields?: unknown[];
   } = {},
 ) {
   const {
@@ -115,8 +138,9 @@ function renderTray(
     active = [],
     status = 201,
     detail = "The session was refused.",
+    fields = [],
   } = options;
-  const api = stubApi(active, status, detail);
+  const api = stubApi(active, status, detail, fields);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -313,6 +337,58 @@ describe("the quick add tray", () => {
     });
     // No navigation: the reader is still where they were.
     expect(screen.getByTestId("location")).toHaveTextContent("/tasks");
+  });
+});
+
+/**
+ * The tray takes the lengths from the configuration.
+ *
+ * The tray is the phone's copy of the focus page's menu, so it
+ * begins a session of the length the account configured.
+ */
+describe("the tray takes the lengths from the configuration", () => {
+  it("starts the work session of the configured length", async () => {
+    const user = userEvent.setup();
+    const { calls, client } = renderTray({
+      fields: [durationField("focus.pomodoro_minutes", 40)],
+    });
+    await waitForPoll(client);
+    // The document has landed: the length is the configured one.
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Start work" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
+      expect(started?.body).toEqual({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 40,
+        category: "work",
+      });
+    });
+  });
+
+  it("starts the built-in length when the document says nothing", async () => {
+    const user = userEvent.setup();
+    const { calls, client } = renderTray();
+    await waitForPoll(client);
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Start work" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
+      expect(started?.body).toEqual({
+        label: "Work",
+        mode: "countdown",
+        duration_minutes: 25,
+        category: "work",
+      });
+    });
   });
 });
 

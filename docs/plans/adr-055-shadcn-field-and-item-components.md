@@ -604,19 +604,34 @@ What the implementation changed against the plan:
   its file list puts the file in phase 4; the file list won, so each
   phase is one change.
 - **The three native labels outside the plan's file list stayed.**
-  The audit counted 82 label sites in 20 files. The 75 shadcn
-  `<Label>` sites are all `FieldLabel` now, and the four native
-  checkboxes are horizontal `Field`s. The three that are left are in
-  `FocusSessionCard` (a `<label>` for a select that is already the
-  vendored one), `StatusFilter` and `JournalFilterPanel` (a `<label>`
-  around a checkbox in a filter list). The plan's phase lists do not
-  name those three files, so they are a separate piece of work.
+  The audit counted 82 label sites in 20 files. 75 of them were
+  shadcn `<Label>` sites, and all 75 are `FieldLabel` now. The four
+  native checkboxes are horizontal `Field`s. That is 79 of the 82.
+  The three that are left are in `FocusSessionCard` (a `<label>` for
+  a select that is already the vendored one), `StatusFilter` and
+  `JournalFilterPanel` (a `<label>` around a checkbox in a filter
+  list). The plan's phase lists do not name those three files, so
+  they are a separate piece of work.
 - **The task form's group rhythm is the app's 12 pixels.** The
   vendored `FieldGroup` is `gap-5` (20 pixels). The task form's
   groups were `space-y-3`, so the vendored group is used with
   `gap-3`: the spacing the ADR names (6 pixels to 8 pixels between a
   label and its control) is the only spacing that moves.
+- **The card's content column is narrower.** The corner menu is the
+  `Item`'s `ItemActions`, a sibling of the `ItemContent`, so it takes
+  its width out of the content column: on a 350 pixel card the
+  content column is 248 pixels wide, where it was 302. The pills
+  wrap one row earlier on a narrow card. The gap between the
+  completion strip and the content column is the app's 8 pixels
+  (`gap-2`), not the `Item`'s 10.
 - **The test setup grew a `ResizeObserver` shim.** A vendored
   `Checkbox` inside a `<form>` measures its own box, and jsdom has
   no `ResizeObserver`. The shim is in `webui/src/test/setup.ts`,
   next to the pointer capture shim that is already there.
+- **`tools/task-panel-probe.mjs` fails, before and after.** It fails
+  the same way on the pre-change code: the phone's capture button is
+  the quick add tray that `origin/master` brought in (ADR-052, the
+  phone's quick add tray), and the probe's `getByLabel("Project")`
+  matches the project's combobox and its "Open the project list"
+  button. `make webui-probe` (the committed gate) does not run it,
+  and it passes.

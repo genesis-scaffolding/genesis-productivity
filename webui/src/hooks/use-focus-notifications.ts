@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import { useTicker } from "./use-ticker";
-import {
-  crossedMilestoneMinutes,
-  endedSessions,
-  sessionFinishedNotification,
-  sessionMilestoneNotification,
-} from "@/lib/notifications";
+import { endedSessions, sessionFinishedNotification } from "@/lib/notifications";
 import type { FocusSession } from "@/lib/focus";
 
 /**
@@ -18,14 +12,17 @@ import type { FocusSession } from "@/lib/focus";
  * layer, so the query stays in the api layer and the composition
  * layer (the shell) hands the data over.
  *
- * The two triggers:
+ * The trigger:
  *
  * - the end of a session, when a uid leaves the running list while
  *   the app is open (the countdown hitting zero, stopped by the
- *   server's scheduler, or a stop from any device);
- * - the 30-minute milestone, once per uid per crossing, computed
- *   against the session's `last_milestone_minutes` so a reload does
- *   not re-fire a crossing the server already recorded (ADR-028).
+ *   server's scheduler, or a stop from any device).
+ *
+ * The 30-minute milestone notification was removed on 2026-12-28
+ * (t-d4gd9i): its dedup was only half-durable (the client's crossing
+ * bookkeeping resets on reload, and the client never writes the
+ * crossing back), so it could re-fire on every reload. The server's
+ * ntfy milestone notifications are unaffected.
  *
  * The display goes through the service worker registration's
  * `showNotification`: the one path that works on iPhone (inside the
@@ -33,8 +30,6 @@ import type { FocusSession } from "@/lib/focus";
  * builders (`src/genesis/notify/messages.py`).
  */
 export function useFocusNotifications(sessions: FocusSession[]): void {
-  const now = useTicker(1_000);
-
   const stableSessions = useMemo(() => sessions, [sessions]);
   const uids = useMemo(
     () => stableSessions.map((session) => session.uid).join("|"),
@@ -48,11 +43,6 @@ export function useFocusNotifications(sessions: FocusSession[]): void {
   // session's notification carries its own label and not the empty
   // one of the poll that no longer has it.
   const seenLabels = useRef<Map<string, FocusSession>>(new Map());
-  // The crossings each uid has already been reminded of, keyed on
-  // uid. The server's `last_milestone_minutes` is the durable half
-  // of the dedup; this ref is the live one, so the same crossing is
-  // not fired twice between two polls.
-  const firedCrossings = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     const current = new Set(uids.split("|").filter((uid) => uid !== ""));
@@ -69,22 +59,10 @@ export function useFocusNotifications(sessions: FocusSession[]): void {
     for (const uid of ended) {
       const session = seenLabels.current.get(uid);
       seenLabels.current.delete(uid);
-      firedCrossings.current.delete(uid);
       if (!session) continue;
       void showNotification(sessionFinishedNotification(session));
     }
   }, [uids, stableSessions]);
-
-  useEffect(() => {
-    const lead = stableSessions[0];
-    if (!lead) return;
-    const crossing = crossedMilestoneMinutes(lead, now);
-    if (crossing === null) return;
-    const fired = firedCrossings.current.get(lead.uid) ?? 0;
-    if (crossing <= fired) return;
-    firedCrossings.current.set(lead.uid, crossing);
-    void showNotification(sessionMilestoneNotification(lead, crossing));
-  }, [now, stableSessions]);
 }
 
 /**

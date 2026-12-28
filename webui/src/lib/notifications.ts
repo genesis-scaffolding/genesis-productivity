@@ -3,24 +3,21 @@
  *
  * Pure functions where the environment can be passed in, so the
  * trigger arithmetic is unit tested with a fixed clock, the way
- * `lib/focus.ts` is. The two triggers:
+ * `lib/focus.ts` is. The trigger:
  *
  * - the end of a focus session, read as the transition of the
- *   running-session poll: a uid that was running and is not any more;
- * - the 30-minute milestone of a running session, deduped per uid
- *   against the session's `last_milestone_minutes`, the value the
- *   scheduler persists (ADR-028), so a reload does not re-fire a
- *   crossing that already passed.
+ *   running-session poll: a uid that was running and is not any more.
+ *
+ * The 30-minute milestone trigger was removed on 2026-12-28
+ * (t-d4gd9i). Its dedup was only half-durable, so it could re-fire on
+ * every reload; the server's ntfy milestones are unaffected.
  *
  * The display itself (the service worker's `showNotification`) lives
  * in the hook; the text mirrors the ntfy builders
  * (`src/genesis/notify/messages.py`).
  */
 
-import { elapsedSeconds, sessionLabel, type FocusSession } from "./focus";
-
-/** The interval between two milestones, in minutes. */
-const MILESTONE_MINUTES = 30;
+import { sessionLabel, type FocusSession } from "./focus";
 
 /**
  * The localStorage key of the prompt-once bookkeeping.
@@ -148,42 +145,10 @@ export function endedSessions(
   return ended;
 }
 
-/**
- * The milestone crossing of a running session, if one just happened.
- *
- * The elapsed time is compared against the crossings the server has
- * already recorded (`last_milestone_minutes`, ADR-028). A crossing
- * fires when the elapsed minutes reach the next multiple of thirty
- * that the server has not recorded yet. The highest crossing is
- * returned, so the caller's dedup state moves to it in one step: a
- * session that ran past several crossings while the page was closed
- * fires one reminder for the newest one, not a burst of them.
- *
- * Returns null when there is no new crossing.
- */
-export function crossedMilestoneMinutes(
-  session: FocusSession,
-  now: number,
-): number | null {
-  const elapsedMinutes = Math.floor(elapsedSeconds(session, now) / 60);
-  const fired = session.last_milestone_minutes ?? 0;
-  const highestCrossing = Math.floor(elapsedMinutes / MILESTONE_MINUTES) * MILESTONE_MINUTES;
-  if (highestCrossing <= fired) return null;
-  return highestCrossing;
-}
-
 /** The notification text of the end of a session. Mirrors `session_finished`. */
 export function sessionFinishedNotification(session: FocusSession): {
   title: string;
   body: string;
 } {
   return { title: "Focus session finished", body: sessionLabel(session) };
-}
-
-/** The notification text of a milestone. Mirrors `session_milestone`. */
-export function sessionMilestoneNotification(
-  session: FocusSession,
-  minutes: number,
-): { title: string; body: string } {
-  return { title: "Focus milestone", body: `${sessionLabel(session)} · ${minutes} min` };
 }

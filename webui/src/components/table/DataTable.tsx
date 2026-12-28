@@ -853,10 +853,9 @@ export function DataTable<T>({
               className="card-complete flex shrink-0 items-center"
             >
               {/* The checkbox of the card is the complete
-                  control: visible, in its own column that runs
-                  the height of the card, and centered in it.
-                  The column is what the stretch gives it, and
-                  the center is what a checkbox in a card is.
+                  control: visible, in its own column beside
+                  the content, and centered in the card. The
+                  center is what a checkbox in a card is.
 
                   The card's tap does not reach it: a tap on the
                   checkbox completes the row, and the rest of the

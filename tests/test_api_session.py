@@ -311,6 +311,49 @@ def test_the_patch_sets_a_value(session_server: TestClient) -> None:
     assert field["value"] is False
 
 
+def test_the_document_reports_the_focus_durations(session_server: TestClient) -> None:
+    """The three lengths are fields of the document, with their defaults."""
+    _login(session_server)
+    response = session_server.get("/api/v1/user-config")
+    assert response.status_code == 200
+    fields = {field["path"]: field for field in response.json()["fields"]}
+    for path, value in (
+        ("focus.pomodoro_minutes", 25),
+        ("focus.short_break_minutes", 5),
+        ("focus.long_break_minutes", 15),
+    ):
+        field = fields[path]
+        assert field["section"] == "focus"
+        assert field["type"] == "integer"
+        assert field["value"] == value
+        assert field["source"] == "default"
+        assert field["clearable"] is True
+
+
+def test_the_patch_sets_a_focus_duration(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"focus": {"pomodoro_minutes": 40}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 200
+    field = next(f for f in response.json()["fields"] if f["path"] == "focus.pomodoro_minutes")
+    assert field["value"] == 40
+    assert field["stored"] == 40
+    assert field["source"] == "yaml"
+
+
+def test_the_patch_refuses_a_focus_duration_out_of_range(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"focus": {"pomodoro_minutes": 0}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+
+
 def test_the_patch_rejects_an_unknown_key(session_server: TestClient) -> None:
     _login(session_server)
     response = session_server.patch(

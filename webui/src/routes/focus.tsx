@@ -22,8 +22,9 @@ import { StatStrip } from "@/components/StatStrip";
 import { focusBackgroundUrl, focusMusicAutoplay, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
 import {
-  QUICK_STARTS,
+  focusDurations,
   quickStartBody,
+  quickStarts,
   type QuickStart,
 } from "@/lib/focus-quick-starts";
 import { useToast } from "@/providers/toast-provider";
@@ -71,6 +72,12 @@ export function Focus() {
   const start = useStartFocusSession();
   const config = useUserConfig();
   const toast = useToast();
+
+  // The lengths of the countdown sessions, from the user's
+  // configuration: the quick starts begin a session of that length.
+  // The document is the authority; the built-in length is the safety
+  // net for a document that has not arrived yet.
+  const durations = focusDurations(config.data?.fields ?? []);
 
   // The session whose task may be completed. The prompt lives here,
   // not in the card of the session: stopping the session unmounts the
@@ -214,7 +221,7 @@ export function Focus() {
   // it opens the dialog that takes the detail the quick starts do
   // not ask for.
   const menuItems: MenuButtonItem[] = [
-    ...QUICK_STARTS.map((item) => ({
+    ...quickStarts(durations).map((item) => ({
       id: item.id,
       label: item.display_label,
       icon: QUICK_START_ICONS[item.id],

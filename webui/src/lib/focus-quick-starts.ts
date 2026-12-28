@@ -10,25 +10,107 @@
  * add tray (ADR-052). One list decides what a short break is - five
  * minutes, category `break` - so the two surfaces cannot drift.
  *
+ * The lengths are the account's own: the configuration document
+ * carries them, and this module reads them. The list is built from
+ * the lengths, so a surface that shows the list shows the lengths
+ * the account configured.
+ *
  * The icons are not here. They are decoration, they are drawn with
  * `aria-hidden`, and each surface draws its own.
  */
 import type { TimeLogCategory, TimeLogMode } from "@/lib/focus";
 
-/** The short break: five minutes. */
-export const SHORT_BREAK_MINUTES = 5;
+/** The path of the work session's length in the configuration document. */
+export const POMODORO_MINUTES_PATH = "focus.pomodoro_minutes";
 
-/** The long break: fifteen minutes. */
-export const LONG_BREAK_MINUTES = 15;
+/** The path of the short break's length in the configuration document. */
+export const SHORT_BREAK_MINUTES_PATH = "focus.short_break_minutes";
+
+/** The path of the long break's length in the configuration document. */
+export const LONG_BREAK_MINUTES_PATH = "focus.long_break_minutes";
 
 /**
- * The work session: twenty-five minutes, the pomodoro.
+ * The lengths of the three countdown sessions, in minutes.
  *
- * A constant for now. It becomes configuration later, so a reader
- * can set the length of their own work session; the quick start
- * reads it from here until then.
+ * The work session is the pomodoro, and the two breaks are the rest
+ * between the work.
  */
-export const POMODORO_DURATION = 25;
+export interface FocusDurations {
+  /** The length of the work session. */
+  pomodoroMinutes: number;
+  /** The length of the short break. */
+  shortBreakMinutes: number;
+  /** The length of the long break. */
+  longBreakMinutes: number;
+}
+
+/**
+ * The built-in lengths, in minutes.
+ *
+ * The API is the authority: it holds the same defaults. These are
+ * the safety net for the case where the document does not answer
+ * yet, the way the gradient is the safety net for the background
+ * (ADR-045).
+ */
+export const DEFAULT_FOCUS_DURATIONS: FocusDurations = {
+  pomodoroMinutes: 25,
+  shortBreakMinutes: 5,
+  longBreakMinutes: 15,
+};
+
+/**
+ * One field of the configuration document, as the durations read it.
+ *
+ * The shape is declared here because `lib/` is a leaf and may not
+ * import the API layer.
+ */
+export interface ConfigFieldValue {
+  /** The dotted path of the field, e.g. `focus.pomodoro_minutes`. */
+  path: string;
+  /** The effective value of the field. */
+  value: unknown;
+}
+
+/**
+ * The lengths a session can have.
+ *
+ * A value that is not a whole number of minutes counts as unset:
+ * the field falls back to the built-in length, so a document that
+ * answers with something odd never starts a session of a length
+ * nobody can read off a clock.
+ */
+function minutes(value: unknown, fallback: number): number {
+  if (typeof value !== "number") return fallback;
+  if (!Number.isInteger(value)) return fallback;
+  if (value < 1) return fallback;
+  return value;
+}
+
+/**
+ * The lengths of the countdown sessions, read from the document.
+ *
+ * The document carries one field per length, and the API has
+ * already resolved the layers, so the effective value of the field
+ * is the length the app uses. The built-in length is the safety net
+ * for a field the document does not carry.
+ */
+export function focusDurations(fields: ReadonlyArray<ConfigFieldValue>): FocusDurations {
+  const values = new Map(fields.map((field) => [field.path, field.value]));
+  return {
+    pomodoroMinutes: minutes(
+      values.get(POMODORO_MINUTES_PATH),
+      DEFAULT_FOCUS_DURATIONS.pomodoroMinutes,
+    ),
+    shortBreakMinutes: minutes(
+      values.get(SHORT_BREAK_MINUTES_PATH),
+      DEFAULT_FOCUS_DURATIONS.shortBreakMinutes,
+    ),
+    longBreakMinutes: minutes(
+      values.get(LONG_BREAK_MINUTES_PATH),
+      DEFAULT_FOCUS_DURATIONS.longBreakMinutes,
+    ),
+  };
+}
 
 /** One session a start menu can begin without a dialog. */
 export interface QuickStart {
@@ -58,58 +140,61 @@ export interface QuickStart {
  * The quick starts, in the order a start menu lists them.
  *
  * The work session leads: it is the one pressed most. The breaks
- * follow, then the count-up sessions.
+ * follow, then the count-up sessions. The lengths are the account's
+ * own, so the list is built from them.
  */
-export const QUICK_STARTS: ReadonlyArray<QuickStart> = [
-  {
-    id: "work",
-    label: "Work",
-    display_label: "Start work",
-    category: "work",
-    mode: "countdown",
-    durationMinutes: POMODORO_DURATION,
-  },
-  {
-    id: "short-break",
-    label: "Short break",
-    display_label: "Start short break",
-    category: "break",
-    mode: "countdown",
-    durationMinutes: SHORT_BREAK_MINUTES,
-  },
-  {
-    id: "long-break",
-    label: "Long break",
-    display_label: "Start long break",
-    category: "break",
-    mode: "countdown",
-    durationMinutes: LONG_BREAK_MINUTES,
-  },
-  {
-    id: "workout",
-    label: "Workout",
-    display_label: "Start workout",
-    category: "workout",
-    mode: "countup",
-    durationMinutes: null,
-  },
-  {
-    id: "play",
-    label: "Play",
-    display_label: "Start play",
-    category: "play",
-    mode: "countup",
-    durationMinutes: null,
-  },
-  {
-    id: "sleep",
-    label: "Sleep",
-    display_label: "Start sleep",
-    category: "sleep",
-    mode: "countup",
-    durationMinutes: null,
-  },
-];
+export function quickStarts(durations: FocusDurations): ReadonlyArray<QuickStart> {
+  return [
+    {
+      id: "work",
+      label: "Work",
+      display_label: "Start work",
+      category: "work",
+      mode: "countdown",
+      durationMinutes: durations.pomodoroMinutes,
+    },
+    {
+      id: "short-break",
+      label: "Short break",
+      display_label: "Start short break",
+      category: "break",
+      mode: "countdown",
+      durationMinutes: durations.shortBreakMinutes,
+    },
+    {
+      id: "long-break",
+      label: "Long break",
+      display_label: "Start long break",
+      category: "break",
+      mode: "countdown",
+      durationMinutes: durations.longBreakMinutes,
+    },
+    {
+      id: "workout",
+      label: "Workout",
+      display_label: "Start workout",
+      category: "workout",
+      mode: "countup",
+      durationMinutes: null,
+    },
+    {
+      id: "play",
+      label: "Play",
+      display_label: "Start play",
+      category: "play",
+      mode: "countup",
+      durationMinutes: null,
+    },
+    {
+      id: "sleep",
+      label: "Sleep",
+      display_label: "Start sleep",
+      category: "sleep",
+      mode: "countup",
+      durationMinutes: null,
+    },
+  ];
+}
 
 /** The body a quick start sends to the API. */
 export interface QuickStartBody {

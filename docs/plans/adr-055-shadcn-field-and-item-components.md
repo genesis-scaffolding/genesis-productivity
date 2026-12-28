@@ -635,3 +635,12 @@ What the implementation changed against the plan:
   matches the project's combobox and its "Open the project list"
   button. `make webui-probe` (the committed gate) does not run it,
   and it passes.
+- **The review round of 2026-12-29 asked for five things, and the
+  ADR now carries them.** The three labels that stayed are named in
+  the ADR (Context, Decision 1 and section 6), the measured visual
+  deltas are in its Consequences, the settings row's own error is a
+  `FieldError` (the smaller of the two ways to make the ADR's rule
+  true), the test setup's `ResizeObserver` shim is in the ADR, and
+  the two new sentinels are the app's own `__unset__`. The backlog
+  state's select gives a state the app's `state:<state>` name, so a
+  state called `__unset__` cannot be the "No state" choice.

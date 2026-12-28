@@ -12,10 +12,11 @@ The composition did not settle. The audit behind this decision
 (`docs/plans/adr-055-shadcn-field-and-item-components.md`) found
 that the app still draws a lot of what shadcn already draws:
 
-- **82 label sites in 20 files.** Every one of them is a hand-built
-  block: a `<div className="space-y-1.5">`, a `<Label>`, and the
-  control. The block is the same block in every file, and it is the
-  shadcn `Field` component, which the app has not vendored.
+- **82 label sites in 20 files.** Seventy-nine of them are a
+  hand-built block: a `<div className="space-y-1.5">`, a `<Label>`,
+  and the control. The block is the same block in every file, and it
+  is the shadcn `Field` component, which the app has not vendored.
+  The three that stay are named in section 6.
 - **8 native `<select>` elements.** `TaskForm`, `ProjectFormDialog`,
   `SeriesFormDialog` and `TaskDetailPanel` draw their own select.
   The app has already standardised on the shadcn `Select` everywhere
@@ -39,7 +40,7 @@ that the app still draws a lot of what shadcn already draws:
   (`separator` joins them until the `Field` lands.)
 
 The cost of the hand-built blocks is not only the duplication. The
-field block is written 82 times, and each copy decides on its own
+field block is written 79 times, and each copy decides on its own
 what the gap between the label and the control is, whether the
 control is full width, whether the label is bold, and where the
 error goes. The spacing drifts between the forms, the select on the
@@ -82,7 +83,8 @@ carries the behaviour; the shadcn component carries the shape.
 ### 1. A form field is a shadcn `Field`
 
 The shadcn `Field` family is vendored (`npx shadcn@latest add
-field`) and every hand-built label-and-control block becomes one:
+field`) and every hand-built label-and-control block that is a field
+becomes one (the three that stay are named in section 6):
 
 ```
 <Field>
@@ -111,7 +113,9 @@ field`) and every hand-built label-and-control block becomes one:
 `FieldError` is where a field's error goes. The forms that show an
 error today show it as a bare `<p role="alert">` under the whole
 form; a field's own error moves under the field, in the `FieldError`,
-and the form-level error stays where it is.
+and the form-level error stays where it is. The settings row is the
+one field whose error is not under its label: the row is not a
+`Field` (ADR-047), and the error is the field's, under the control.
 
 ### 2. A select is the vendored `Select`, and a checkbox is the vendored `Checkbox`
 
@@ -168,6 +172,13 @@ absolutely positioned `<Search>`) becomes `InputGroup` with an
 - **No behaviour moves into the vendored layer.** The `DataTable`
   still sorts, selects and edits on the server's terms. The
   `EmptyState` is still the app's component.
+- **Three labels stay as the app draws them.** The audit counted 82
+  label sites; 79 of them become a `Field`. The three that stay are
+  `FocusSessionCard`'s label above its category select, and the two
+  labels that wrap a checkbox in a filter row (`StatusFilter` and
+  `JournalFilterPanel`). The filter rows are list rows and not
+  fields, and the focus session card's label is the one shape the app
+  draws by hand that this decision did not reach.
 - **The settings row stays the settings row.** ADR-047 pins the
   shape of the settings row (the label and the facts on the left,
   the control on the right). It is not a `Field`, and this decision
@@ -214,7 +225,7 @@ Proposed. The task is t-3mp789-shadcn-audit; the plan is
 
 Positive:
 
-- One field shape in the app instead of 82 copies of it. The gap
+- One field shape in the app instead of 79 copies of it. The gap
   between a label and its control, the width of the control and the
   place of the error are decided in one file.
 - The select looks the same everywhere. The four forms that drew
@@ -225,14 +236,31 @@ Positive:
 - The app picks up the upstream fixes to the primitives for free,
   the way ADR-037 intends.
 - The audit found the stale line in `docs/webui-shadcn.md`, and the
-  six primitives that nothing imports. Both are now on the record.
+  five primitives that nothing imports. Both are now on the record.
 
 Negative:
 
-- The forms move. Every field in every form is touched, so the diff
-  is large and the visual result has to be looked at, not only
-  tested. The spacing changes slightly: the hand-built block used
-  `space-y-1.5` (6 pixels) and `Field` uses `gap-2` (8 pixels).
+- The forms move, and a few things are a different size. Every field
+  in every form is touched, so the diff is large and the visual
+  result has to be looked at, not only tested. The measured deltas,
+  on the phone (the app's coarse-pointer layout):
+
+  | What | Before | After |
+  |---|---|---|
+  | The gap between a label and its control | 6 pixels | 8 pixels |
+  | A converted checkbox | 13 by 13 pixels | 44 by 44 pixels |
+  | A converted select | 36 pixels tall | 44 pixels tall |
+  | The card's vertical padding | 12 pixels | 10 pixels |
+  | The card's content column (on a 350 pixel card) | 300 pixels | 248 pixels |
+  | The calendar event's time and location lines | 12 pixels, one line, truncated | 14 pixels, up to two lines, wrapped |
+  | The empty state's radius and padding | 10 pixels, `px-6 py-10` | 14 pixels, `p-6` |
+
+  The checkbox and the select are the app's own coarse-pointer rule
+  (every button is 44 by 44 on a touch device), so the converted
+  controls now match the five files that already used the vendored
+  `Checkbox` and the seven that already used the vendored `Select`.
+  The card's content column is narrower because the corner menu is
+  the `Item`'s `ItemActions`, a sibling of the `ItemContent`.
 - `Field` renders `role="group"`, so the accessibility tree of every
   form gains a group per field. That is the point of the component,
   but it is a change, and the tests that query by role will see it.
@@ -253,6 +281,12 @@ Neutral:
 - The `Field` and the `Item` are upstream code. They are not
   hand-edited; a change to one is a change to the vendored file and
   belongs to the CLI.
+- **The test setup grew a `ResizeObserver` shim.**
+  `webui/src/test/setup.ts` is the only file outside the SPA's
+  components that this decision touches. A vendored `Checkbox` inside
+  a `<form>` measures its own box, and jsdom has no
+  `ResizeObserver`, so the shim is what lets the four converted
+  checkboxes mount in a test. It changes no assertion.
 - The `Item` is used for the frame only. The heading, the facts and
   the value grid are the app's, and they stay.
 - `docs/webui-shadcn.md` changes: the `EmptyState` line is corrected

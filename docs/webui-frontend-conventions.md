@@ -90,6 +90,11 @@ label is a `FieldLabel` and never a bare `Label`, and the
 `<div className="space-y-1.5">` that used to wrap a label and a
 control is gone: the `Field` owns the spacing.
 
+Three labels are the app's own and are recorded as exceptions in
+ADR-055: the focus session card's label above its select, and the
+two labels that wrap a checkbox in a filter row (a filter row is a
+list row, not a field).
+
 The same rule for the other controls. A select is the vendored
 `Select`, a checkbox is the vendored `Checkbox` inside a horizontal
 `Field`, a list card is the shadcn `Item`, an empty state is the

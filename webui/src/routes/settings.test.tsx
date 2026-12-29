@@ -431,4 +431,15 @@ describe("the settings page", () => {
 
     expect(screen.getByTestId("query").textContent).toBe("");
   });
+
+  it("keeps the mobile tab strip horizontal-only and hides its scrollbar", async () => {
+    renderSettings();
+
+    const list = (await screen.findByRole("tablist")) as HTMLElement;
+    const strip = list.parentElement as HTMLElement;
+
+    expect(strip.className).toContain("overflow-x-auto");
+    expect(strip.className).toContain("overflow-y-hidden");
+    expect(strip.className).toContain("scrollbar-hidden");
+  });
 });

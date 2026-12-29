@@ -104,6 +104,34 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
   return { username: session.username };
 }
 
+/**
+ * The staleness window of the cached session answer, in
+ * milliseconds. The same window `useSession` uses: the guard
+ * re-checks the server once the answer it seeded is as old as
+ * the one the hooks would refetch.
+ */
+const SESSION_STALE_TIME = 30_000;
+
+/**
+ * Whether a navigation inside the layout should re-run the guard.
+ *
+ * A fresh session answer means the last check is still good, so
+ * the loader is skipped and the navigation stays cheap. A stale,
+ * invalidated, or missing answer means the server may have
+ * expired the cookie since the last check, so the guard runs
+ * again and its 401 redirect still happens on a plain navigation
+ * instead of only on a full page reload. Entering the layout
+ * branch force-runs the loader regardless, so this only gates
+ * child-to-child revalidation.
+ */
+export function guardShouldRevalidate(): boolean {
+  const state = queryClient.getQueryState(queryKeys.session.current);
+  if (!state || state.isInvalidated) {
+    return true;
+  }
+  return Date.now() - state.dataUpdatedAt >= SESSION_STALE_TIME;
+}
+
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
   { path: "/setup", element: <Onboarding /> },
@@ -112,12 +140,15 @@ export const router = createBrowserRouter([
     element: <App />,
     loader: guardLoader,
     // The guard answers do not change on a navigation inside the
-    // layout: the session and the onboarding decision change only
-    // through login, logout and a config patch, which invalidate
-    // their keys themselves. Entering the layout branch runs the
-    // loader (a new route instance), so the guard still runs on
-    // every fresh entry; only revalidations are skipped.
-    shouldRevalidate: () => false,
+    // layout while the cached session answer is still fresh: the
+    // session and the onboarding decision change only through
+    // login, logout and a config patch, which invalidate their
+    // keys themselves. Entering the layout branch runs the loader
+    // (a new route instance), so the guard still runs on every
+    // fresh entry; inside the branch it re-runs once the session
+    // answer goes stale (see guardShouldRevalidate), so a
+    // server-side expiry is caught on the next navigation.
+    shouldRevalidate: () => guardShouldRevalidate(),
     children: [
       { index: true, element: <Dashboard /> },
       { path: "focus", element: <Focus /> },

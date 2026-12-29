@@ -519,6 +519,15 @@ describe("the sticky columns", () => {
     expect(heads[1]?.className).toContain("bg-canvas");
     expect(heads[1]?.className).not.toContain("bg-muted/50");
   });
+
+  it("eases a pinned cell in step with the row", () => {
+    const heads = renderTable();
+
+    // The row's background eases over transition-colors. A pinned
+    // cell without the same transition snaps while the row fades,
+    // so the sticky columns highlight a moment after the row.
+    expect(heads[1]?.className).toContain("transition-colors");
+  });
 });
 
 /**

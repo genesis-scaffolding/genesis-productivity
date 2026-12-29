@@ -151,11 +151,24 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const mutate = infer.mutate;
 
   // The inferred category follows the label and the aligned task. It
-  // is a suggestion: the user can always pick another one.
+  // is a suggestion: the user can always pick another one. Each
+  // request carries an abort signal, so the next label supersedes
+  // the request still in flight instead of waiting for it.
   const trimmedLabel = (debouncedLabel ?? "").trim();
   useEffect(() => {
-    if (trimmedLabel === "") return;
-    mutate({ label: trimmedLabel, task_id: task === NO_TASK ? null : task });
+    if (trimmedLabel === "") return undefined;
+    const controller = new AbortController();
+    mutate(
+      { body: { label: trimmedLabel, task_id: task === NO_TASK ? null : task }, signal: controller.signal },
+      {
+        onError: (error) => {
+          // An aborted request is the previous label's, not a
+          // failure the user should see.
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        },
+      },
+    );
+    return () => controller.abort();
     // `mutate` is stable, so the inference runs when the label or the
     // task changes and not on every render.
   }, [trimmedLabel, task, mutate]);

@@ -84,7 +84,10 @@ export const queryKeys = {
   },
   events: {
     all: ["events"] as const,
-    week: (start: string) => ["events", "week", start] as const,
+    // The full query string of the window: limit, offset, sort,
+    // q, start and end. A start-only key would serve one window's
+    // answer for another.
+    week: (params: string) => ["events", "week", params] as const,
   },
   contacts: {
     all: ["contacts"] as const,

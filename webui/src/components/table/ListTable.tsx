@@ -78,6 +78,15 @@ export interface ListTableProps<T> {
   emptyState?: ReactNode;
   /** The list's caption, for the screen reader. */
   caption?: string;
+  /**
+   * The least container width that keeps the list a table in auto
+   * mode. Absent, the table's own minimum width decides, so the
+   * cards appear as soon as the table would scroll. A list whose
+   * columns are deliberately generous passes a lower threshold so
+   * the table scrolls inside its frame instead of swapping to
+   * cards.
+   */
+  cardMinWidth?: number;
   /** The row density. */
   density?: "comfortable" | "compact";
   /** A refused edit. The caller shows it. */
@@ -123,6 +132,7 @@ export function ListTable<T>({
   onEditError,
   bottomRoom = "",
   pager = true,
+  cardMinWidth,
 }: ListTableProps<T>) {
   // The sort and the group are the list's state: the controls report
   // a change, and the table draws the rows the state says.
@@ -143,6 +153,7 @@ export function ListTable<T>({
 
   const { mode, containerRef } = useViewMode({
     choice: viewChoice,
+    cardMinWidth,
     minWidth: tableMinWidth(columns, selectable) ?? 0,
   });
 

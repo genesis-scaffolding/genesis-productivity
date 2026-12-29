@@ -169,26 +169,46 @@ function TagChips({ task, wrap = false }: { task: TaskOut; wrap?: boolean }) {
  * narrower than the columns need: past that the table scrolls
  * sideways inside its own frame, and the page never does. ADR-039
  * decides where a scrollbar is allowed to be.
+ *
+ * The fixed widths are generous on purpose. When the content needs
+ * more room than the container has, the table scrolls inside its
+ * frame instead of squeezing the content into ellipses; the
+ * table-to-card swap is a separate threshold (see `cardMinWidth` in
+ * TaskTable), so the scroll engages before the cards ever appear.
  */
 
-// Status: the badge is 88px, the cell's padding 16px, the header 77px.
-const STATUS_WIDTH = 112;
-// Priority: the header needs 85px; the band and its dot need 76px.
-const PRIORITY_WIDTH = 96;
-// Project: the header needs 87px; a long project name is cut off.
-const PROJECT_WIDTH = 118;
-// Deadline: the header needs 92px, the date 62px.
-const DEADLINE_WIDTH = 94;
-// Assigned: the header needs 94px, the date 78px.
-const ASSIGNED_WIDTH = 100;
-// Scheduled: the header needs 106px, the day, the time and the length 140px.
-const SCHEDULED_WIDTH = 180;
-// Recurrence: the header needs 99px; the rule is in the title.
-const RECURRENCE_WIDTH = 100;
-// Tags: the header needs 60px; the chips are the content. The state
-// chip shows the whole tag, `state:plan-approved`, so the column
-// holds the longest state tag of the pipelines.
-const TAGS_WIDTH = 168;
+// Status: the badge is 88px ("Needs action" is the widest label),
+// the cell's padding 16px, the header 77px. 128 leaves headroom over
+// the 104px of badge + padding for the editor's SelectTrigger.
+const STATUS_WIDTH = 128;
+// Priority: the header needs 85px; the band word and its dot
+// ("Medium") need 76px. 104 is headroom over the header floor.
+const PRIORITY_WIDTH = 104;
+// Project: the header needs 87px. Content: the prefix chip
+// ("[genesis]", ~62px, never shrinks) + gap + the name ("Genesis
+// Productivity", 131px, measured in the browser) + 16px padding.
+// The longest project name in the dev fixture.
+const PROJECT_WIDTH = 208;
+// Deadline: the header needs 92px; the year form of the date
+// ("Dec 14, 2026") needs ~95px + 16px padding.
+const DEADLINE_WIDTH = 124;
+// Assigned: the header needs 94px; the year form of the date
+// ("Dec 14, 2026") needs ~95px + 16px padding.
+const ASSIGNED_WIDTH = 124;
+// Scheduled: the header needs 106px. The widest realistic form is
+// year + time + duration ("Dec 14, 2026, 9:00 AM · 2h", ~190px)
+// + 16px padding.
+const SCHEDULED_WIDTH = 216;
+// Recurrence: the header needs 99px; the cell shows only the
+// frequency word ("Monthly"), so the header dominates. 112 is
+// headroom over the header floor.
+const RECURRENCE_WIDTH = 112;
+// Tags: the header needs 60px. Content: the longest state chip
+// ("state:plan-approved", ~128px) + gap + one free-form chip at its
+// max-w-24 cap (96px) + 16px padding. The free-form chips cap
+// themselves by design; the column holds the two chips side by
+// side.
+const TAGS_WIDTH = 248;
 
 /**
  * The width of the actions column.
@@ -202,10 +222,24 @@ export const ACTIONS_WIDTH = 46;
  * The least the title column is worth.
  *
  * The title is the flexible column: it takes the width the other
- * columns leave. It has a floor, so a narrow table gives it a
- * scrollbar of its own.
+ * columns leave. It has a floor: the least the title is worth
+ * before the table scrolls sideways instead of squeezing it.
  */
-export const TITLE_MIN_WIDTH = 150;
+export const TITLE_MIN_WIDTH = 200;
+
+/**
+ * The least container width that keeps the task table a table in
+ * auto mode.
+ *
+ * The `md` breakpoint (768px): cards only on phones. Above it the
+ * table stays a table and scrolls inside its frame instead of
+ * swapping to cards, however wide the columns make it. The phone
+ * rule in useViewMode still forces cards below `md` whatever the
+ * choice. This is deliberately decoupled from the scroll floor
+ * (`tableMinWidth`): widening a column must not silently re-introduce
+ * the swap-before-scroll behaviour.
+ */
+export const TASK_CARD_MIN_WIDTH = 768;
 
 /**
  * The width of the table the widths are designed for.
@@ -460,7 +494,7 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
         // over two lines. It shrinks to its cell and its label
         // truncates, so a narrow cell shortens the badge instead of
         // cutting it in half. At the design width the badge shows in
-        // full: it is 88px wide and the cell is 104px wide.
+        // full: it is 88px wide and the cell is 128px wide.
         <StatusBadge tone={statusTone(task.status)} className="max-w-full">
           <span className="min-w-0 flex-1 truncate">{statusLabel(task.status)}</span>
         </StatusBadge>

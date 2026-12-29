@@ -756,11 +756,18 @@ export function useLodgeFocusSession() {
  * The category a session would be saved as.
  *
  * The inference is the API's: the browser asks, the API answers.
+ * The caller passes an `AbortSignal` so a newer label supersedes
+ * the request still in flight: the stale-answer guard on the
+ * display is the second line, the abort is the first.
  */
 export function useInferCategory() {
   return useMutation({
-    mutationFn: (body: CategoryInferBody) =>
-      apiSend<CategoryInferOut>("/productivity/categories/infer", "POST", body),
+    mutationFn: ({ body, signal }: { body: CategoryInferBody; signal?: AbortSignal }) =>
+      apiFetch<CategoryInferOut>("/productivity/categories/infer", {
+        method: "POST",
+        body: JSON.stringify(body),
+        signal,
+      }),
   });
 }
 

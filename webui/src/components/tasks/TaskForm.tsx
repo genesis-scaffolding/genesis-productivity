@@ -22,6 +22,7 @@ import { toDayInput, toLocalInput } from "@/lib/datetime";
 import { priorityBand } from "@/lib/priority";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 
 const FREQUENCIES: RecurrenceFrequency[] = ["daily", "weekly", "monthly", "yearly"];
@@ -175,15 +176,27 @@ export function TaskForm({
 
   // The preview of the recurrence: the rule applied to the anchor
   // date, computed by the API, so the preview and the series cannot
-  // drift.
+  // drift. The rule settles before it is asked: a drag of the
+  // interval or the anchor date asks once, not per step, the way
+  // the search box debounces its filter.
+  const [debouncedFrequency] = useDebouncedValue(frequency, 300);
+  const [debouncedInterval] = useDebouncedValue(interval, 300);
+  const [debouncedAnchor] = useDebouncedValue(anchor, 300);
+  const [debouncedAnchorDate] = useDebouncedValue(anchorDate, 300);
   const preview = useQuery({
-    queryKey: ["recurrences", "preview", frequency, interval, anchor, anchorDate],
+    queryKey: ["recurrences", "preview", debouncedFrequency, debouncedInterval, debouncedAnchor, debouncedAnchorDate],
     queryFn: () =>
       apiFetch<RecurrencePreviewOut>("/productivity/recurrences/preview", {
         method: "POST",
-        body: JSON.stringify({ frequency, interval, anchor, anchor_date: anchorDate, count: 1 }),
+        body: JSON.stringify({
+          frequency: debouncedFrequency,
+          interval: debouncedInterval,
+          anchor: debouncedAnchor,
+          anchor_date: debouncedAnchorDate,
+          count: 1,
+        }),
       }),
-    enabled: recurrent && Boolean(anchorDate),
+    enabled: recurrent && Boolean(debouncedAnchorDate),
     staleTime: 30_000,
   });
 

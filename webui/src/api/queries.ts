@@ -159,7 +159,10 @@ export function useProfileHistory(target: ProfileTarget) {
  * reads them here.
  *
  * The uid is the query key, so a task that is already in the cache is
- * not fetched again.
+ * not fetched again. There is no batch read endpoint: the backend
+ * list has no `uids` filter, so an off-page selection is one
+ * request per uncached uid. That is the accepted shape until the
+ * backend grows a batch read (t-mlt50o F8).
  */
 export function useTasksByIds(uids: string[]) {
   return useQueries({
@@ -180,7 +183,9 @@ export function useTasksByIds(uids: string[]) {
  * cannot see, and it reads them here.
  *
  * The uid is the query key, so a project that is already in the
- * cache is not fetched again.
+ * cache is not fetched again. One request per uncached uid, for
+ * the same reason as the tasks above: no batch read endpoint
+ * exists yet (t-mlt50o F8).
  */
 export function useProjectsByIds(uids: string[]) {
   return useQueries({
@@ -739,8 +744,11 @@ export function useEventList(query: EventListQuery) {
     },
   });
 
+  // The key names the whole window, like the other lists: two
+  // windows with the same start but a different end, page or sort
+  // must not share one cache entry.
   return useQuery({
-    queryKey: queryKeys.events.week(query.start ?? ""),
+    queryKey: queryKeys.events.week(params.toString()),
     queryFn: () => apiFetch<CollectionPage<EventOut>>(`/productivity/events?${params.toString()}`),
     staleTime: 15_000,
   });

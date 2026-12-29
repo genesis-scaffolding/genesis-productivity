@@ -46,6 +46,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import zoneinfo
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -238,6 +239,51 @@ def load_rows(data_dir: Path, start: date, end: date) -> dict[date, DayRow]:
 # ---------------------------------------------------------------------------
 # Etag snapshot
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Collection fetch cache
+# ---------------------------------------------------------------------------
+#
+# The completed time log and the full task list are fetched on every
+# statistics request. The day-row cache above is already keyed on the
+# collection etags, so a cache of the two lists keyed the same way
+# serves the same freshness guarantee: a hit is only valid while
+# ``snapshot_etag`` is unchanged. The etags come from a depth-0
+# PROPFIND, which is orders of magnitude cheaper than a full REPORT
+# plus parse of every file. The cache is process-local and keyed by
+# the caldav facade object; the API caches one facade per subject
+# (``genesis.api.facades``), so one entry per subject is the steady
+# state. When the etags are unavailable (``snapshot_etag`` returns
+# ``""``), the cache is bypassed entirely: the fetch always happens.
+
+_collection_cache: dict[object, tuple[str, list[TimeLogEntry], list[Task]]] = {}
+_collection_cache_lock = threading.Lock()
+
+
+def fetch_collections(caldav: CaldavSource) -> tuple[list[TimeLogEntry], list[Task]]:
+    """Return ``(completed time log, full task list)`` for ``caldav``.
+
+    The result is cached per caldav object while ``snapshot_etag``
+    is unchanged, so repeated reads against unchanged collections
+    pay two PROPFINDs instead of two REPORTs plus a full parse.
+    A caller that mutates a collection through the same facade sees
+    the new data: the write changes the collection etag, which
+    invalidates the entry on the next call. The returned lists are
+    the cached objects; callers must not mutate them.
+    """
+    current = snapshot_etag(caldav)
+    if current:
+        with _collection_cache_lock:
+            hit = _collection_cache.get(caldav)
+            if hit is not None and hit[0] == current:
+                return hit[1], hit[2]
+    entries = caldav.list_time_log()
+    tasks = caldav.list_tasks()
+    if current:
+        with _collection_cache_lock:
+            _collection_cache[caldav] = (current, entries, tasks)
+    return entries, tasks
 
 
 def _collection_etag(caldav: object, name: str) -> str | None:

@@ -26,7 +26,15 @@ from ..entities import (
     TimeLogStatus,
 )
 from ..tz import to_utc_optional
-from .ical import new_uid, now_utc, time_log_from_ical, time_log_to_ical
+from .ical import (
+    calendar_component,
+    new_uid,
+    now_utc,
+    parse_calendar,
+    time_log_from_ical,
+    time_log_to_ical,
+)
+from .listing_cache import cached_list_per_item
 
 if TYPE_CHECKING:
     from icalendar import Component
@@ -131,36 +139,65 @@ def list_time_log(
     if active_only and status is not None:
         raise ValueError("active_only and status are mutually exclusive")
 
-    cal = _get_calendar(facade)
-    searcher = cal.searcher(todo=True, include_completed=True)
-    if task_id is not None:
-        searcher.add_property_filter("X-TASK-ID", task_id, operator="==")
-    if status is not None:
-        searcher.add_property_filter("STATUS", status.value, operator="==")
+    def _fetch() -> list[TimeLogEntry]:
+        cal = _get_calendar(facade)
+        searcher = cal.searcher(todo=True, include_completed=True)
+        if task_id is not None:
+            searcher.add_property_filter("X-TASK-ID", task_id, operator="==")
+        if status is not None:
+            searcher.add_property_filter("STATUS", status.value, operator="==")
 
-    objects = searcher.search()
+        fetched: list[TimeLogEntry] = []
+        for obj in searcher.search():
+            try:
+                component = obj.icalendar_component
+            except NotFoundError:
+                continue
+            if component.name != "VTODO":
+                continue
+            try:
+                fetched.append(time_log_from_ical(component))
+            except Exception:
+                continue
+        return fetched
 
-    entries: list[TimeLogEntry] = []
-    for obj in objects:
-        try:
-            component = obj.icalendar_component
-        except NotFoundError:
-            continue
-        if component.name != "VTODO":
-            continue
-        try:
-            entry = time_log_from_ical(component)
-        except Exception:
-            continue
-        if status is None:
-            if active_only:
-                if entry.status == TimeLogStatus.COMPLETED:
-                    continue
-            elif scope == "completed":
-                # Default semantic: completed historical records only.
-                if entry.status != TimeLogStatus.COMPLETED:
-                    continue
-        entries.append(entry)
+    if task_id is None and status is None:
+        # The unfiltered listing is the whole collection; serve it
+        # from the per-item etag cache (listing_cache) so one write
+        # costs one refetch instead of the whole REPORT plus parse.
+        # Falls back to the whole-collection cache when the depth-1
+        # etag probe is unavailable. The active_only / scope
+        # predicates and the sort below are applied on the copy,
+        # exactly as list_tasks applies its client-side filters
+        # after its cached fetch. Calls with a server-side filter
+        # (task_id, status) bypass the cache.
+        def _load_item(href: str) -> TimeLogEntry | None:
+            response = _get_calendar(facade).client.request(href)
+            if response.status >= 400:
+                return None
+            calendar_doc = parse_calendar(response.raw)
+            if calendar_doc is None:
+                return None
+            component = calendar_component(calendar_doc)
+            if component is None or component.name != "VTODO":
+                return None
+            try:
+                return time_log_from_ical(component)
+            except Exception:
+                return None
+
+        entries = list(
+            cached_list_per_item(facade, facade.TIME_LOG_COLLECTION, _fetch, _load_item)
+        )
+    else:
+        entries = _fetch()
+
+    if status is None:
+        if active_only:
+            entries = [e for e in entries if e.status != TimeLogStatus.COMPLETED]
+        elif scope == "completed":
+            # Default semantic: completed historical records only.
+            entries = [e for e in entries if e.status == TimeLogStatus.COMPLETED]
 
     if sort_by:
         for key in reversed(sort_by):

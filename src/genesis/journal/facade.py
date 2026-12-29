@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import date as date_cls
 from datetime import datetime, timedelta
@@ -234,6 +235,16 @@ class JournalFacade:
     def __init__(self, journal_path: str | Path) -> None:
         self._journal_path = Path(journal_path)
         self._journal_path.mkdir(parents=True, exist_ok=True)
+        # Parse memo: uid -> ((mtime_ns, size), Entry). The listing
+        # re-reads and re-parses every file on every call; the memo
+        # serves the parse while the file's stat fingerprint is
+        # unchanged, the filesystem analogue of the CalDAV listing
+        # cache's etag key. A write through any client changes the
+        # fingerprint, so the next read re-parses. Callers always
+        # get a copy, so mutating a returned entry cannot corrupt
+        # the memo.
+        self._parse_cache: dict[str, tuple[tuple[int, int], Entry]] = {}
+        self._parse_cache_lock = threading.Lock()
 
     def _entry_path(self, uid: str) -> Path:
         return self._journal_path / f"{uid}.md"
@@ -247,12 +258,20 @@ class JournalFacade:
         the list.
         """
         path = self._entry_path(uid)
-        if not path.exists():
+        try:
+            stat = path.stat()
+        except OSError:
+            with self._parse_cache_lock:
+                self._parse_cache.pop(uid, None)
             return None
+        fingerprint = (stat.st_mtime_ns, stat.st_size)
+        with self._parse_cache_lock:
+            cached = self._parse_cache.get(uid)
+            if cached is not None and cached[0] == fingerprint:
+                return cached[1].model_copy()
         try:
             raw = path.read_text()
             meta, body = _parse(raw)
-            stat = path.stat()
             type_str = meta.get("type")
             date_value = meta.get("date")
             # PyYAML parses an unquoted ISO date as a `datetime.date`,
@@ -279,7 +298,7 @@ class JournalFacade:
                 # ``None`` until :meth:`repair_reference_dates`
                 # brings them up to date.
                 entry_ref = entry_date if entry_type == EntryType.DAILY else None
-            return Entry(
+            entry = Entry(
                 uid=uid,
                 date=entry_date,
                 reference_date=entry_ref,
@@ -291,7 +310,12 @@ class JournalFacade:
                 modified=to_utc(datetime.fromtimestamp(stat.st_mtime)),
             )
         except (ValueError, KeyError, OSError, TypeError):
+            with self._parse_cache_lock:
+                self._parse_cache.pop(uid, None)
             return None
+        with self._parse_cache_lock:
+            self._parse_cache[uid] = (fingerprint, entry)
+        return entry.model_copy()
 
     def save_entry(self, entry: Entry) -> None:
         """Save an entry by UID.
@@ -347,6 +371,8 @@ class JournalFacade:
         if entry.task_id:
             meta["task-id"] = entry.task_id
         path.write_text(_serialize(meta, entry.content))
+        with self._parse_cache_lock:
+            self._parse_cache.pop(entry.uid, None)
 
     def delete_entry(self, uid: str) -> bool:
         """Delete the entry for the given UID. Returns True if removed."""
@@ -354,6 +380,8 @@ class JournalFacade:
         if not path.exists():
             return False
         path.unlink()
+        with self._parse_cache_lock:
+            self._parse_cache.pop(uid, None)
         return True
 
     def list_entries(self, task_id: str | None = None) -> list[Entry]:

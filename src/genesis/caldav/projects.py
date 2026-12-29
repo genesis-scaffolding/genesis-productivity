@@ -22,7 +22,16 @@ from ..entities import (
     TaskStatus,
     TaskUpdate,
 )
-from .ical import new_uid, now_utc, project_from_ical, project_to_ical, tags_to_ical
+from .ical import (
+    calendar_component,
+    new_uid,
+    now_utc,
+    parse_calendar,
+    project_from_ical,
+    project_to_ical,
+    tags_to_ical,
+)
+from .listing_cache import cached_list_per_item
 
 if TYPE_CHECKING:
     from icalendar import Component
@@ -131,32 +140,62 @@ def list_projects(
 
     DESCRIPTION substring search is not exposed; see list_events.
     """
-    cal = _get_calendar(facade)
-    searcher = cal.searcher(
-        todo=True,
-        include_completed=True,
-    )
-    if status is not None:
-        searcher.add_property_filter("STATUS", status.value, operator="==")
-    if search:
-        searcher.add_property_filter("SUMMARY", search, operator="contains")
-    if tag:
-        searcher.add_property_filter("X-TAGS", tag, operator="contains")
+    def _fetch() -> list[Project]:
+        cal = _get_calendar(facade)
+        searcher = cal.searcher(
+            todo=True,
+            include_completed=True,
+        )
+        if status is not None:
+            searcher.add_property_filter("STATUS", status.value, operator="==")
+        if search:
+            searcher.add_property_filter("SUMMARY", search, operator="contains")
+        if tag:
+            searcher.add_property_filter("X-TAGS", tag, operator="contains")
 
-    objects = searcher.search()
+        fetched: list[Project] = []
+        for obj in searcher.search():
+            try:
+                component = obj.icalendar_component
+            except NotFoundError:
+                continue
+            if component.name != "VTODO":
+                continue
+            try:
+                fetched.append(project_from_ical(component))
+            except Exception:
+                continue
+        return fetched
 
-    projects: list[Project] = []
-    for obj in objects:
-        try:
-            component = obj.icalendar_component
-        except NotFoundError:
-            continue
-        if component.name != "VTODO":
-            continue
-        try:
-            projects.append(project_from_ical(component))
-        except Exception:
-            continue
+    if status is None and not search and not tag and is_backlog is None and backlog_type is None:
+        # The unfiltered listing is the whole collection; serve it
+        # from the per-item etag cache (listing_cache) so one write
+        # costs one refetch instead of the whole REPORT plus parse.
+        # Falls back to the whole-collection cache when the depth-1
+        # etag probe is unavailable. The sort below runs on the copy,
+        # exactly as list_tasks applies its client-side filters after
+        # its cached fetch. Any call with a filter of any kind
+        # bypasses the cache.
+        def _load_item(href: str) -> Project | None:
+            response = _get_calendar(facade).client.request(href)
+            if response.status >= 400:
+                return None
+            calendar_doc = parse_calendar(response.raw)
+            if calendar_doc is None:
+                return None
+            component = calendar_component(calendar_doc)
+            if component is None or component.name != "VTODO":
+                return None
+            try:
+                return project_from_ical(component)
+            except Exception:
+                return None
+
+        projects = list(
+            cached_list_per_item(facade, facade.PROJECTS_COLLECTION, _fetch, _load_item)
+        )
+    else:
+        projects = _fetch()
 
     if tag:
         projects = [p for p in projects if tag in p.tags]

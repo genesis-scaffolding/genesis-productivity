@@ -783,7 +783,7 @@ export function useUpdateTimeLogEntry() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: TimeLogEntryUpdateBody }) =>
       apiSend<TimeLogEntryOut>(`/productivity/time_log/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (entry, variables) => {
+    onSuccess: (entry) => {
       // The answer is the entry after the patch, so the detail is
       // written with it instead of being refetched. The lists are
       // invalidated: the patch may have moved the entry between

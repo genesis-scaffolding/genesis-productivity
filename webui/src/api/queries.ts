@@ -44,11 +44,12 @@ export type { HealthResponse } from "./types";
  * can call it before it knows which API version the backend speaks, and
  * the vite dev proxy forwards it unchanged.
  */
-export function useHealth() {
+export function useHealth(enabled = true) {
   return useQuery({
     queryKey: queryKeys.health,
     queryFn: () => apiFetchUnversioned<HealthResponse>("/health"),
     refetchInterval: 30_000,
+    enabled,
     staleTime: 10_000,
   });
 }
@@ -269,6 +270,11 @@ export function patchTaskInCache(client: QueryClient, uid: string, patched: Task
   }
 }
 
+/** The options of a list hook: `enabled` gates the fetch. */
+export interface ListHookOptions {
+  enabled?: boolean;
+}
+
 /** The query of the task list: the filters, the sort and the page. */
 export interface TaskListQuery {
   /** The page size. */
@@ -318,7 +324,7 @@ export interface TaskListQuery {
  * The list is server-driven: the filters, the sort and the page are
  * applied by the API, never in the browser (ADR-038, convention Q).
  */
-export function useTaskList(query: TaskListQuery) {
+export function useTaskList(query: TaskListQuery, options?: ListHookOptions) {
   const params = buildCollectionQuery({
     limit: query.limit,
     offset: query.offset,
@@ -354,6 +360,7 @@ export function useTaskList(query: TaskListQuery) {
   return useQuery({
     queryKey: queryKeys.tasks.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
+    enabled: options?.enabled ?? true,
     staleTime: 15_000,
   });
 }
@@ -423,10 +430,11 @@ export function useProjectEvents(uid: string | undefined) {
 }
 
 /** Every project. The project column and the project filter need them. */
-export function useProjects() {
+export function useProjects(options?: ListHookOptions) {
   return useQuery({
     queryKey: queryKeys.projects.list({ limit: 500 }),
     queryFn: () => apiFetch<CollectionPage<ProjectOut>>("/productivity/projects?limit=500"),
+    enabled: options?.enabled ?? true,
     staleTime: 30_000,
   });
 }
@@ -489,7 +497,7 @@ export function useProjectSummary(uid: string | undefined) {
  *
  * The entry is `null` when the period has no entry yet.
  */
-export function useJournalPeriod(type: string, date?: string) {
+export function useJournalPeriod(type: string, date?: string, options?: { enabled?: boolean }) {
   const day = date ?? "";
   return useQuery({
     queryKey: queryKeys.journals.period(type, day),
@@ -500,6 +508,7 @@ export function useJournalPeriod(type: string, date?: string) {
       const query = date ? `?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}` : `?type=${encodeURIComponent(type)}`;
       return apiFetch<JournalPeriodOut>(`/productivity/journals/period${query}`);
     },
+    enabled: options?.enabled ?? true,
     staleTime: 30_000,
   });
 }

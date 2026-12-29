@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Brain, ClipboardList, Coffee, Dumbbell, Moon, Play, Timer, Zap } from "lucide-react";
+import { ClipboardList, Play } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { useStartFocusSession } from "@/api/mutations";
@@ -21,29 +21,10 @@ import { PageHeader } from "@/components/PageHeader";
 import { StatStrip } from "@/components/StatStrip";
 import { focusBackgroundUrl, focusMusicAutoplay, focusMusicTrack, type TimeLogCategory } from "@/lib/focus";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
-import {
-  focusDurations,
-  quickStartBody,
-  quickStarts,
-  type QuickStart,
-} from "@/lib/focus-quick-starts";
+import { SessionTypeIcon } from "@/components/session-types/SessionTypeIcon";
+import { focusDurations } from "@/lib/focus-quick-starts";
+import { sessionTypeBody, sessionTypeCatalogue, type SessionType } from "@/lib/session-types";
 import { useToast } from "@/providers/toast-provider";
-
-/**
- * The icons of the quick starts.
- *
- * They are decoration, so they stay with the surface that draws
- * them; the behaviour they stand for is the shared list
- * (`lib/focus-quick-starts`).
- */
-const QUICK_START_ICONS: Record<string, React.ReactNode> = {
-  work: <Brain aria-hidden="true" className="size-4" />,
-  "short-break": <Coffee aria-hidden="true" className="size-4" />,
-  "long-break": <Timer aria-hidden="true" className="size-4" />,
-  workout: <Dumbbell aria-hidden="true" className="size-4" />,
-  play: <Zap aria-hidden="true" className="size-4" />,
-  sleep: <Moon aria-hidden="true" className="size-4" />,
-};
 
 /** The focus time and its sessions: the deep work of the day. */
 const FOCUS_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["work", "learning", "personal"];
@@ -78,6 +59,15 @@ export function Focus() {
   // The document is the authority; the built-in length is the safety
   // net for a document that has not arrived yet.
   const durations = focusDurations(config.data?.fields ?? []);
+  // The session types list in the document: the account's own types.
+  const sessionTypesField = (config.data?.fields ?? []).find(
+    (field) => field.path === "session_types.items",
+  );
+  const storedSessionTypes =
+    typeof sessionTypesField?.stored === "string" ? sessionTypesField.stored : null;
+  // The catalogue: the six built-ins plus the account's own, in that
+  // order. The start menu lists the catalogue (ADR-056).
+  const catalogue = sessionTypeCatalogue(durations, storedSessionTypes);
 
   // The session whose task may be completed. The prompt lives here,
   // not in the card of the session: stopping the session unmounts the
@@ -195,10 +185,10 @@ export function Focus() {
     closeStartDialog();
   }
 
-  async function startQuickStart(item: QuickStart) {
+  async function startSessionType(type: SessionType) {
     try {
-      await start.mutateAsync(quickStartBody(item));
-      toast.push(`${item.label} started.`, "success");
+      await start.mutateAsync(sessionTypeBody(type));
+      toast.push(`${type.label} started.`, "success");
       // The notification permission is asked once, from this gesture
       // (ADR-054): the moment the notifications are about.
       const ask = askNotificationPermissionOnce();
@@ -216,16 +206,17 @@ export function Focus() {
     }
   }
 
-  // The start menu: the quick starts start right away, each with
-  // its own label and category. The custom session is the last item:
-  // it opens the dialog that takes the detail the quick starts do
-  // not ask for.
+  // The start menu: the catalogue, the six built-ins and the
+  // account's own types, each with its icon. A type starts right
+  // away, with the request the built-ins send. The custom session is
+  // the last item: it opens the dialog that takes the detail the
+  // catalogue's entries do not ask for.
   const menuItems: MenuButtonItem[] = [
-    ...quickStarts(durations).map((item) => ({
-      id: item.id,
-      label: item.display_label,
-      icon: QUICK_START_ICONS[item.id],
-      onSelect: () => void startQuickStart(item),
+    ...catalogue.map((type) => ({
+      id: type.id,
+      label: type.displayLabel,
+      icon: <SessionTypeIcon name={type.icon} />,
+      onSelect: () => void startSessionType(type),
     })),
     {
       id: "custom",

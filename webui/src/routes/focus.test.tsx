@@ -357,6 +357,101 @@ describe("the focus page", () => {
   });
 
   /**
+   * The account's own session types (ADR-056).
+   *
+   * The start menu lists the catalogue: the six built-ins plus the
+   * account's own. A type starts a session with the request the
+   * built-ins send, the label, the mode, the duration and the
+   * category of the type.
+   */
+  it("lists the account's own session types in the start menu", async () => {
+    const stored = JSON.stringify([
+      {
+        id: "custom-reading-books",
+        label: "Reading books",
+        mode: "countdown",
+        duration_minutes: 30,
+        category: "learning",
+        icon: "book-open",
+      },
+    ]);
+    stubFetch([], [
+      {
+        path: "session_types.items",
+        section: "session_types",
+        key: "items",
+        label: "Session types",
+        type: "string",
+        value: stored,
+        stored,
+        source: "yaml",
+        env_var: null,
+        clearable: true,
+        readonly: false,
+      },
+    ]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    // The account's own type is in the menu, after the built-ins.
+    expect(await screen.findByRole("menuitem", { name: "Start reading books" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Start work" })).toBeInTheDocument();
+  });
+
+  it("starts the account's own type with the type's own body", async () => {
+    const stored = JSON.stringify([
+      {
+        id: "custom-reading-books",
+        label: "Reading books",
+        mode: "countdown",
+        duration_minutes: 30,
+        category: "learning",
+        icon: "book-open",
+      },
+    ]);
+    const calls = stubFetch([], [
+      {
+        path: "session_types.items",
+        section: "session_types",
+        key: "items",
+        label: "Session types",
+        type: "string",
+        value: stored,
+        stored,
+        source: "yaml",
+        env_var: null,
+        clearable: true,
+        readonly: false,
+      },
+    ]);
+    const user = userEvent.setup();
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start session/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Start reading books" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log") && call.body);
+      expect(started).toBeDefined();
+      expect(started?.body).toMatchObject({
+        label: "Reading books",
+        mode: "countdown",
+        duration_minutes: 30,
+        category: "learning",
+      });
+    });
+  });
+
+  /**
    * The completion prompt.
    *
    * The prompt is asked after a session that was aligned to a task has

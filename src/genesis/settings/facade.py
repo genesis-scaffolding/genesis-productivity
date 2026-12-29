@@ -23,6 +23,7 @@ Reached via ``Facade.settings`` on the parent
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable, Mapping
@@ -147,6 +148,62 @@ The backend checks the shape of an id, not its name: the names are
 the frontend's (ADR-055).
 """
 
+SESSION_TYPES_SECTION = "session_types"
+"""The section of the session types in the configuration file."""
+
+SESSION_TYPES_ITEMS_KEY = "items"
+"""The key of the session types list in the ``session_types`` section."""
+
+SESSION_TYPES_ITEMS_PATH = "session_types.items"
+"""The path of the session types list in the document."""
+
+MAX_SESSION_TYPES = 20
+"""How many session types an account may hold.
+
+The cap is the number of definitions an account holds, not the
+number of pills the tray shows: the quick action list keeps its own
+cap of seven (ADR-055, ADR-056).
+"""
+
+SESSION_TYPE_ID_PREFIX = "custom-"
+"""The prefix of the id of a session type the account defined.
+
+The built-in types keep their own ids; the account's own are names
+under this prefix, so the two namespaces cannot collide (ADR-056).
+"""
+
+SESSION_TYPE_ID_PATTERN = re.compile(r"^[a-z0-9_-]+$")
+"""The shape of one session type id.
+
+The same pattern the quick action ids use: the backend checks the
+shape of an id, not its meaning (ADR-056).
+"""
+
+SESSION_TYPE_ICON_PATTERN = re.compile(r"^[a-z0-9-]+$")
+"""The shape of one session type icon name.
+
+The icon is a name in the frontend's declared catalogue; the backend
+checks only its shape.
+"""
+
+SESSION_TYPE_KEYS: frozenset[str] = frozenset({"id", "label", "mode", "duration_minutes", "category", "icon"})
+"""The keys one session type holds, exactly.
+
+An item with a key outside this set, or missing one of them, is
+refused: the shape is closed, so the file holds one shape for the
+same list.
+"""
+
+SESSION_TYPE_MODES: frozenset[str] = frozenset({"countdown", "countup"})
+"""The modes a session type may have.
+
+The same two the session request takes: a countdown carries a
+length, a count-up carries none.
+"""
+
+SESSION_TYPE_LABEL_MAX_LENGTH = 64
+"""The longest label a session type may carry."""
+
 
 class ConfigFieldError(ValueError):
     """Raised when a patch names an unknown field or an invalid value.
@@ -175,6 +232,100 @@ def _validate_quick_action_items(path: str, value: str) -> str:
     if len(items) > MAX_QUICK_ACTION_ITEMS:
         raise ConfigFieldError(f"{path} holds at most {MAX_QUICK_ACTION_ITEMS} items")
     return ",".join(items)
+
+
+def _validate_session_type(path: str, index: int, item: Any) -> dict[str, Any]:
+    """Return one session type in its canonical shape, or refuse it.
+
+    The item is one object of the JSON array. It holds exactly the
+    six keys of the model (ADR-056): an item with a key outside the
+    set, or missing one of them, is refused.
+    """
+    if not isinstance(item, dict):
+        raise ConfigFieldError(f"{path}[{index}] must be an object")
+    if set(item.keys()) != set(SESSION_TYPE_KEYS):
+        raise ConfigFieldError(
+            f"{path}[{index}] holds exactly the keys id, label, mode, duration_minutes, category, icon"
+        )
+
+    type_id = item["id"]
+    if not isinstance(type_id, str) or not SESSION_TYPE_ID_PATTERN.match(type_id):
+        raise ConfigFieldError(f"{path}[{index}] holds an id of lower case names only (letters, digits, - and _)")
+    if not type_id.startswith(SESSION_TYPE_ID_PREFIX):
+        raise ConfigFieldError(
+            f"{path}[{index}] holds an id of the account's own types only (the prefix {SESSION_TYPE_ID_PREFIX!r})"
+        )
+
+    label = item["label"]
+    if not isinstance(label, str) or not label.strip() or len(label) > SESSION_TYPE_LABEL_MAX_LENGTH:
+        raise ConfigFieldError(
+            f"{path}[{index}] holds a label that is a non-empty string of at most "
+            f"{SESSION_TYPE_LABEL_MAX_LENGTH} characters"
+        )
+
+    mode = item["mode"]
+    if not isinstance(mode, str) or mode not in SESSION_TYPE_MODES:
+        raise ConfigFieldError(f"{path}[{index}] holds a mode of countdown or countup only")
+
+    duration = item["duration_minutes"]
+    if mode == "countup":
+        if duration is not None:
+            raise ConfigFieldError(f"{path}[{index}] holds a count-up, which carries no duration")
+    else:
+        if (
+            isinstance(duration, bool)
+            or not isinstance(duration, int)
+            or not (MIN_FOCUS_DURATION_MINUTES <= duration <= MAX_FOCUS_DURATION_MINUTES)
+        ):
+            raise ConfigFieldError(
+                f"{path}[{index}] holds a countdown, whose duration is a whole number of minutes between "
+                f"{MIN_FOCUS_DURATION_MINUTES} and {MAX_FOCUS_DURATION_MINUTES}"
+            )
+
+    category = item["category"]
+    if not isinstance(category, str) or category not in {entry.value for entry in TimeLogCategory}:
+        raise ConfigFieldError(f"{path}[{index}] holds a category outside the session categories")
+
+    icon = item["icon"]
+    if not isinstance(icon, str) or not SESSION_TYPE_ICON_PATTERN.match(icon):
+        raise ConfigFieldError(f"{path}[{index}] holds an icon name of lower case letters, digits and - only")
+
+    return {
+        "id": type_id,
+        "label": label.strip(),
+        "mode": mode,
+        "duration_minutes": duration,
+        "category": category,
+        "icon": icon,
+    }
+
+
+def _validate_session_types_items(path: str, value: str) -> str:
+    """Return the session types list, or refuse it.
+
+    The list is one string holding a JSON array, one object per type
+    (ADR-056). The backend owns the shape of the items and the cap;
+    the icon catalogue is the frontend's, so an icon the frontend
+    does not know is not refused here, only its shape.
+
+    An empty value is a valid list: it is the account with no types
+    of its own yet.
+    """
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise ConfigFieldError(f"{path} must be a JSON array of session types") from error
+    if not isinstance(parsed, list):
+        raise ConfigFieldError(f"{path} must be a JSON array of session types")
+    if len(parsed) > MAX_SESSION_TYPES:
+        raise ConfigFieldError(f"{path} holds at most {MAX_SESSION_TYPES} types")
+    items = [_validate_session_type(path, index, item) for index, item in enumerate(parsed)]
+    ids = [item["id"] for item in items]
+    if len(set(ids)) != len(ids):
+        raise ConfigFieldError(f"{path} holds duplicate ids")
+    # The canonical JSON is written back: the file holds one shape
+    # for the same list, whatever order or spacing it arrived in.
+    return json.dumps(items, separators=(",", ":"))
 
 
 def _validated(validator: Callable[[str], str], value: str) -> str:
@@ -602,7 +753,32 @@ _FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH] = {
     ),
 }
 
-SECTIONS: tuple[str, ...] = ("ntfy", "recurrence", "game", "onboarding", "focus", QUICK_ACTIONS_SECTION)
+# The session types the account defined itself (ADR-056). The list is
+# one string holding a JSON array, one object per type. The icon
+# catalogue is the frontend's, so the backend holds no copy of it;
+# it checks the shape of the items and the cap.
+_FIELD_SPECS[SESSION_TYPES_ITEMS_PATH] = {
+    "section": SESSION_TYPES_SECTION,
+    "key": SESSION_TYPES_ITEMS_KEY,
+    "label": "Session types",
+    "type": "string",
+    "env_var": None,
+    "clearable": True,
+    "help": (
+        "The session types the account defined itself, as a JSON array. Unset means the "
+        "account has no types of its own yet."
+    ),
+}
+
+SECTIONS: tuple[str, ...] = (
+    "ntfy",
+    "recurrence",
+    "game",
+    "onboarding",
+    "focus",
+    QUICK_ACTIONS_SECTION,
+    SESSION_TYPES_SECTION,
+)
 """The sections the configuration document carries."""
 
 
@@ -780,6 +956,9 @@ class SettingsFacade:
         stored_quick_actions = raw.get(QUICK_ACTIONS_SECTION) or {}
         if not isinstance(stored_quick_actions, dict):
             stored_quick_actions = {}
+        stored_session_types = raw.get(SESSION_TYPES_SECTION) or {}
+        if not isinstance(stored_session_types, dict):
+            stored_session_types = {}
 
         decision = self.onboarding_decision()
         stored_onboarding = raw.get("onboarding") or {}
@@ -810,6 +989,7 @@ class SettingsFacade:
             DEFAULT_LONG_BREAK_MINUTES,
         )
         quick_action_items, quick_action_items_source = self._quick_action_items(stored_quick_actions)
+        session_type_items, session_type_items_source = self._session_types_items(stored_session_types)
 
         values: dict[str, ConfigField] = {
             "focus.pomodoro_minutes": ConfigField(
@@ -1027,6 +1207,19 @@ class SettingsFacade:
                 clearable=True,
                 help=str(_FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH]["help"]),
             ),
+            "session_types.items": ConfigField(
+                path=SESSION_TYPES_ITEMS_PATH,
+                section=SESSION_TYPES_SECTION,
+                key=SESSION_TYPES_ITEMS_KEY,
+                label="Session types",
+                type="string",
+                value=session_type_items,
+                stored=stored_session_types.get(SESSION_TYPES_ITEMS_KEY),
+                source=session_type_items_source,
+                env_var=None,
+                clearable=True,
+                help=str(_FIELD_SPECS[SESSION_TYPES_ITEMS_PATH]["help"]),
+            ),
         }
         # The category backgrounds and the category tracks, one field
         # each, generated from the enum of categories (ADR-045,
@@ -1232,6 +1425,25 @@ class SettingsFacade:
         return value, ConfigSource.YAML
 
     @staticmethod
+    def _session_types_items(stored_session_types: Mapping[str, Any]) -> tuple[str, ConfigSource]:
+        """Return the session types list and the layer it came from.
+
+        The list is one string holding a JSON array (ADR-056). There
+        is no environment override: the types are the account's own
+        definitions.
+
+        The key's presence tells "unset" from "no types yet": an
+        absent key is the account that has said nothing, and a stored
+        empty string is the account with no types of its own.
+        """
+        if SESSION_TYPES_ITEMS_KEY not in stored_session_types:
+            return "", ConfigSource.DEFAULT
+        value = stored_session_types[SESSION_TYPES_ITEMS_KEY]
+        if not isinstance(value, str):
+            return "", ConfigSource.YAML
+        return value, ConfigSource.YAML
+
+    @staticmethod
     def _recurrence_count(stored_recurrence: Mapping[str, Any]) -> tuple[int, ConfigSource]:
         """Return the effective recurrence count and its layer."""
         env_count = os.environ.get(RECURRENCE_COUNT_ENV_VAR)
@@ -1325,6 +1537,8 @@ class SettingsFacade:
                 return _validated(validate_ntfy_topic, value)
             if path == QUICK_ACTIONS_ITEMS_PATH:
                 return _validate_quick_action_items(path, value)
+            if path == SESSION_TYPES_ITEMS_PATH:
+                return _validate_session_types_items(path, value)
             return value
         if kind == "background":
             if not isinstance(value, str):

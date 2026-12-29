@@ -84,6 +84,13 @@ export interface ListTableProps<T> {
   onEditError?: (message: string) => void;
   /** The room the list needs under it, for a bar fixed to the bottom. */
   bottomRoom?: string;
+  /**
+   * The list has a pager.
+   *
+   * A settings section has one page, so it says `pager={false}` and
+   * the pager is not drawn. The default is `true`.
+   */
+  pager?: boolean;
 }
 
 /**
@@ -115,6 +122,7 @@ export function ListTable<T>({
   density = "comfortable",
   onEditError,
   bottomRoom = "",
+  pager = true,
 }: ListTableProps<T>) {
   // The sort and the group are the list's state: the controls report
   // a change, and the table draws the rows the state says.
@@ -191,6 +199,7 @@ export function ListTable<T>({
         caption={caption}
         emptyState={emptyState}
         onEditError={onEditError}
+        pager={pager}
       />
     </div>
   );

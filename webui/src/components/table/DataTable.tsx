@@ -350,6 +350,15 @@ export interface DataTableProps<T> {
   caption?: string;
   /** A refused edit. The caller shows it. */
   onEditError?: (message: string) => void;
+  /**
+   * The list has a pager.
+   *
+   * A settings section has one page: "6 of 6 / Page 1 of 1" is noise
+   * there, so the section says `pager={false}` and the pager is not
+   * drawn. The default is `true`: every list that has a pager keeps
+   * it.
+   */
+  pager?: boolean;
 }
 
 const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
@@ -573,6 +582,7 @@ export function DataTable<T>({
   view = "table",
   cardsPerRow = 2,
   groupBy,
+  pager = true,
 }: DataTableProps<T>) {
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -1297,16 +1307,20 @@ export function DataTable<T>({
         )
       ) : null}
 
-      {/* The pager. */}
-      <TablePagination
-        page={page}
-        pageSize={pageSize}
-        total={total}
-        shown={displayRows.length}
-        loading={loading}
-        onPageChange={onPageChange}
-        onLoadMore={handleLoadMore}
-      />
+      {/* The pager. A list that has none (a settings section) draws
+          no pager: there is one page, and a pager that says "Page 1
+          of 1" is noise. */}
+      {pager ? (
+        <TablePagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          shown={displayRows.length}
+          loading={loading}
+          onPageChange={onPageChange}
+          onLoadMore={handleLoadMore}
+        />
+      ) : null}
     </div>
   );
 }

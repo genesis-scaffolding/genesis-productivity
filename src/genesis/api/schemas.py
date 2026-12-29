@@ -1616,3 +1616,4 @@ class UserConfigPatch(BaseModel):
     onboarding: dict[str, Any] | None = None
     focus: dict[str, Any] | None = None
     quick_actions: dict[str, Any] | None = None
+    session_types: dict[str, Any] | None = None

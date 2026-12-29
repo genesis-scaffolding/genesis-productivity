@@ -415,9 +415,14 @@ const CELL_WRAP = "whitespace-normal break-words";
  * The hover colour is the tint composited over the canvas: the row
  * is painted with a half-transparent tint, and a pinned cell with the
  * same half-transparent tint lets the column under it show through.
+ *
+ * transition-colors makes the pinned cell ease over the same 150ms
+ * as the row: without it the row's background fades in while the
+ * pinned cells snap, and the two halves of one row land at
+ * different times.
  */
 const CELL_STICKY =
-  "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
+  "bg-canvas transition-colors group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
 
 /**
  * The classes of the table's selection checkbox.

@@ -383,8 +383,10 @@ export function Dashboard() {
     [selectedIds, visibleIds],
   );
 
-  // Every project, for the bar's project action.
-  const allProjectsQuery = useProjects();
+  // Every project, for the bar's project action. The fetch waits
+  // for a selection: the bar is only drawn when one exists, and
+  // the three tables ask for the same key on their own.
+  const allProjectsQuery = useProjects({ enabled: selectedIds.size > 0 });
   const allProjects = useMemo(() => allProjectsQuery.data?.items ?? [], [allProjectsQuery.data]);
 
   // The bar is fixed to the bottom of the screen, so the page needs

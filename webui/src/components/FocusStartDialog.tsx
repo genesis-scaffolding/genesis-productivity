@@ -111,13 +111,18 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const [category, setCategory] = useState<SessionCategoryValue>(AUTO_CATEGORY);
 
   // The open tasks are the alignment targets: a closed task is not
-  // useful to align a new session to.
-  const tasks = useTaskList({
-    limit: 50,
-    offset: 0,
-    sort: [{ field: "assigned_date", direction: "asc" }],
-    status: ["needs-action", "in-progress"],
-  });
+  // useful to align a new session to. The fetch waits for the
+  // dialog to open: mounted on the focus page, this must not ask
+  // for the list on every visit.
+  const tasks = useTaskList(
+    {
+      limit: 50,
+      offset: 0,
+      sort: [{ field: "assigned_date", direction: "asc" }],
+      status: ["needs-action", "in-progress"],
+    },
+    { enabled: open },
+  );
 
   const openTasks = useMemo(() => tasks.data?.items ?? [], [tasks.data]);
 
@@ -125,7 +130,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   // own, because it may be a closed task: the alignment targets of
   // the dropdown are the open ones, but the caller's task is always
   // a valid target.
-  const preset = useTask(taskId ?? undefined);
+  const preset = useTask(open ? (taskId ?? undefined) : undefined);
   const presetTask = preset.data ?? null;
 
   const taskOptions = useMemo(() => {

@@ -354,7 +354,7 @@ export function useTaskList(query: TaskListQuery) {
   return useQuery({
     queryKey: queryKeys.tasks.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 15_000,
   });
 }
 
@@ -383,6 +383,7 @@ export function useTask(uid: string | undefined) {
     queryKey: queryKeys.tasks.detail(uid ?? ""),
     queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -400,6 +401,7 @@ export function useTaskEvents(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -416,6 +418,7 @@ export function useProjectEvents(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -461,7 +464,7 @@ export function useProjectList(query: ProjectListQuery) {
   return useQuery({
     queryKey: queryKeys.projects.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<ProjectOut>>(`/productivity/projects?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -477,6 +480,7 @@ export function useProjectSummary(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ProjectSummaryOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/summary`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -538,7 +542,7 @@ export function useJournalList(query: JournalListQuery) {
   return useQuery({
     queryKey: queryKeys.journals.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<JournalEntryOut>>(`/productivity/journals?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -548,6 +552,7 @@ export function useJournal(uid: string | undefined) {
     queryKey: queryKeys.journals.detail(uid ?? ""),
     queryFn: () => apiFetch<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -560,6 +565,7 @@ export function useJournalsForTask(taskId: string | undefined) {
         `/productivity/journals?task_id=${encodeURIComponent(taskId ?? "")}&limit=50`,
       ),
     enabled: Boolean(taskId),
+    staleTime: 30_000,
   });
 }
 
@@ -608,6 +614,7 @@ export function useRecurrenceSeries(uid: string | undefined) {
     queryKey: queryKeys.series.detail(uid ?? ""),
     queryFn: () => apiFetch<RecurrenceSeriesOut>(`/productivity/recurrences/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -726,7 +733,7 @@ export function useEventList(query: EventListQuery) {
   return useQuery({
     queryKey: queryKeys.events.week(query.start ?? ""),
     queryFn: () => apiFetch<CollectionPage<EventOut>>(`/productivity/events?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 15_000,
   });
 }
 
@@ -760,7 +767,7 @@ export function useContactList(query: ContactListQuery) {
   return useQuery({
     queryKey: queryKeys.contacts.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<ContactOut>>(`/productivity/contacts?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -770,5 +777,6 @@ export function useContact(uid: string | undefined) {
     queryKey: queryKeys.contacts.detail(uid ?? ""),
     queryFn: () => apiFetch<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }

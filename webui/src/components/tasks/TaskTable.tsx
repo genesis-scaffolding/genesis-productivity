@@ -27,7 +27,7 @@ import {
   TaskConditions,
   TaskFilterPanel,
 } from "./TaskFilterPanel";
-import { buildTaskColumns } from "./task-columns";
+import { buildTaskColumns, TASK_CARD_MIN_WIDTH } from "./task-columns";
 import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
@@ -552,6 +552,7 @@ export function TaskTable({
     <>
       <ListTable<TaskOut>
         columns={allColumns}
+        cardMinWidth={TASK_CARD_MIN_WIDTH}
         rows={rows}
         getRowId={(task) => task.uid}
         // The selection's label is the task's name: "Select

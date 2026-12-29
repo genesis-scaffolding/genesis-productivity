@@ -8,6 +8,15 @@ export type { ViewMode };
 export interface ViewModeOptions {
   /** The choice the reader made. `auto` lets the room decide. */
   choice: ViewChoice;
+  /**
+   * The width the table needs to be drawn as a table in auto mode.
+   *
+   * This is the card threshold, not the scroll floor: a table that
+   * does not fit its container scrolls inside its frame, and the
+   * threshold only decides when the cards take over. Absent, the
+   * table falls back to `minWidth`.
+   */
+  cardMinWidth?: number;
   /** The width the table needs to be drawn as a table. */
   minWidth: number;
 }
@@ -26,18 +35,21 @@ export interface ViewModeState {
  * list has.
  *
  * **The room is measured, not guessed.** The list is drawn as a table
- * when the container is at least as wide as the table's own minimum
- * width, and as cards when it is not. A list with three columns
- * therefore becomes a table on a much narrower screen than a list
- * with nine, and a sidebar that collapses gives the list the room it
- * was waiting for.
+ * when the container is at least as wide as the card threshold
+ * (`cardMinWidth`, defaulting to the table's own minimum width), and
+ * as cards when it is not. A table that does not fit its container
+ * scrolls inside its frame: the threshold is not the scroll floor.
+ * A list with three columns therefore becomes a table on a much
+ * narrower screen than a list with nine, and a sidebar that
+ * collapses gives the list the room it was waiting for.
  *
  * The width is read before the browser paints, so the first frame is
  * already the right one. The reader of the width only writes a new
  * answer when the answer changes, so a dragged window edge does not
  * re-render the list on every pixel.
  */
-export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeState {
+export function useViewMode({ choice, cardMinWidth, minWidth }: ViewModeOptions): ViewModeState {
+  const threshold = cardMinWidth ?? minWidth;
   const containerRef = useRef<HTMLDivElement>(null);
   // The list is a table until the room says otherwise. The width is
   // read before the browser paints, so the first frame is already the
@@ -59,8 +71,8 @@ export function useViewMode({ choice, minWidth }: ViewModeOptions): ViewModeStat
     // hidden, or the browser has not drawn it yet. The last answer
     // stands.
     if (width === 0) return;
-    setFits(width >= minWidth);
-  }, [minWidth]);
+    setFits(width >= threshold);
+  }, [threshold]);
 
   useLayoutEffect(() => {
     measure();

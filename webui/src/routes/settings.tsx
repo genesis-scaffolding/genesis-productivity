@@ -439,7 +439,16 @@ export function Settings() {
       >
         <div
           ref={stripRef}
-          className={isDesktop ? "sticky top-0 z-10 shrink-0" : "overflow-x-auto"}
+          // The strip scrolls sideways on a phone. The mobile rule
+          // forces overflow-y to hidden so the strip can never scroll
+          // or chop vertically (CSS computes overflow-y: auto to
+          // auto when overflow-x is auto, so it must be stated), and
+          // hides its scrollbar; horizontal scrolling is kept.
+          className={
+            isDesktop
+              ? "sticky top-0 z-10 shrink-0"
+              : "scrollbar-hidden overflow-x-auto overflow-y-hidden"
+          }
         >
           <TabsList className={isDesktop ? "flex-col items-stretch gap-1" : "w-max gap-1"}>
             {SETTINGS_TABS.map((entry) => (

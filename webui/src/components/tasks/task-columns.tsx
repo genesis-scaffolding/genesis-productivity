@@ -188,7 +188,7 @@ const PRIORITY_WIDTH = 104;
 // ("[genesis]", ~62px, never shrinks) + gap + the name ("Genesis
 // Productivity", 131px, measured in the browser) + 16px padding.
 // The longest project name in the dev fixture.
-const PROJECT_WIDTH = 208;
+const PROJECT_WIDTH = 308;
 // Deadline: the header needs 92px; the year form of the date
 // ("Dec 14, 2026") needs ~95px + 16px padding.
 const DEADLINE_WIDTH = 124;
@@ -225,7 +225,7 @@ export const ACTIONS_WIDTH = 46;
  * columns leave. It has a floor: the least the title is worth
  * before the table scrolls sideways instead of squeezing it.
  */
-export const TITLE_MIN_WIDTH = 400;
+export const TITLE_MIN_WIDTH = 350;
 
 /**
  * The least container width that keeps the task table a table in

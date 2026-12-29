@@ -10,6 +10,7 @@ import { ConfigField } from "@/components/ConfigField";
 import { NotificationPermissions } from "@/components/NotificationPermissions";
 import { PageHeader } from "@/components/PageHeader";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
+import { QuickActionsGroup } from "@/components/settings/QuickActionsGroup";
 import { Button } from "@/components/ui/button";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -61,6 +62,7 @@ type Group =
   | { kind: "appearance"; title: string; description: string }
   | { kind: "account"; title: string }
   | { kind: "browser"; title: string }
+  | { kind: "quick-actions"; title: string }
   | { kind: "setup"; title: string; description: string }
   | {
       kind: "fields";
@@ -168,6 +170,12 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
       title: "Recurring tasks",
       description: "How many future occurrences of a recurring task are kept.",
       section: "recurrence",
+    },
+  ],
+  "quick-actions": [
+    {
+      kind: "quick-actions",
+      title: "Quick actions",
     },
   ],
   setup: [
@@ -302,6 +310,12 @@ export function Settings() {
         // the configuration document: the permission is the
         // browser's, not the server's.
         return <NotificationPermissions key={group.title} />;
+
+      case "quick-actions":
+        // The quick action list of the phone's tray (ADR-055). It is
+        // a list of choices with a cap, so it is not a row with a
+        // Save button: the group draws the list itself.
+        return <QuickActionsGroup key={group.title} />;
 
       case "account":
         return (

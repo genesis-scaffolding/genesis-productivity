@@ -17,12 +17,13 @@ import {
  * is not in the registry falls back to the first one.
  */
 describe("the settings tabs", () => {
-  it("has six tabs in a fixed order", () => {
+  it("has seven tabs in a fixed order", () => {
     expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual([
       "general",
       "notifications",
       "focus",
       "tasks",
+      "quick-actions",
       "setup",
       "data",
     ]);
@@ -31,6 +32,7 @@ describe("the settings tabs", () => {
       "Notifications",
       "Focus",
       "Tasks",
+      "Quick actions",
       "Setup",
       "Data",
     ]);
@@ -56,11 +58,13 @@ describe("the settings tabs", () => {
     const owned = ownedSections();
     expect(new Set(owned).size).toBe(owned.length);
     expect(tabSections("focus")).toEqual(["focus"]);
+    expect(tabSections("quick-actions")).toEqual(["quick_actions"]);
     expect(tabSections("data")).toEqual([]);
   });
 
   it("leaves a section no tab owns to the other settings", () => {
     expect(unownedSections(["ntfy", "focus", "brandnew"])).toEqual(["brandnew"]);
     expect(unownedSections(["ntfy", "focus", "game", "recurrence", "onboarding"])).toEqual([]);
+    expect(unownedSections(["ntfy", "focus", "game", "recurrence", "onboarding", "quick_actions"])).toEqual([]);
   });
 });

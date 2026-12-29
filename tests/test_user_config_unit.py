@@ -97,6 +97,7 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "focus.music_play",
         "focus.background_other",
         "focus.music_other",
+        "quick_actions.items",
     ]
 
 
@@ -834,6 +835,75 @@ def test_a_stored_focus_duration_that_is_not_a_length_counts_as_unset(
     assert long_break is not None
     assert long_break.value == 15
     assert long_break.source is ConfigSource.DEFAULT
+
+
+# ---------------------------------------------------------------------------
+# The quick action list
+# ---------------------------------------------------------------------------
+
+
+def test_the_quick_action_list_defaults_to_the_apps_own_list(facade: SettingsFacade) -> None:
+    """An account that has said nothing keeps the app's own list."""
+    field = facade.user_config().field("quick_actions.items")
+    assert field is not None
+    assert field.type == "string"
+    assert field.value == ""
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.env_var is None
+    assert field.clearable is True
+
+
+def test_a_stored_quick_action_list_reports_the_yaml_layer(facade: SettingsFacade, config_path: Path) -> None:
+    config_path.write_text(yaml.safe_dump({"quick_actions": {"items": "add-task,work"}}))
+
+    field = facade.user_config().field("quick_actions.items")
+    assert field is not None
+    assert field.value == "add-task,work"
+    assert field.stored == "add-task,work"
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_quick_action_list_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"quick_actions": {"items": "add-task,new-journal"}})
+    assert _raw(config_path)["quick_actions"]["items"] == "add-task,new-journal"
+
+    document = facade.patch_config({"quick_actions": {"items": None}})
+    assert "items" not in _raw(config_path)["quick_actions"]
+    field = document.field("quick_actions.items")
+    assert field is not None
+    # The cleared list falls back to the app's own list.
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_empty_quick_action_list_is_an_empty_selection(facade: SettingsFacade, config_path: Path) -> None:
+    """An empty list is a choice: no actions at all."""
+    document = facade.patch_config({"quick_actions": {"items": ""}})
+
+    field = document.field("quick_actions.items")
+    assert field is not None
+    assert field.value == ""
+    assert field.stored == ""
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_quick_action_list_that_is_too_long_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    too_long = ",".join(f"item-{index}" for index in range(8))
+    with pytest.raises(ConfigFieldError, match="at most 7 items"):
+        facade.patch_config({"quick_actions": {"items": too_long}})
+    assert "quick_actions" not in _raw(config_path)
+
+
+def test_a_quick_action_list_with_a_bad_item_is_rejected(facade: SettingsFacade) -> None:
+    for bad in ("add-task,,work", "add-task,work,", "add task", "Add-Task", "add.task"):
+        with pytest.raises(ConfigFieldError):
+            facade.patch_config({"quick_actions": {"items": bad}})
+
+
+def test_a_quick_action_list_that_is_not_a_string_is_rejected(facade: SettingsFacade) -> None:
+    with pytest.raises(ConfigFieldError, match="must be a string"):
+        facade.patch_config({"quick_actions": {"items": ["add-task"]}})
 
 
 # ---------------------------------------------------------------------------

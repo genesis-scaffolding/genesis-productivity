@@ -179,4 +179,29 @@ describe("the journal page", () => {
     expect(screen.getByRole("menuitem", { name: "Yearly Journal" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Note" })).toBeInTheDocument();
   });
+
+  /**
+   * The create dialog is linkable.
+   *
+   * The `?new` parameter asks for a new entry of that type, so the
+   * phone's quick add tray can point at it (ADR-055).
+   */
+  it("opens the create dialog from the link", async () => {
+    stubFetch();
+    renderJournal("/journal?new=misc");
+
+    expect(await screen.findByText("New journal entry")).toBeInTheDocument();
+  });
+
+  it("closes the dialog and drops the link", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderJournal("/journal?new=misc");
+
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("New journal entry")).not.toBeInTheDocument();
+    });
+  });
 });

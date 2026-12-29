@@ -102,6 +102,23 @@ function durationField(path: string, value: number) {
   };
 }
 
+/** The quick action list of the configuration document. */
+function quickActionsField(stored: string) {
+  return {
+    path: "quick_actions.items",
+    section: "quick_actions",
+    key: "items",
+    label: "Quick action items",
+    type: "string",
+    value: stored,
+    stored,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -389,6 +406,110 @@ describe("the tray takes the lengths from the configuration", () => {
         category: "work",
       });
     });
+  });
+});
+
+/**
+ * The tray takes the list of pills from the configuration.
+ *
+ * The list is the account's own (ADR-055). The app's own list is
+ * the fallback, so an account that has said nothing sees the tray
+ * it has always seen.
+ */
+describe("the tray takes the list from the configuration", () => {
+  it("offers the chosen actions", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("add-task,new-journal")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "New journal entry",
+    ]);
+  });
+
+  it("opens the journal page's create dialog", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("new-journal")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "New journal entry" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/journal?new=misc");
+    });
+  });
+
+  it("opens the focus page's start dialog", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("custom-session")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Start custom session" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/focus?start=1");
+    });
+  });
+
+  it("cuts a list that is longer than the cap", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [
+        quickActionsField(
+          "add-task,new-journal,custom-session,work,short-break,long-break,workout,play,sleep",
+        ),
+      ],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills()).toHaveLength(7);
+  });
+
+  it("keeps the actions that do not start a session while one runs", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      active: [session()],
+      fields: [quickActionsField("add-task,new-journal,work")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "New journal entry",
+      "Stop Short break",
+    ]);
+    // The action that starts a session is gone.
+    expect(screen.queryByRole("button", { name: "Start work" })).toBeNull();
   });
 });
 

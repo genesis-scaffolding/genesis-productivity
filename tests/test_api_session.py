@@ -374,6 +374,54 @@ def test_the_patch_rejects_an_unknown_section(session_server: TestClient) -> Non
     assert response.status_code == 422
 
 
+def test_the_document_reports_the_quick_action_list(session_server: TestClient) -> None:
+    """The list is a field of the document, and it is unset by default."""
+    _login(session_server)
+    response = session_server.get("/api/v1/user-config")
+    assert response.status_code == 200
+    field = next(f for f in response.json()["fields"] if f["path"] == "quick_actions.items")
+    assert field["section"] == "quick_actions"
+    assert field["type"] == "string"
+    assert field["value"] == ""
+    assert field["stored"] is None
+    assert field["source"] == "default"
+    assert field["clearable"] is True
+
+
+def test_the_patch_sets_the_quick_action_list(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"quick_actions": {"items": "add-task,new-journal"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 200
+    field = next(f for f in response.json()["fields"] if f["path"] == "quick_actions.items")
+    assert field["value"] == "add-task,new-journal"
+    assert field["stored"] == "add-task,new-journal"
+    assert field["source"] == "yaml"
+
+
+def test_the_patch_refuses_a_quick_action_list_that_is_too_long(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"quick_actions": {"items": "a,b,c,d,e,f,g,h"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+
+
+def test_the_patch_refuses_a_quick_action_list_with_a_bad_item(session_server: TestClient) -> None:
+    _login(session_server)
+    response = session_server.patch(
+        "/api/v1/user-config",
+        json={"quick_actions": {"items": "add-task,,work"}},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+
+
 def test_the_patch_rejects_a_value_the_validator_refuses(session_server: TestClient) -> None:
     """A malformed ntfy URL is a user mistake: the answer is a 422."""
     _login(session_server)

@@ -191,6 +191,19 @@ const DOCUMENT = {
       clearable: true,
       readonly: false,
     },
+    {
+      path: "quick_actions.items",
+      section: "quick_actions",
+      key: "items",
+      label: "Quick action items",
+      type: "string",
+      value: "add-task,work",
+      stored: "add-task,work",
+      source: "yaml",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+    },
   ],
 };
 
@@ -352,6 +365,29 @@ describe("the settings page", () => {
       );
       expect(patched?.body).toEqual({ focus: { pomodoro_minutes: 40 } });
     });
+  });
+
+  /**
+   * The quick actions on their own tab.
+   *
+   * The tray's list is the account's own (ADR-055), so the tab owns
+   * the section and the group is not on any other tab.
+   */
+  it("shows the quick actions on the quick actions tab", async () => {
+    renderSettings("/settings?tab=quick-actions");
+
+    expect(await screen.findByLabelText("New journal entry")).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a task")).toBeInTheDocument();
+    expect(screen.getByLabelText("Start custom session")).toBeInTheDocument();
+    // The other tabs' settings are not here.
+    expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  it("keeps the quick actions off the other tabs", async () => {
+    renderSettings("/settings?tab=general");
+
+    expect(await screen.findByText("Appearance")).toBeInTheDocument();
+    expect(screen.queryByLabelText("New journal entry")).not.toBeInTheDocument();
   });
 
   it("shows the setup state on the setup tab", async () => {

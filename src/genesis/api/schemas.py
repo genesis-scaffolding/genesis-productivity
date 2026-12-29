@@ -1615,3 +1615,4 @@ class UserConfigPatch(BaseModel):
     game: dict[str, Any] | None = None
     onboarding: dict[str, Any] | None = None
     focus: dict[str, Any] | None = None
+    quick_actions: dict[str, Any] | None = None

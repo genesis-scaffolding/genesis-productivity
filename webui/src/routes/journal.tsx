@@ -62,6 +62,21 @@ const DEFAULT_GROUP = "type";
 const DEFAULT_SORT: SortSpec[] = [{ field: "date", direction: "desc" }];
 
 /**
+ * The types the `?new` parameter accepts.
+ *
+ * The free form entry and the four entries that own a period. A
+ * value that is not one of them opens nothing: the parameter is a
+ * link, and a hand edited link must not break the page.
+ */
+const NEW_ENTRY_TYPES = ["misc", "daily", "weekly", "monthly", "yearly"] as const;
+
+/** One entry to write: its type and its date. */
+interface NewEntry {
+  type: PeriodicJournalType | "misc";
+  date: string;
+}
+
+/**
  * The journal page.
  */
 export function Journal() {
@@ -94,7 +109,7 @@ export function Journal() {
 
   const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
-  const [creating, setCreating] = useState<{ type: PeriodicJournalType | "misc"; date: string } | null>(null);
+  const [localCreating, setLocalCreating] = useState<NewEntry | null>(null);
 
   // The period query, one per menu item that owns a period. Each
   // answers the entry that owns the current period, so the menu can
@@ -104,6 +119,42 @@ export function Journal() {
   const weeklyPeriod = useJournalPeriod("weekly");
   const monthlyPeriod = useJournalPeriod("monthly");
   const yearlyPeriod = useJournalPeriod("yearly");
+
+  // The create dialog's open state is linkable: the `?new` parameter
+  // asks for a new entry of that type, the way `?start` opens the
+  // focus page's start dialog (ADR-055). The phone's quick add tray
+  // points at it.
+  //
+  // The parameter is removed when the dialog closes, so the browser
+  // back button closes the dialog and a later visit does not find it
+  // open.
+  const newParam = searchParams.get("new");
+  const newType = NEW_ENTRY_TYPES.find((type) => type === newParam) ?? null;
+  const periods: Record<string, { data?: { date?: string } }> = {
+    daily: dailyPeriod,
+    weekly: weeklyPeriod,
+    monthly: monthlyPeriod,
+    yearly: yearlyPeriod,
+  };
+  // The entry the parameter asks for. A free form entry is dated
+  // today; a period entry is dated by the period rule, which is the
+  // API's.
+  const paramCreating: NewEntry | null = newType
+    ? newType === "misc"
+      ? { type: "misc", date: todayIsoDate() }
+      : { type: newType, date: periods[newType]?.data?.date ?? todayIsoDate() }
+    : null;
+  // The dialog is open when the page's own menu opened it or when
+  // the parameter asks for it.
+  const creating = localCreating ?? paramCreating;
+
+  function closeCreating() {
+    setLocalCreating(null);
+    if (!searchParams.has("new")) return;
+    const params = new URLSearchParams(searchParams);
+    params.delete("new");
+    setSearchParams(params, { replace: true });
+  }
 
   // One menu item for a period entry: open it when it owns the
   // period, write it when it does not.
@@ -116,7 +167,7 @@ export function Journal() {
         if (entry) {
           navigate(`/journal/${encodeURIComponent(entry.uid)}`);
         } else {
-          setCreating({ type, date: period.data?.date ?? todayIsoDate() });
+          setLocalCreating({ type, date: period.data?.date ?? todayIsoDate() });
         }
       },
     };
@@ -125,7 +176,7 @@ export function Journal() {
   // The new entry menu: a note is a free entry (the misc type),
   // each period entry opens or writes the current period.
   const newEntryItems: MenuButtonItem[] = [
-    { id: "note", label: "Note", icon: <StickyNote aria-hidden="true" className="size-4" />, onSelect: () => setCreating({ type: "misc", date: todayIsoDate() }) },
+    { id: "note", label: "Note", icon: <StickyNote aria-hidden="true" className="size-4" />, onSelect: () => setLocalCreating({ type: "misc", date: todayIsoDate() }) },
     periodItem("daily", dailyPeriod),
     periodItem("weekly", weeklyPeriod),
     periodItem("monthly", monthlyPeriod),
@@ -270,7 +321,7 @@ export function Journal() {
             title="No journal entries yet"
             description="Write your first entry. A daily entry is a good default."
             action={
-              <Button type="button" onClick={() => setCreating({ type: "daily", date: todayIsoDate() })}>
+              <Button type="button" onClick={() => setLocalCreating({ type: "daily", date: todayIsoDate() })}>
                 <Plus aria-hidden="true" className="size-4" />
                 New entry
               </Button>
@@ -282,7 +333,7 @@ export function Journal() {
       <Dialog
         open={creating !== null}
         onOpenChange={(open) => {
-          if (!open) setCreating(null);
+          if (!open) closeCreating();
         }}
       >
         <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
@@ -297,10 +348,10 @@ export function Journal() {
               defaultType={creating.type}
               defaultDate={creating.date}
               onSaved={(entry) => {
-                setCreating(null);
+                closeCreating();
                 navigate(`/journal/${encodeURIComponent(entry.uid)}`);
               }}
-              onCancel={() => setCreating(null)}
+              onCancel={() => closeCreating()}
             />
           ) : null}
         </DialogContent>

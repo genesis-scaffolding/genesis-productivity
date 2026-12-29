@@ -371,14 +371,15 @@ describe("the settings page", () => {
    * The quick actions on their own tab.
    *
    * The tray's list is the account's own (ADR-055), so the tab owns
-   * the section and the group is not on any other tab.
+   * the section and the tab is not on any other tab. The tab shows
+   * the menu as the tray shows it: the two cards, the chosen list
+   * and the available actions.
    */
   it("shows the quick actions on the quick actions tab", async () => {
     renderSettings("/settings?tab=quick-actions");
 
-    expect(await screen.findByLabelText("New journal entry")).toBeInTheDocument();
-    expect(screen.getByLabelText("Add a task")).toBeInTheDocument();
-    expect(screen.getByLabelText("Start custom session")).toBeInTheDocument();
+    expect(await screen.findByText("In the quick menu")).toBeInTheDocument();
+    expect(screen.getByText("Available actions")).toBeInTheDocument();
     // The other tabs' settings are not here.
     expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
   });
@@ -387,7 +388,7 @@ describe("the settings page", () => {
     renderSettings("/settings?tab=general");
 
     expect(await screen.findByText("Appearance")).toBeInTheDocument();
-    expect(screen.queryByLabelText("New journal entry")).not.toBeInTheDocument();
+    expect(screen.queryByText("In the quick menu")).not.toBeInTheDocument();
   });
 
   it("shows the setup state on the setup tab", async () => {

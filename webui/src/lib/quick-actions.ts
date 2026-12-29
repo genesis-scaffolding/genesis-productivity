@@ -55,6 +55,36 @@ export interface QuickAction {
   inDefault: boolean;
   /** One line of what the action does. */
   detail: string;
+  /**
+   * The family the action belongs to.
+   *
+   * The settings tab groups the available actions by kind, so a
+   * group heading can say what the family is: "Create", "Sessions".
+   * The catalogue's own order decides the order of the actions,
+   * and the kind only groups them.
+   */
+  kind: QuickActionKind;
+}
+
+/**
+ * The families of actions the catalogue holds.
+ *
+ * The three fixed actions and the quick starts. A new action
+ * belongs to one of them, so the grouping of the settings tab has
+ * no family it cannot name.
+ */
+export type QuickActionKind = "create" | "journal" | "session";
+
+/** The name of a family, for the heading of its group. */
+export function quickActionKindLabel(kind: QuickActionKind): string {
+  switch (kind) {
+    case "create":
+      return "Create";
+    case "journal":
+      return "Journal";
+    case "session":
+      return "Sessions";
+  }
 }
 
 /**
@@ -118,6 +148,7 @@ export function quickActionCatalogue(
       session: false,
       inDefault: true,
       detail: "Opens the new task form.",
+      kind: "create",
     },
     {
       id: NEW_JOURNAL_ACTION_ID,
@@ -125,6 +156,7 @@ export function quickActionCatalogue(
       session: false,
       inDefault: false,
       detail: "Opens a new journal entry.",
+      kind: "journal",
     },
     {
       id: CUSTOM_SESSION_ACTION_ID,
@@ -132,6 +164,7 @@ export function quickActionCatalogue(
       session: true,
       inDefault: false,
       detail: "Opens the start dialog of the focus page.",
+      kind: "session",
     },
   ];
   for (const quickStart of quickStarts(durations)) {
@@ -144,6 +177,7 @@ export function quickActionCatalogue(
         quickStart.durationMinutes === null
           ? "Starts a session."
           : `Starts a ${quickStart.durationMinutes} minute session.`,
+      kind: "session",
     });
   }
   return catalogue;
@@ -185,4 +219,51 @@ export function quickActionIds(
  */
 export function quickActionValue(ids: ReadonlyArray<string>): string {
   return ids.join(",");
+}
+
+/**
+ * Move an action one step up or down the list.
+ *
+ * The order of the list is the account's own: the settings tab
+ * draws the chosen actions in this order and Save writes it. A
+ * step at the end of the list is a no-op, and an unknown token is
+ * left where it is: the caller's list is never rewritten by a move
+ * it did not ask for.
+ */
+export function moveQuickAction(tokens: ReadonlyArray<string>, token: string, delta: number): string[] {
+  const index = tokens.indexOf(token);
+  if (index < 0) return [...tokens];
+  const target = index + delta;
+  if (target < 0 || target >= tokens.length) return [...tokens];
+  const next = [...tokens];
+  const displaced = next[target];
+  if (displaced === undefined) return [...tokens];
+  next[index] = displaced;
+  next[target] = token;
+  return next;
+}
+
+/**
+ * Add an action to the list.
+ *
+ * The action is appended: the list is never re-sorted into the
+ * catalogue's order, so an added action lands where the reader put
+ * it, at the end. An action already in the list is not added twice,
+ * and a list at the cap is not grown: the caller checks the cap to
+ * say why the add control is off.
+ */
+export function addQuickAction(tokens: ReadonlyArray<string>, token: string): string[] {
+  if (tokens.includes(token)) return [...tokens];
+  if (tokens.length >= MAX_QUICK_ACTIONS) return [...tokens];
+  return [...tokens, token];
+}
+
+/**
+ * Remove an action from the list.
+ *
+ * The order of the rest of the list is kept: removing one action
+ * does not rewrite the order of the others.
+ */
+export function removeQuickAction(tokens: ReadonlyArray<string>, token: string): string[] {
+  return tokens.filter((entry) => entry !== token);
 }

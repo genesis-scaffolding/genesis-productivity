@@ -225,7 +225,7 @@ export const ACTIONS_WIDTH = 46;
  * columns leave. It has a floor: the least the title is worth
  * before the table scrolls sideways instead of squeezing it.
  */
-export const TITLE_MIN_WIDTH = 250;
+export const TITLE_MIN_WIDTH = 300;
 
 /**
  * The least container width that keeps the task table a table in

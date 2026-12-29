@@ -13,8 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -22,7 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TIME_LOG_CATEGORIES, categoryLabel } from "@/lib/focus";
+import { categoryLabel } from "@/lib/focus";
+import { Label } from "@/components/ui/label";
 import { focusDurations } from "@/lib/focus-quick-starts";
 import {
   defaultPromptStorage,
@@ -34,12 +33,10 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useToast } from "@/providers/toast-provider";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { cn } from "@/lib/utils";
+import { AUTO_CATEGORY, SessionFields, type SessionCategoryValue } from "@/components/SessionFields";
 
 /** The marker of "no task is aligned to this session". */
 const NO_TASK = "none";
-
-/** The marker of "the inferred category, unless the user picks one". */
-const AUTO_CATEGORY = "auto";
 
 /** The fallback the domain uses when the inference has no signal. */
 const FALLBACK_CATEGORY: TimeLogCategory = "personal";
@@ -111,7 +108,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const duration = durationDraft ?? String(durations.pomodoroMinutes);
   const [task, setTask] = useState<string>(taskId ?? NO_TASK);
-  const [category, setCategory] = useState<string>(AUTO_CATEGORY);
+  const [category, setCategory] = useState<SessionCategoryValue>(AUTO_CATEGORY);
 
   // The open tasks are the alignment targets: a closed task is not
   // useful to align a new session to.
@@ -165,6 +162,15 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
 
   const resolved: TimeLogCategory =
     category === AUTO_CATEGORY ? (inferred ?? FALLBACK_CATEGORY) : (category as TimeLogCategory);
+
+  // The one line under the category select: what the session saves
+  // as. The inference is the API's, and the line says so.
+  const categoryNote = (
+    <>
+      Will save as: {categoryLabel(resolved)}
+      {category === AUTO_CATEGORY && inferred === null ? " (no signal, the default)" : ""}
+    </>
+  );
 
   async function handleStart(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -248,71 +254,23 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
             </Select>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-label">Session label</Label>
-            <Input
-              id="focus-label"
-              value={label}
-              autoFocus
-              onChange={(event) => {
-                setLabelText(event.target.value);
-                setLabelTouched(true);
-              }}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="focus-mode">Mode</Label>
-              <Select value={mode} onValueChange={(value) => setMode(value as TimeLogMode)}>
-                <SelectTrigger id="focus-mode" className="w-full">
-                  <span className="min-w-0 truncate">
-                    <SelectValue />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="countdown">Countdown</SelectItem>
-                  <SelectItem value="countup">Count up</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="focus-duration">Duration (minutes)</Label>
-              <Input
-                id="focus-duration"
-                type="number"
-                min={1}
-                max={240}
-                value={duration}
-                disabled={mode !== "countdown"}
-                onChange={(event) => setDurationDraft(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-category">Category</Label>
-            <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger id="focus-category" className="w-full">
-                <span className="min-w-0 truncate">
-                  <SelectValue />
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={AUTO_CATEGORY}>Auto (inferred)</SelectItem>
-                {TIME_LOG_CATEGORIES.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {categoryLabel(value)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-label text-ink-muted">
-              Will save as: {categoryLabel(resolved)}
-              {category === AUTO_CATEGORY && inferred === null ? " (no signal, the default)" : ""}
-            </p>
-          </div>
+          <SessionFields
+            label={label}
+            onLabelChange={(value) => {
+              setLabelText(value);
+              setLabelTouched(true);
+            }}
+            mode={mode}
+            onModeChange={setMode}
+            duration={duration}
+            onDurationChange={setDurationDraft}
+            category={category}
+            onCategoryChange={setCategory}
+            withAutoCategory
+            categoryNote={categoryNote}
+            autoFocusLabel
+            idPrefix="focus"
+          />
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={start.isPending}>

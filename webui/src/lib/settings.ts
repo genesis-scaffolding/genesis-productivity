@@ -46,7 +46,7 @@ export interface SettingsTab {
 export const SETTINGS_TABS: ReadonlyArray<SettingsTab> = [
   { id: "general", label: "General", sections: ["game"] },
   { id: "notifications", label: "Notifications", sections: ["ntfy"] },
-  { id: "focus", label: "Focus", sections: ["focus"] },
+  { id: "focus", label: "Focus", sections: ["focus", "session_types"] },
   { id: "tasks", label: "Tasks", sections: ["recurrence"] },
   { id: "quick-actions", label: "Quick actions", sections: ["quick_actions"] },
   { id: "setup", label: "Setup", sections: ["onboarding"] },

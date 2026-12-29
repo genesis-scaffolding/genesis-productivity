@@ -11,6 +11,7 @@ import { NotificationPermissions } from "@/components/NotificationPermissions";
 import { PageHeader } from "@/components/PageHeader";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { QuickActionsTab } from "@/components/settings/QuickActionsTab";
+import { SessionTypesGroup } from "@/components/settings/SessionTypesGroup";
 import { Button } from "@/components/ui/button";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -63,6 +64,7 @@ type Group =
   | { kind: "account"; title: string }
   | { kind: "browser"; title: string }
   | { kind: "quick-actions"; title: string }
+  | { kind: "session-types"; title: string }
   | { kind: "setup"; title: string; description: string }
   | {
       kind: "fields";
@@ -127,6 +129,10 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
         "The length of the work session and of the two breaks. The quick starts use them.",
       section: "focus",
       keys: FOCUS_DURATION_KEYS,
+    },
+    {
+      kind: "session-types",
+      title: "Session types",
     },
     {
       kind: "fields",
@@ -317,6 +323,13 @@ export function Settings() {
         // row with a Save button: the tab draws the list itself, the
         // way the data tab draws the backup tools.
         return <QuickActionsTab key={group.title} />;
+
+      case "session-types":
+        // The session types are their own model (ADR-056): the
+        // definitions live in their own section of the document, and
+        // the section draws the two tables and the add control
+        // itself, the way the quick actions tab draws its list.
+        return <SessionTypesGroup key={group.title} />;
 
       case "account":
         return (

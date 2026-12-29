@@ -1,39 +1,29 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Brain,
   ClipboardList,
   ClipboardPlus,
-  Coffee,
-  Dumbbell,
-  Moon,
+  Contact,
+  FolderPlus,
   Plus,
   Square,
   StickyNote,
-  Timer,
-  Zap,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
+import { SessionTypeIcon } from "@/components/session-types/SessionTypeIcon";
 import { useRunningSession, useUserConfig } from "@/api/queries";
 import type { ActiveSession, ConfigField } from "@/api/types";
+import { focusDurations } from "@/lib/focus-quick-starts";
 import {
-  focusDurations,
-  quickStartBody,
-  quickStarts,
-  type QuickStart,
-} from "@/lib/focus-quick-starts";
-import {
-  ADD_TASK_ACTION_ID,
-  CUSTOM_SESSION_ACTION_ID,
-  NEW_JOURNAL_ACTION_ID,
   QUICK_ACTIONS_PATH,
-  isSessionAction,
   quickActionCatalogue,
-  quickActionIds,
+  quickActionTokens,
+  type QuickAction,
 } from "@/lib/quick-actions";
+import { sessionTypeBody } from "@/lib/session-types";
 import { newTaskHref } from "@/lib/task-new-link";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/providers/toast-provider";
@@ -53,12 +43,14 @@ import { Button } from "./ui/button";
  * that covers it.
  *
  * **The pills, from the button upwards:** the actions the account
- * chose in the settings (ADR-055). The app's own list is add a task
- * and the six quick starts, and an account that has said nothing
- * sees that list. Every session pill is a quick start from the
- * shared list: it starts right away, no form. The custom session
- * form lives on the focus page's menu, and the tray reaches it
- * through a link.
+ * chose in the settings (ADR-055). A menu item is a reference: a
+ * kind and the kind's parameter, stored as one token (ADR-057).
+ * Every session pill names a session type, a built-in one or one of
+ * the account's own, and it starts right away, no form. The session
+ * type's label, icon and request body are looked up in the session
+ * types' catalogue; a reference to a type that is gone is dropped.
+ * The custom session form lives on the focus page's menu, and the
+ * tray reaches it through a link.
  *
  * **The tray has two modes, and the running session decides which.**
  * While no session is running, the tray offers the chosen pills
@@ -89,18 +81,23 @@ const TRAY_ID = "quick-add-tray";
 const PILL_DELAY_MS = 40;
 
 /**
- * The icons of the quick starts.
+ * The icons of the fixed actions.
  *
  * They are decoration, so they stay with the surface that draws
- * them; the behaviour they stand for is the shared list.
+ * them; the behaviour they stand for is the shared vocabulary.
+ * A session pill carries its session type's own icon, drawn by
+ * name through the session types' icon component.
  */
-const QUICK_START_ICONS: Record<string, ReactNode> = {
-  work: <Brain aria-hidden="true" className="size-4" />,
-  "short-break": <Coffee aria-hidden="true" className="size-4" />,
-  "long-break": <Timer aria-hidden="true" className="size-4" />,
-  workout: <Dumbbell aria-hidden="true" className="size-4" />,
-  play: <Zap aria-hidden="true" className="size-4" />,
-  sleep: <Moon aria-hidden="true" className="size-4" />,
+const FIXED_ACTION_ICONS: Record<string, ReactNode> = {
+  task: <ClipboardPlus aria-hidden="true" className="size-4" />,
+  "journal:misc": <StickyNote aria-hidden="true" className="size-4" />,
+  "journal:daily": <StickyNote aria-hidden="true" className="size-4" />,
+  "journal:weekly": <StickyNote aria-hidden="true" className="size-4" />,
+  "journal:monthly": <StickyNote aria-hidden="true" className="size-4" />,
+  "journal:yearly": <StickyNote aria-hidden="true" className="size-4" />,
+  project: <FolderPlus aria-hidden="true" className="size-4" />,
+  contact: <Contact aria-hidden="true" className="size-4" />,
+  "session-dialog": <ClipboardList aria-hidden="true" className="size-4" />,
 };
 
 /** One pill of the tray. */
@@ -194,16 +191,37 @@ export function MobileQuickAdd() {
     navigate("/journal?new=misc");
   }
 
+  // The period kinds: the pill navigates and the journal page does
+  // the work (the ported drop-down logic, plan round 3 section
+  // 6.3). The tray asks the API nothing (ADR-052).
+  function openJournalPeriod(period: string) {
+    navigate(`/journal?period=${period}`);
+  }
+
   // The custom session is the focus page's start dialog, which is
   // linkable state as well (ADR-052 section 4).
   function openCustomSession() {
     navigate("/focus?start=1");
   }
 
-  async function startQuickStart(quickStart: QuickStart) {
+  // The project and the contact: their create dialogs are linkable
+  // state too (ADR-055's precedent, ADR-057).
+  function openNewProject() {
+    navigate("/projects?new=1");
+  }
+
+  function openNewContact() {
+    navigate("/contacts?new=1");
+  }
+
+  // A session type: the same request the focus page's menu sends
+  // for the type, and the same landing.
+  async function startSessionType(action: QuickAction) {
+    const type = action.sessionType;
+    if (!type) return;
     try {
-      await start.mutateAsync(quickStartBody(quickStart));
-      toast.push(`${quickStart.label} started.`, "success");
+      await start.mutateAsync(sessionTypeBody(type));
+      toast.push(`${type.label} started.`, "success");
       // The notification permission is asked once, from this gesture
       // (ADR-054): the moment the notifications are about.
       const ask = askNotificationPermissionOnce();
@@ -220,7 +238,7 @@ export function MobileQuickAdd() {
       // A refused start stays on the page and says so. The focus
       // page's menu does the same: it stays and it toasts.
       toast.push(
-        error instanceof ApiError ? error.message : `${quickStart.label} was not started.`,
+        error instanceof ApiError ? error.message : `${type.label} was not started.`,
         "danger",
       );
     }
@@ -261,50 +279,90 @@ export function MobileQuickAdd() {
   // The swap happens in place: the poll updates the query, the
   // component re-renders, and the pills of the other mode unmount.
   // The button does not move and the tray does not close.
-  const catalogue = quickActionCatalogue(durations);
-  const chosen = quickActionIds(storedQuickActions(config.data?.fields), catalogue);
+  // The session types list in the document: the tray renders a
+  // session item by looking the type up in the catalogue, so the
+  // tray reads the same section the Focus tab writes (ADR-056).
+  const sessionTypesField = (config.data?.fields ?? []).find(
+    (field) => field.path === "session_types.items",
+  );
+  const storedSessionTypes =
+    typeof sessionTypesField?.stored === "string" ? sessionTypesField.stored : null;
 
+  const catalogue = quickActionCatalogue(durations, storedSessionTypes);
+  const chosen = quickActionTokens(storedQuickActions(config.data?.fields), catalogue);
+
+  // The pills, one per chosen item, in the chosen order. The items
+  // run by kind: a token says what the pill does, and a session
+  // item renders its session type (label, icon, request body). A
+  // reference to a type that is gone never reaches this loop: the
+  // catalogue does not hold it, and the token is dropped.
   const actionPills: Array<Pill> = [];
-  for (const id of chosen) {
-    const action = catalogue.find((entry) => entry.id === id);
+  for (const token of chosen) {
+    const action = catalogue.find((entry) => entry.token === token);
     if (!action) continue;
-    if (action.id === ADD_TASK_ACTION_ID) {
-      actionPills.push({
-        id: action.id,
-        label: action.label,
-        icon: <ClipboardPlus aria-hidden="true" className="size-4" />,
-        run: () => pick(openTaskForm),
-      });
-      continue;
+    switch (action.kind) {
+      case "task":
+        actionPills.push({
+          id: action.token,
+          label: action.label,
+          icon: FIXED_ACTION_ICONS.task,
+          run: () => pick(openTaskForm),
+        });
+        continue;
+      case "journal":
+        if (action.ref === "misc") {
+          actionPills.push({
+            id: action.token,
+            label: action.label,
+            icon: FIXED_ACTION_ICONS["journal:misc"],
+            run: () => pick(openJournalEntry),
+          });
+        } else {
+          actionPills.push({
+            id: action.token,
+            label: action.label,
+            icon: FIXED_ACTION_ICONS[`journal:${action.ref}`],
+            run: () => pick(() => openJournalPeriod(action.ref as string)),
+          });
+        }
+        continue;
+      case "project":
+        actionPills.push({
+          id: action.token,
+          label: action.label,
+          icon: FIXED_ACTION_ICONS.project,
+          run: () => pick(openNewProject),
+        });
+        continue;
+      case "contact":
+        actionPills.push({
+          id: action.token,
+          label: action.label,
+          icon: FIXED_ACTION_ICONS.contact,
+          run: () => pick(openNewContact),
+        });
+        continue;
+      case "session-dialog":
+        actionPills.push({
+          id: action.token,
+          label: action.label,
+          icon: FIXED_ACTION_ICONS["session-dialog"],
+          run: () => pick(openCustomSession),
+        });
+        continue;
+      case "session": {
+        // The session type's own icon, drawn by name.
+        const type = action.sessionType;
+        if (!type) continue;
+        actionPills.push({
+          id: action.token,
+          label: action.label,
+          icon: <SessionTypeIcon name={type.icon} />,
+          run: () => pick(() => void startSessionType(action)),
+        });
+        continue;
+      }
     }
-    if (action.id === NEW_JOURNAL_ACTION_ID) {
-      actionPills.push({
-        id: action.id,
-        label: action.label,
-        icon: <StickyNote aria-hidden="true" className="size-4" />,
-        run: () => pick(openJournalEntry),
-      });
-      continue;
-    }
-    if (action.id === CUSTOM_SESSION_ACTION_ID) {
-      actionPills.push({
-        id: action.id,
-        label: action.label,
-        icon: <ClipboardList aria-hidden="true" className="size-4" />,
-        run: () => pick(openCustomSession),
-      });
-      continue;
-    }
-    // A quick start: the shared list, so the tray and the focus
-    // page's menu cannot drift.
-    const quickStart = quickStarts(durations).find((entry) => entry.id === action.id);
-    if (!quickStart) continue;
-    actionPills.push({
-      id: quickStart.id,
-      label: quickStart.display_label,
-      icon: QUICK_START_ICONS[quickStart.id],
-      run: () => pick(() => void startQuickStart(quickStart)),
-    });
   }
 
   // The stop pill, when a session runs. It is the last element of
@@ -330,7 +388,13 @@ export function MobileQuickAdd() {
   }
 
   const pills: Array<Pill> = live
-    ? [...actionPills.filter((pill) => !isSessionAction(pill.id)), stopPillFor(live)]
+    ? [
+        ...actionPills.filter((pill) => {
+          const action = catalogue.find((entry) => entry.token === pill.id);
+          return action !== undefined && !action.session;
+        }),
+        stopPillFor(live),
+      ]
     : actionPills;
 
   return (

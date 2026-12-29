@@ -42,7 +42,7 @@ function quickActionsField(stored: string | null) {
   };
 }
 
-function documentWith(stored: string | null) {
+function documentWith(stored: string | null, sessionTypes: string | null = null) {
   return {
     fields: [
       {
@@ -59,11 +59,24 @@ function documentWith(stored: string | null) {
         readonly: false,
       },
       quickActionsField(stored),
+      {
+        path: "session_types.items",
+        section: "session_types",
+        key: "items",
+        label: "Session types",
+        type: "string",
+        value: sessionTypes ?? "",
+        stored: sessionTypes,
+        source: sessionTypes === null ? "default" : "yaml",
+        env_var: null,
+        clearable: true,
+        readonly: false,
+      },
     ],
   };
 }
 
-function renderTab(stored: string | null = "add-task,work") {
+function renderTab(stored: string | null = "task,session:work", sessionTypes: string | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
@@ -75,7 +88,7 @@ function renderTab(stored: string | null = "add-task,work") {
         method: init?.method ?? "GET",
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
-      return jsonResponse(documentWith(stored));
+      return jsonResponse(documentWith(stored, sessionTypes));
     }),
   );
   render(
@@ -92,9 +105,9 @@ afterEach(() => {
 
 describe("the quick actions tab", () => {
   it("renders the chosen list in the stored order, not the catalogue order", async () => {
-    // The stored order puts work before add-task: the page must show
-    // the stored order, the order the tray draws.
-    renderTab("work,add-task");
+    // The stored order puts the session before the task: the page
+    // must show the stored order, the order the tray draws.
+    renderTab("session:work,task");
 
     const menu = await screen.findByText("In the quick menu");
     const menuCard = menu.closest('[data-slot="card"]') as HTMLElement;
@@ -109,7 +122,7 @@ describe("the quick actions tab", () => {
   });
 
   it("disables the up button of the first row and the down button of the last", async () => {
-    renderTab("work,add-task");
+    renderTab("session:work,task");
 
     await screen.findByText("In the quick menu");
     const firstUp = await screen.findByRole("button", { name: "Move Start work up" });
@@ -120,7 +133,7 @@ describe("the quick actions tab", () => {
 
   it("moving an item changes the order the Save writes", async () => {
     const user = userEvent.setup();
-    const { calls } = renderTab("work,add-task");
+    const { calls } = renderTab("session:work,task");
 
     await screen.findByText("In the quick menu");
     // Move "Add a task" up, above "Start work".
@@ -129,29 +142,30 @@ describe("the quick actions tab", () => {
 
     await waitFor(() => {
       const patched = calls.find((call) => call.method === "PATCH");
-      expect(patched?.body).toEqual({ quick_actions: { items: "add-task,work" } });
+      expect(patched?.body).toEqual({ quick_actions: { items: "task,session:work" } });
     });
   });
 
   it("adding an item appends it and does not re-sort the list", async () => {
     const user = userEvent.setup();
-    const { calls } = renderTab("add-task,work");
+    const { calls } = renderTab("task,session:work");
 
     await screen.findByText("In the quick menu");
-    // The catalogue puts new-journal before work; the added item must
-    // land at the end, not re-sorted into the catalogue order.
-    await user.click(screen.getByRole("button", { name: "Add New journal entry" }));
+    // The catalogue puts the journal entries before the session
+    // items; the added item must land at the end, not re-sorted into
+    // the catalogue order.
+    await user.click(screen.getByRole("button", { name: "Add Today's daily journal" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       const patched = calls.find((call) => call.method === "PATCH");
-      expect(patched?.body).toEqual({ quick_actions: { items: "add-task,work,new-journal" } });
+      expect(patched?.body).toEqual({ quick_actions: { items: "task,session:work,journal:daily" } });
     });
   });
 
   it("removing an item takes it out of the list", async () => {
     const user = userEvent.setup();
-    const { calls } = renderTab("add-task,work");
+    const { calls } = renderTab("task,session:work");
 
     await screen.findByText("In the quick menu");
     await user.click(screen.getByRole("button", { name: "Remove Start work" }));
@@ -159,18 +173,18 @@ describe("the quick actions tab", () => {
 
     await waitFor(() => {
       const patched = calls.find((call) => call.method === "PATCH");
-      expect(patched?.body).toEqual({ quick_actions: { items: "add-task" } });
+      expect(patched?.body).toEqual({ quick_actions: { items: "task" } });
     });
   });
 
   it("the count line says N of 7 chosen", async () => {
-    renderTab("add-task,work");
+    renderTab("task,session:work");
 
     expect(await screen.findByText(/2 of 7 chosen/)).toBeInTheDocument();
   });
 
   it("the add buttons are off at the cap and the count line says why", async () => {
-    renderTab("add-task,work,short-break,long-break,workout,play,sleep");
+    renderTab("task,session:work,session:short-break,session:long-break,session:workout,session:play,session:sleep");
 
     expect(await screen.findByText(/7 of 7 chosen/)).toBeInTheDocument();
     expect(screen.getByText(/Remove one to add another/)).toBeInTheDocument();
@@ -179,7 +193,7 @@ describe("the quick actions tab", () => {
 
   it("resets the list to the app's own list", async () => {
     const user = userEvent.setup();
-    const { calls } = renderTab("add-task,work");
+    const { calls } = renderTab("task,session:work");
 
     await screen.findByText("In the quick menu");
     await user.click(screen.getByRole("button", { name: "Reset to default" }));
@@ -191,11 +205,11 @@ describe("the quick actions tab", () => {
   });
 
   it("groups the available actions by kind", async () => {
-    renderTab("work,add-task");
+    renderTab("session:work,task");
 
     await screen.findByText("Available actions");
     // The group headings are uppercased by the markup: the text is
-    // "Create" in the DOM and CSS uppercases it.
+    // "Journal" in the DOM and CSS uppercases it.
     expect(screen.getByText("Journal")).toBeInTheDocument();
     expect(screen.getByText("Sessions")).toBeInTheDocument();
     // The chosen ones are not offered again.
@@ -204,14 +218,43 @@ describe("the quick actions tab", () => {
   });
 
   it("shows every action the account can choose", async () => {
-    renderTab("add-task,work");
+    renderTab("task,session:work");
 
     await screen.findByText("Available actions");
-    // "add-task" and "work" are chosen in the stored list, so they
-    // are not offered; the rest of the catalogue is.
+    // "task" and "session:work" are chosen in the stored list, so
+    // they are not offered; the rest of the catalogue is.
     expect(screen.getByRole("button", { name: "Add New journal entry" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Start custom session" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Today's daily journal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add New project" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add New contact" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Start a session" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add Add a task" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add Start work" })).not.toBeInTheDocument();
+  });
+
+  it("offers the account's own session types in the Sessions group", async () => {
+    // The account's own type lands in the catalogue (ADR-056), and
+    // the menu names it by id: the token is session:<id>.
+    renderTab(
+      "task,session:custom-reading-books",
+      JSON.stringify([
+        {
+          id: "custom-reading-books",
+          label: "Reading books",
+          mode: "countdown",
+          duration_minutes: 30,
+          category: "learning",
+          icon: "book-open",
+        },
+      ]),
+    );
+
+    const menu = await screen.findByText("In the quick menu");
+    const menuCard = menu.closest('[data-slot="card"]') as HTMLElement;
+    await waitFor(() => {
+      expect(within(menuCard).getByText("Start reading books")).toBeInTheDocument();
+    });
+    // The chosen one is not offered again.
+    expect(screen.queryByRole("button", { name: "Add Start reading books" })).not.toBeInTheDocument();
   });
 });

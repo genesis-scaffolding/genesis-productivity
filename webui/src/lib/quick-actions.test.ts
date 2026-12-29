@@ -3,17 +3,15 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FOCUS_DURATIONS } from "@/lib/focus-quick-starts";
 
 import {
-  ADD_TASK_ACTION_ID,
-  CUSTOM_SESSION_ACTION_ID,
   MAX_QUICK_ACTIONS,
-  NEW_JOURNAL_ACTION_ID,
   addQuickAction,
-  defaultQuickActionIds,
-  isSessionAction,
+  defaultQuickActionTokens,
+  migrateQuickActionToken,
   moveQuickAction,
+  parseQuickActionToken,
   quickActionCatalogue,
-  quickActionIds,
-  quickActionKindLabel,
+  quickActionToken,
+  quickActionTokens,
   quickActionValue,
   removeQuickAction,
 } from "./quick-actions";
@@ -21,115 +19,224 @@ import {
 /**
  * The quick actions of the phone's tray.
  *
- * The list is the account's own, and the vocabulary lives here: the
- * catalogue of what can be chosen, the app's own list, the parse of
- * the stored value, the cap, and the order and membership helpers
+ * A menu item is a reference: a kind and the kind's parameter,
+ * stored as one token, `kind[:ref]` (ADR-057). The list is the
+ * account's own, and the vocabulary lives here: the grammar, the
+ * migration of the bare ids, the catalogue of what can be chosen,
+ * the app's own list, the cap, and the order and membership helpers
  * the settings tab drives.
  */
-describe("the quick actions", () => {
-  it("offers the three fixed actions and the six quick starts", () => {
+describe("the token grammar", () => {
+  it("parses a bare kind", () => {
+    expect(parseQuickActionToken("task")).toEqual({ kind: "task", ref: null });
+    expect(parseQuickActionToken("project")).toEqual({ kind: "project", ref: null });
+    expect(parseQuickActionToken("contact")).toEqual({ kind: "contact", ref: null });
+    expect(parseQuickActionToken("session-dialog")).toEqual({ kind: "session-dialog", ref: null });
+  });
+
+  it("parses a kind and a reference", () => {
+    expect(parseQuickActionToken("journal:misc")).toEqual({ kind: "journal", ref: "misc" });
+    expect(parseQuickActionToken("journal:daily")).toEqual({ kind: "journal", ref: "daily" });
+    expect(parseQuickActionToken("session:work")).toEqual({ kind: "session", ref: "work" });
+    expect(parseQuickActionToken("session:custom-reading-books")).toEqual({
+      kind: "session",
+      ref: "custom-reading-books",
+    });
+  });
+
+  it("drops a token that is not a token", () => {
+    expect(parseQuickActionToken("")).toBeNull();
+    expect(parseQuickActionToken("nonsense")).toBeNull();
+    expect(parseQuickActionToken("add-task")).toBeNull();
+    expect(parseQuickActionToken("Add-Task")).toBeNull();
+    expect(parseQuickActionToken("add task")).toBeNull();
+    expect(parseQuickActionToken("add.task")).toBeNull();
+    expect(parseQuickActionToken(":work")).toBeNull();
+    expect(parseQuickActionToken("session:")).toBeNull();
+    expect(parseQuickActionToken("task:extra")).toBeNull();
+    expect(parseQuickActionToken("journal:")).toBeNull();
+  });
+
+  it("writes the token back", () => {
+    expect(quickActionToken("task", null)).toBe("task");
+    expect(quickActionToken("session", "work")).toBe("session:work");
+    expect(quickActionToken("journal", "daily")).toBe("journal:daily");
+  });
+});
+
+describe("the migration of the bare ids", () => {
+  it("maps each legacy id to its token", () => {
+    expect(migrateQuickActionToken("add-task")).toBe("task");
+    expect(migrateQuickActionToken("new-journal")).toBe("journal:misc");
+    expect(migrateQuickActionToken("custom-session")).toBe("session-dialog");
+    expect(migrateQuickActionToken("work")).toBe("session:work");
+    expect(migrateQuickActionToken("short-break")).toBe("session:short-break");
+    expect(migrateQuickActionToken("long-break")).toBe("session:long-break");
+    expect(migrateQuickActionToken("workout")).toBe("session:workout");
+    expect(migrateQuickActionToken("play")).toBe("session:play");
+    expect(migrateQuickActionToken("sleep")).toBe("session:sleep");
+  });
+
+  it("keeps a token that is already a token", () => {
+    expect(migrateQuickActionToken("task")).toBe("task");
+    expect(migrateQuickActionToken("session:work")).toBe("session:work");
+    expect(migrateQuickActionToken("journal:daily")).toBe("journal:daily");
+  });
+
+  it("drops an unknown legacy id", () => {
+    expect(migrateQuickActionToken("nonsense")).toBeNull();
+    expect(migrateQuickActionToken("")).toBeNull();
+  });
+});
+
+describe("the catalogue", () => {
+  it("offers the fixed actions and the six session types", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(catalogue.map((action) => action.id)).toEqual([
-      "add-task",
-      "new-journal",
-      "custom-session",
-      "work",
-      "short-break",
-      "long-break",
-      "workout",
-      "play",
-      "sleep",
+    expect(catalogue.map((action) => action.token)).toEqual([
+      "task",
+      "journal:misc",
+      "journal:daily",
+      "journal:weekly",
+      "journal:monthly",
+      "journal:yearly",
+      "project",
+      "contact",
+      "session-dialog",
+      "session:work",
+      "session:short-break",
+      "session:long-break",
+      "session:workout",
+      "session:play",
+      "session:sleep",
     ]);
-  });
-
-  it("keeps the app's own list at add a task and the quick starts", () => {
-    expect(defaultQuickActionIds()).toEqual([
-      "add-task",
-      "work",
-      "short-break",
-      "long-break",
-      "workout",
-      "play",
-      "sleep",
-    ]);
-  });
-
-  it("caps the list at the length of the app's own list", () => {
-    expect(MAX_QUICK_ACTIONS).toBe(7);
-    expect(MAX_QUICK_ACTIONS).toBe(defaultQuickActionIds().length);
-  });
-
-  it("says which actions start a session", () => {
-    const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
-
-    expect(isSessionAction(ADD_TASK_ACTION_ID)).toBe(false);
-    expect(isSessionAction(NEW_JOURNAL_ACTION_ID)).toBe(false);
-    expect(isSessionAction(CUSTOM_SESSION_ACTION_ID)).toBe(true);
-    for (const quickStart of ["work", "short-break", "long-break", "workout", "play", "sleep"]) {
-      expect(isSessionAction(quickStart)).toBe(true);
-    }
-    // The action itself says the same thing.
-    expect(catalogue.find((action) => action.id === "work")?.session).toBe(true);
-    expect(catalogue.find((action) => action.id === "add-task")?.session).toBe(false);
   });
 
   it("groups the catalogue by kind", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(catalogue.find((action) => action.id === "add-task")?.kind).toBe("create");
-    expect(catalogue.find((action) => action.id === "new-journal")?.kind).toBe("journal");
-    expect(catalogue.find((action) => action.id === "custom-session")?.kind).toBe("session");
-    expect(catalogue.find((action) => action.id === "work")?.kind).toBe("session");
-    expect(quickActionKindLabel("create")).toBe("Create");
-    expect(quickActionKindLabel("journal")).toBe("Journal");
-    expect(quickActionKindLabel("session")).toBe("Sessions");
+    expect(catalogue.find((action) => action.token === "task")?.kind).toBe("task");
+    expect(catalogue.find((action) => action.token === "journal:daily")?.kind).toBe("journal");
+    expect(catalogue.find((action) => action.token === "project")?.kind).toBe("project");
+    expect(catalogue.find((action) => action.token === "contact")?.kind).toBe("contact");
+    expect(catalogue.find((action) => action.token === "session-dialog")?.kind).toBe("session-dialog");
+    expect(catalogue.find((action) => action.token === "session:work")?.kind).toBe("session");
   });
 
+  it("keeps the session items on the session types", () => {
+    const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
+
+    const work = catalogue.find((action) => action.token === "session:work");
+    expect(work?.sessionType?.id).toBe("work");
+    expect(work?.sessionType?.label).toBe("Work");
+    expect(work?.sessionType?.durationMinutes).toBe(25);
+    // The account's own types land in the catalogue too.
+    const withCustom = quickActionCatalogue(
+      DEFAULT_FOCUS_DURATIONS,
+      JSON.stringify([
+        {
+          id: "custom-reading-books",
+          label: "Reading books",
+          mode: "countdown",
+          duration_minutes: 30,
+          category: "learning",
+          icon: "book-open",
+        },
+      ]),
+    );
+    expect(withCustom.map((action) => action.token)).toContain("session:custom-reading-books");
+  });
+
+  it("says which items start a session, by the kind", () => {
+    const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
+
+    for (const action of catalogue) {
+      expect(action.session).toBe(action.kind === "session");
+    }
+  });
+
+  it("keeps the app's own list at add a task and the six session types", () => {
+    expect(defaultQuickActionTokens(DEFAULT_FOCUS_DURATIONS)).toEqual([
+      "task",
+      "session:work",
+      "session:short-break",
+      "session:long-break",
+      "session:workout",
+      "session:play",
+      "session:sleep",
+    ]);
+  });
+
+  it("caps the list at the length of the app's own list", () => {
+    expect(MAX_QUICK_ACTIONS).toBe(7);
+    expect(MAX_QUICK_ACTIONS).toBe(defaultQuickActionTokens().length);
+  });
+});
+
+describe("the stored list", () => {
   it("gives the app's own list when nothing is stored", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(quickActionIds(null, catalogue)).toEqual(defaultQuickActionIds());
-    expect(quickActionIds(undefined, catalogue)).toEqual(defaultQuickActionIds());
+    expect(quickActionTokens(null, catalogue)).toEqual(defaultQuickActionTokens());
+    expect(quickActionTokens(undefined, catalogue)).toEqual(defaultQuickActionTokens());
   });
 
   it("reads the stored list", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(quickActionIds("add-task,new-journal", catalogue)).toEqual([
-      "add-task",
-      "new-journal",
+    expect(quickActionTokens("task,journal:misc", catalogue)).toEqual(["task", "journal:misc"]);
+  });
+
+  it("migrates a bare id on the read side", () => {
+    const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
+
+    expect(quickActionTokens("add-task,new-journal,work", catalogue)).toEqual([
+      "task",
+      "journal:misc",
+      "session:work",
     ]);
   });
 
-  it("drops an id it does not know", () => {
+  it("drops a token it does not know", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(quickActionIds("add-task,nonsense", catalogue)).toEqual(["add-task"]);
+    expect(quickActionTokens("task,nonsense", catalogue)).toEqual(["task"]);
   });
 
-  it("drops a repeated id", () => {
+  it("drops a repeated token", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(quickActionIds("add-task,add-task,work", catalogue)).toEqual(["add-task", "work"]);
+    expect(quickActionTokens("task,task,session:work", catalogue)).toEqual([
+      "task",
+      "session:work",
+    ]);
+  });
+
+  it("drops a reference to a session type that is gone", () => {
+    const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
+
+    expect(quickActionTokens("session:custom-gone,task", catalogue)).toEqual(["task"]);
   });
 
   it("reads an empty list as nothing chosen", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    expect(quickActionIds("", catalogue)).toEqual([]);
+    expect(quickActionTokens("", catalogue)).toEqual([]);
   });
 
   it("cuts a list that is longer than the cap", () => {
     const catalogue = quickActionCatalogue(DEFAULT_FOCUS_DURATIONS);
 
-    const chosen = quickActionIds("add-task,new-journal,custom-session,work,sleep,play,workout", catalogue);
+    const chosen = quickActionTokens(
+      "task,journal:misc,journal:daily,project,contact,session-dialog,session:work,session:play",
+      catalogue,
+    );
 
     expect(chosen).toHaveLength(MAX_QUICK_ACTIONS);
   });
 
   it("writes the list back as one string", () => {
-    expect(quickActionValue(["add-task", "work"])).toBe("add-task,work");
+    expect(quickActionValue(["task", "session:work"])).toBe("task,session:work");
     expect(quickActionValue([])).toBe("");
   });
 });

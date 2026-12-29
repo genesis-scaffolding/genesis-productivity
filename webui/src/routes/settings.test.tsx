@@ -332,11 +332,14 @@ describe("the settings page", () => {
     expect(screen.getByLabelText("Short break")).toBeInTheDocument();
     expect(screen.getByLabelText("Long break")).toBeInTheDocument();
 
-    // The durations are the first card of the tab.
+    // The durations are the first card of the tab, and the session
+    // types the second (ADR-056): the durations, the types, then
+    // the focus's own groups.
     const titles = Array.from(
       document.querySelectorAll('[data-slot="card-title"]'),
     ).map((node) => node.textContent);
     expect(titles[0]).toBe("Session durations");
+    expect(titles[1]).toBe("Session types");
   });
 
   it("keeps the durations out of the other focus groups", async () => {

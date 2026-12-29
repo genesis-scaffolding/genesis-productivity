@@ -1,24 +1,22 @@
-import { Brain, ClipboardList, ClipboardPlus, Coffee, Dumbbell, Moon, StickyNote, Timer, Zap } from "lucide-react";
+import { ClipboardList, ClipboardPlus, Contact, FolderPlus, StickyNote } from "lucide-react";
 import { useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { usePatchUserConfig } from "@/api/mutations";
 import { useUserConfig } from "@/api/queries";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
+import { SessionTypeIcon } from "@/components/session-types/SessionTypeIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { configSourceLabel, configStoredLabel } from "@/lib/config";
 import { focusDurations } from "@/lib/focus-quick-starts";
 import {
-  ADD_TASK_ACTION_ID,
-  CUSTOM_SESSION_ACTION_ID,
   MAX_QUICK_ACTIONS,
-  NEW_JOURNAL_ACTION_ID,
   QUICK_ACTIONS_PATH,
   addQuickAction,
   moveQuickAction,
   quickActionCatalogue,
-  quickActionIds,
+  quickActionTokens,
   quickActionValue,
   removeQuickAction,
   type QuickAction,
@@ -28,35 +26,30 @@ import { AvailableActionsGroup } from "./AvailableActionsGroup";
 import { QuickActionsGroup } from "./QuickActionsGroup";
 
 /**
- * The icon of an action.
+ * The icon of an item.
  *
  * The decoration of the row, drawn the way the tray draws it: the
  * same icons, so the settings page and the tray show the same thing.
- * The icons live in two places today, this map and the tray's own;
- * the plan's task C unifies them.
+ * A session item carries its session type's own icon, drawn by name
+ * through the session types' icon component, so the two surfaces
+ * cannot drift on what an icon looks like (ADR-056).
  */
 function actionIcon(action: QuickAction): React.ReactNode {
-  switch (action.id) {
-    case ADD_TASK_ACTION_ID:
+  switch (action.kind) {
+    case "task":
       return <ClipboardPlus aria-hidden="true" className="size-4 shrink-0" />;
-    case NEW_JOURNAL_ACTION_ID:
+    case "journal":
       return <StickyNote aria-hidden="true" className="size-4 shrink-0" />;
-    case CUSTOM_SESSION_ACTION_ID:
+    case "project":
+      return <FolderPlus aria-hidden="true" className="size-4 shrink-0" />;
+    case "contact":
+      return <Contact aria-hidden="true" className="size-4 shrink-0" />;
+    case "session-dialog":
       return <ClipboardList aria-hidden="true" className="size-4 shrink-0" />;
-    case "work":
-      return <Brain aria-hidden="true" className="size-4 shrink-0" />;
-    case "short-break":
-      return <Coffee aria-hidden="true" className="size-4 shrink-0" />;
-    case "long-break":
-      return <Timer aria-hidden="true" className="size-4 shrink-0" />;
-    case "workout":
-      return <Dumbbell aria-hidden="true" className="size-4 shrink-0" />;
-    case "play":
-      return <Zap aria-hidden="true" className="size-4 shrink-0" />;
-    case "sleep":
-      return <Moon aria-hidden="true" className="size-4 shrink-0" />;
-    default:
-      return null;
+    case "session":
+      return action.sessionType ? (
+        <SessionTypeIcon name={action.sessionType.icon} className="size-4 shrink-0" />
+      ) : null;
   }
 }
 
@@ -78,24 +71,27 @@ function actionIcon(action: QuickAction): React.ReactNode {
  * defect 2). The Reset button clears the stored list, and the app's
  * own list comes back.
  *
- * The catalogue is read from the shared list of quick starts, so an
- * action that is not there cannot be chosen. The kind vocabulary
- * (lib/quick-actions.ts) is a placeholder for the grouping of the
- * available card; the plan's task C rewrites it.
+ * The catalogue is the fixed actions plus the session types: the
+ * menu names a session type by id and never carries its fields
+ * (ADR-056, ADR-057). The stored list holds tokens; a bare id of
+ * the old vocabulary is migrated on the read side (ADR-057).
  */
 export function QuickActionsTab() {
   const config = useUserConfig();
   const patch = usePatchUserConfig();
   const fields = config.data?.fields ?? [];
-  // The catalogue follows the quick starts, and the lengths of the
+  // The catalogue follows the session types, and the lengths of the
   // countdown sessions are the account's own.
-  const catalogue = quickActionCatalogue(focusDurations(fields));
+  const sessionTypesField = fields.find((entry) => entry.path === "session_types.items");
+  const storedSessionTypes =
+    typeof sessionTypesField?.stored === "string" ? sessionTypesField.stored : null;
+  const catalogue = quickActionCatalogue(focusDurations(fields), storedSessionTypes);
   const field = fields.find((entry) => entry.path === QUICK_ACTIONS_PATH);
   const stored = typeof field?.stored === "string" ? field.stored : null;
 
   // The list in effect: the stored one, or the app's own list when
   // the account has said nothing.
-  const effective = quickActionIds(stored, catalogue);
+  const effective = quickActionTokens(stored, catalogue);
 
   const [draft, setDraft] = useState<string[]>(() => effective);
   const [synced, setSynced] = useState<string | null>(stored);
@@ -110,12 +106,12 @@ export function QuickActionsTab() {
   const changed = quickActionValue(draft) !== quickActionValue(effective);
   const error = patch.error instanceof ApiError ? patch.error.message : null;
 
-  // The chosen actions, in the chosen order: the draft's order, not
+  // The chosen items, in the chosen order: the draft's order, not
   // the catalogue's.
   const chosen = draft
-    .map((id) => catalogue.find((action) => action.id === id))
+    .map((token) => catalogue.find((action) => action.token === token))
     .filter((action): action is QuickAction => action !== undefined);
-  const available = catalogue.filter((action) => !draft.includes(action.id));
+  const available = catalogue.filter((action) => !draft.includes(action.token));
 
   function move(token: string, delta: number) {
     setDraft((current) => moveQuickAction(current, token, delta));

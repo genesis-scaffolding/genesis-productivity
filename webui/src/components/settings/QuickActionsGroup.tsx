@@ -41,7 +41,7 @@ export function QuickActionsGroup({
     <div className="space-y-1">
       {chosen.map((action, index) => (
         <div
-          key={action.id}
+          key={action.token}
           className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50"
         >
           {renderIcon(action)}
@@ -56,7 +56,7 @@ export function QuickActionsGroup({
               size="icon-sm"
               aria-label={`Move ${action.label} up`}
               disabled={index === 0}
-              onClick={() => onMove(action.id, -1)}
+              onClick={() => onMove(action.token, -1)}
             >
               <ChevronUp aria-hidden="true" className="size-4" />
             </Button>
@@ -66,7 +66,7 @@ export function QuickActionsGroup({
               size="icon-sm"
               aria-label={`Move ${action.label} down`}
               disabled={index === chosen.length - 1}
-              onClick={() => onMove(action.id, 1)}
+              onClick={() => onMove(action.token, 1)}
             >
               <ChevronDown aria-hidden="true" className="size-4" />
             </Button>
@@ -75,7 +75,7 @@ export function QuickActionsGroup({
               variant="ghost"
               size="icon-sm"
               aria-label={`Remove ${action.label}`}
-              onClick={() => onRemove(action.id)}
+              onClick={() => onRemove(action.token)}
             >
               <X aria-hidden="true" className="size-4" />
             </Button>

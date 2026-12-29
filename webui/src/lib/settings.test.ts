@@ -57,7 +57,7 @@ describe("the settings tabs", () => {
   it("owns a section in one tab only", () => {
     const owned = ownedSections();
     expect(new Set(owned).size).toBe(owned.length);
-    expect(tabSections("focus")).toEqual(["focus"]);
+    expect(tabSections("focus")).toEqual(["focus", "session_types"]);
     expect(tabSections("quick-actions")).toEqual(["quick_actions"]);
     expect(tabSections("data")).toEqual([]);
   });

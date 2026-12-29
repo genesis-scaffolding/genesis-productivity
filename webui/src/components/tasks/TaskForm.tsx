@@ -179,10 +179,10 @@ export function TaskForm({
   // drift. The rule settles before it is asked: a drag of the
   // interval or the anchor date asks once, not per step, the way
   // the search box debounces its filter.
-  const [debouncedFrequency] = useDebouncedValue(frequency, 300);
-  const [debouncedInterval] = useDebouncedValue(interval, 300);
-  const [debouncedAnchor] = useDebouncedValue(anchor, 300);
-  const [debouncedAnchorDate] = useDebouncedValue(anchorDate, 300);
+  const debouncedFrequency = useDebouncedValue(frequency, 300);
+  const debouncedInterval = useDebouncedValue(interval, 300);
+  const debouncedAnchor = useDebouncedValue(anchor, 300);
+  const debouncedAnchorDate = useDebouncedValue(anchorDate, 300);
   const preview = useQuery({
     queryKey: ["recurrences", "preview", debouncedFrequency, debouncedInterval, debouncedAnchor, debouncedAnchorDate],
     queryFn: () =>

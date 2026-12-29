@@ -176,7 +176,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   // The answer is only used when it is the answer of the current
   // label: a slow request must not show a stale category.
   const inferred: TimeLogCategory | null =
-    infer.data && infer.variables?.label === trimmedLabel ? infer.data.category : null;
+    infer.data && infer.variables?.body.label === trimmedLabel ? infer.data.category : null;
 
   const resolved: TimeLogCategory =
     category === AUTO_CATEGORY ? (inferred ?? FALLBACK_CATEGORY) : (category as TimeLogCategory);

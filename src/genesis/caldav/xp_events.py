@@ -17,7 +17,15 @@ from typing import TYPE_CHECKING
 from caldav.lib import error as caldav_error
 
 from ..entities import XpEvent, XpEventCreate, XpEventKind
-from .ical import new_uid, now_utc, xp_event_from_ical, xp_event_to_ical
+from .ical import (
+    calendar_component,
+    new_uid,
+    now_utc,
+    parse_calendar,
+    xp_event_from_ical,
+    xp_event_to_ical,
+)
+from .listing_cache import cached_list_per_item
 
 if TYPE_CHECKING:
     from .facade import CalDAVFacade
@@ -84,44 +92,81 @@ def list_xp_events(
     ``occurred_at``). All other filters are exact-match on the
     custom X- properties. Default sort: newest first.
     """
-    cal = _get_calendar(facade)
-    searcher = cal.searcher(event=True, start=since, end=until)
-    if stat_id is not None:
-        searcher.add_property_filter("X-STAT-ID", stat_id, operator="==")
-    if kind is not None:
-        searcher.add_property_filter("X-KIND", kind.value, operator="==")
-    if source_task_id is not None:
-        searcher.add_property_filter("X-SOURCE-TASK-ID", source_task_id, operator="==")
-    if source_session_id is not None:
-        searcher.add_property_filter("X-SOURCE-SESSION-ID", source_session_id, operator="==")
-    if idempotency_key is not None:
-        searcher.add_property_filter("X-IDEMPOTENCY-KEY", idempotency_key, operator="==")
+    def _fetch() -> list[XpEvent]:
+        cal = _get_calendar(facade)
+        searcher = cal.searcher(event=True, start=since, end=until)
+        if stat_id is not None:
+            searcher.add_property_filter("X-STAT-ID", stat_id, operator="==")
+        if kind is not None:
+            searcher.add_property_filter("X-KIND", kind.value, operator="==")
+        if source_task_id is not None:
+            searcher.add_property_filter("X-SOURCE-TASK-ID", source_task_id, operator="==")
+        if source_session_id is not None:
+            searcher.add_property_filter("X-SOURCE-SESSION-ID", source_session_id, operator="==")
+        if idempotency_key is not None:
+            searcher.add_property_filter("X-IDEMPOTENCY-KEY", idempotency_key, operator="==")
 
-    try:
-        objects = searcher.search()
-    except caldav_error.NotFoundError:
-        # The collection doesn't exist on the server yet. This
-        # happens on a fresh user account that hasn't had any XP
-        # events persisted yet — the lazy MKCALENDAR in
-        # ``_get_calendar`` may not actually MKCALENDAR until a
-        # PUT hits the collection URL. Treat as an empty result
-        # so the character page renders zero-state instead of
-        # crashing.
-        return []
+        try:
+            objects = searcher.search()
+        except caldav_error.NotFoundError:
+            # The collection doesn't exist on the server yet. This
+            # happens on a fresh user account that hasn't had any XP
+            # events persisted yet — the lazy MKCALENDAR in
+            # ``_get_calendar`` may not actually MKCALENDAR until a
+            # PUT hits the collection URL. Treat as an empty result
+            # so the character page renders zero-state instead of
+            # crashing.
+            return []
 
-    events: list[XpEvent] = []
-    for obj in objects:
-        try:
-            component = obj.icalendar_component
-        except Exception:
-            continue
-        if component.name != "VEVENT":
-            continue
-        try:
-            event = xp_event_from_ical(component)
-        except Exception:
-            continue
-        events.append(event)
+        fetched: list[XpEvent] = []
+        for obj in objects:
+            try:
+                component = obj.icalendar_component
+            except Exception:
+                continue
+            if component.name != "VEVENT":
+                continue
+            try:
+                event = xp_event_from_ical(component)
+            except Exception:
+                continue
+            fetched.append(event)
+        return fetched
+
+    if (
+        stat_id is None
+        and kind is None
+        and source_task_id is None
+        and source_session_id is None
+        and idempotency_key is None
+        and since is None
+        and until is None
+    ):
+        # The unfiltered listing is the whole collection; serve it
+        # from the per-item etag cache (listing_cache) so one write
+        # costs one refetch instead of the whole REPORT plus parse.
+        # Falls back to the whole-collection cache when the depth-1
+        # etag probe is unavailable.
+        def _load_item(href: str) -> XpEvent | None:
+            response = _get_calendar(facade).client.request(href)
+            if response.status >= 400:
+                return None
+            calendar_doc = parse_calendar(response.raw)
+            if calendar_doc is None:
+                return None
+            component = calendar_component(calendar_doc)
+            if component is None or component.name != "VEVENT":
+                return None
+            try:
+                return xp_event_from_ical(component)
+            except Exception:
+                return None
+
+        events = list(
+            cached_list_per_item(facade, facade.XP_EVENTS_COLLECTION, _fetch, _load_item)
+        )
+    else:
+        events = _fetch()
 
     if sort_by:
         for key in reversed(sort_by):

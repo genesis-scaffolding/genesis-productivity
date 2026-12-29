@@ -10,7 +10,7 @@ import { ConfigField } from "@/components/ConfigField";
 import { NotificationPermissions } from "@/components/NotificationPermissions";
 import { PageHeader } from "@/components/PageHeader";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
-import { QuickActionsGroup } from "@/components/settings/QuickActionsGroup";
+import { QuickActionsTab } from "@/components/settings/QuickActionsTab";
 import { Button } from "@/components/ui/button";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -313,9 +313,10 @@ export function Settings() {
 
       case "quick-actions":
         // The quick action list of the phone's tray (ADR-055). It is
-        // a list of choices with a cap, so it is not a row with a
-        // Save button: the group draws the list itself.
-        return <QuickActionsGroup key={group.title} />;
+        // a list of choices with a cap and an order, so it is not a
+        // row with a Save button: the tab draws the list itself, the
+        // way the data tab draws the backup tools.
+        return <QuickActionsTab key={group.title} />;
 
       case "account":
         return (

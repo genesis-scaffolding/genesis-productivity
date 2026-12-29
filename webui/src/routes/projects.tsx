@@ -62,7 +62,25 @@ const DEFAULT_SORT: SortSpec[] = [{ field: "name", direction: "asc" }];
 export function Projects() {
   const [searchParams, setSearchParams] = useSearchParams();
   const params = searchParams;
-  const [creating, setCreating] = useState(false);
+  const [localCreating, setLocalCreating] = useState(false);
+
+  // The create dialog's open state is linkable: the `?new` parameter
+  // asks for a new project, the way the journal page's `?new` asks
+  // for a new entry (ADR-055, ADR-057). The page keeps its own local
+  // state for its own menu, and the two meet in one place: the
+  // dialog is open when either says so, and closing clears whichever
+  // opened it.
+  const newParam = params.get("new");
+  const paramCreating = newParam === "1";
+  const creating = localCreating || paramCreating;
+
+  function closeCreating() {
+    setLocalCreating(false);
+    if (!params.has("new")) return;
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    setSearchParams(next, { replace: true });
+  }
 
   const status = statusFilterFromSearchParams(params);
   const q = params.get("q") ?? "";
@@ -194,7 +212,7 @@ export function Projects() {
         title="Projects"
         caption="Long-term goals and project-specific task groups."
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
+          <Button type="button" onClick={() => setLocalCreating(true)}>
             <Plus aria-hidden="true" className="size-4" />
             New project
           </Button>
@@ -220,7 +238,7 @@ export function Projects() {
         selectable
       />
 
-      <ProjectFormDialog open={creating} onOpenChange={setCreating} />
+      <ProjectFormDialog open={creating} onOpenChange={(open) => { if (!open) closeCreating(); }} />
     </div>
   );
 }

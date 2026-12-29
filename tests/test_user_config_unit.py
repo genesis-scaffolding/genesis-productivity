@@ -898,9 +898,21 @@ def test_a_quick_action_list_that_is_too_long_is_rejected(facade: SettingsFacade
 
 
 def test_a_quick_action_list_with_a_bad_item_is_rejected(facade: SettingsFacade) -> None:
-    for bad in ("add-task,,work", "add-task,work,", "add task", "Add-Task", "add.task"):
+    for bad in ("add-task,,work", "add-task,work,", "add task", "Add-Task", "add.task", "session:work session:play"):
         with pytest.raises(ConfigFieldError):
             facade.patch_config({"quick_actions": {"items": bad}})
+
+
+def test_a_quick_action_token_with_a_colon_is_accepted(facade: SettingsFacade, config_path: Path) -> None:
+    """The token grammar: kind or kind:ref (ADR-057).
+
+    The colon is the one character the pattern widened by: the
+    backend checks the shape of the token, not its meaning.
+    """
+    facade.patch_config({"quick_actions": {"items": "task,journal:daily,session:work,session:custom-reading-books"}})
+    assert _raw(config_path)["quick_actions"]["items"] == (
+        "task,journal:daily,session:work,session:custom-reading-books"
+    )
 
 
 def test_a_quick_action_list_that_is_not_a_string_is_rejected(facade: SettingsFacade) -> None:

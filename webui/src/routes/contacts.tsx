@@ -50,7 +50,25 @@ export function Contacts() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
-  const [creating, setCreating] = useState(false);
+  const [localCreating, setLocalCreating] = useState(false);
+
+  // The create dialog's open state is linkable: the `?new` parameter
+  // asks for a new contact, the way the journal page's `?new` asks
+  // for a new entry (ADR-055, ADR-057). The page keeps its own local
+  // state for its own menu, and the two meet in one place: the
+  // dialog is open when either says so, and closing clears whichever
+  // opened it.
+  const newParam = searchParams.get("new");
+  const paramCreating = newParam === "1";
+  const creating = localCreating || paramCreating;
+
+  function closeCreating() {
+    setLocalCreating(false);
+    if (!searchParams.has("new")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("new");
+    setSearchParams(next, { replace: true });
+  }
 
   const q = searchParams.get("q") ?? "";
   const page = pageFromSearchParams(searchParams);
@@ -149,7 +167,7 @@ export function Contacts() {
         title="Contacts"
         caption="People, organisations, and how to reach them."
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
+          <Button type="button" onClick={() => setLocalCreating(true)}>
             <Plus aria-hidden="true" className="size-4" />
             New contact
           </Button>
@@ -185,7 +203,7 @@ export function Contacts() {
             }
             action={
               q === "" ? (
-                <Button type="button" onClick={() => setCreating(true)}>
+                <Button type="button" onClick={() => setLocalCreating(true)}>
                   <Plus aria-hidden="true" className="size-4" />
                   New contact
                 </Button>
@@ -195,7 +213,7 @@ export function Contacts() {
         }
       />
 
-      <ContactFormDialog open={creating} onOpenChange={setCreating} />
+      <ContactFormDialog open={creating} onOpenChange={(open) => { if (!open) closeCreating(); }} />
     </div>
   );
 }

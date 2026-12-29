@@ -119,6 +119,23 @@ function quickActionsField(stored: string) {
   };
 }
 
+/** The session types of the configuration document. */
+function sessionTypesField(stored: string) {
+  return {
+    path: "session_types.items",
+    section: "session_types",
+    key: "items",
+    label: "Session types",
+    type: "string",
+    value: stored,
+    stored,
+    source: "yaml",
+    env_var: null,
+    clearable: true,
+    readonly: false,
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -420,7 +437,7 @@ describe("the tray takes the list from the configuration", () => {
   it("offers the chosen actions", async () => {
     const user = userEvent.setup();
     const { client } = renderTray({
-      fields: [quickActionsField("add-task,new-journal")],
+      fields: [quickActionsField("task,journal:misc")],
     });
     await waitForPoll(client);
     await waitFor(() => {
@@ -435,10 +452,29 @@ describe("the tray takes the list from the configuration", () => {
     ]);
   });
 
+  it("migrates the bare ids of the old vocabulary", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("add-task,new-journal,work")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "New journal entry",
+      "Start work",
+    ]);
+  });
+
   it("opens the journal page's create dialog", async () => {
     const user = userEvent.setup();
     const { client } = renderTray({
-      fields: [quickActionsField("new-journal")],
+      fields: [quickActionsField("journal:misc")],
     });
     await waitForPoll(client);
     await waitFor(() => {
@@ -453,10 +489,10 @@ describe("the tray takes the list from the configuration", () => {
     });
   });
 
-  it("opens the focus page's start dialog", async () => {
+  it("opens the journal page's period parameter for the period kinds", async () => {
     const user = userEvent.setup();
     const { client } = renderTray({
-      fields: [quickActionsField("custom-session")],
+      fields: [quickActionsField("journal:daily,journal:weekly")],
     });
     await waitForPoll(client);
     await waitFor(() => {
@@ -464,11 +500,126 @@ describe("the tray takes the list from the configuration", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Add a task" }));
-    await user.click(screen.getByRole("button", { name: "Start custom session" }));
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Today's daily journal",
+      "This week's journal",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Today's daily journal" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/journal?period=daily");
+    });
+  });
+
+  it("opens the new project dialog", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("project")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "New project" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/projects?new=1");
+    });
+  });
+
+  it("opens the new contact dialog", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("contact")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "New contact" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/contacts?new=1");
+    });
+  });
+
+  it("opens the focus page's start dialog", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("session-dialog")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Start a session" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent("/focus?start=1");
     });
+  });
+
+  it("starts a session type of the account's own", async () => {
+    const user = userEvent.setup();
+    const { calls, client } = renderTray({
+      fields: [
+        quickActionsField("session:custom-reading-books"),
+        sessionTypesField(
+          JSON.stringify([
+            {
+              id: "custom-reading-books",
+              label: "Reading books",
+              mode: "countdown",
+              duration_minutes: 30,
+              category: "learning",
+              icon: "book-open",
+            },
+          ]),
+        ),
+      ],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+    await user.click(screen.getByRole("button", { name: "Start reading books" }));
+
+    await waitFor(() => {
+      const started = calls.find((call) => call.url.endsWith("/productivity/time_log"));
+      expect(started?.body).toEqual({
+        label: "Reading books",
+        mode: "countdown",
+        duration_minutes: 30,
+        category: "learning",
+      });
+    });
+    expect(screen.getByText("Reading books started.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/focus?fullscreen=1");
+    });
+  });
+
+  it("drops a reference to a session type that is gone", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      fields: [quickActionsField("session:custom-gone,task")],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual(["Add a task"]);
   });
 
   it("cuts a list that is longer than the cap", async () => {
@@ -476,7 +627,7 @@ describe("the tray takes the list from the configuration", () => {
     const { client } = renderTray({
       fields: [
         quickActionsField(
-          "add-task,new-journal,custom-session,work,short-break,long-break,workout,play,sleep",
+          "task,journal:misc,journal:daily,project,contact,session-dialog,session:work,session:play",
         ),
       ],
     });
@@ -494,7 +645,7 @@ describe("the tray takes the list from the configuration", () => {
     const user = userEvent.setup();
     const { client } = renderTray({
       active: [session()],
-      fields: [quickActionsField("add-task,new-journal,work")],
+      fields: [quickActionsField("task,journal:misc,session:work")],
     });
     await waitForPoll(client);
     await waitFor(() => {
@@ -510,6 +661,40 @@ describe("the tray takes the list from the configuration", () => {
     ]);
     // The action that starts a session is gone.
     expect(screen.queryByRole("button", { name: "Start work" })).toBeNull();
+  });
+
+  it("hides a session type of the account's own while a session runs", async () => {
+    const user = userEvent.setup();
+    const { client } = renderTray({
+      active: [session()],
+      fields: [
+        quickActionsField("task,session:custom-reading-books"),
+        sessionTypesField(
+          JSON.stringify([
+            {
+              id: "custom-reading-books",
+              label: "Reading books",
+              mode: "countdown",
+              duration_minutes: 30,
+              category: "learning",
+              icon: "book-open",
+            },
+          ]),
+        ),
+      ],
+    });
+    await waitForPoll(client);
+    await waitFor(() => {
+      expect(client.getQueryData(queryKeys.config.all)).toBeDefined();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add a task" }));
+
+    expect(pills().map((pill) => pill.textContent)).toEqual([
+      "Add a task",
+      "Stop Short break",
+    ]);
+    expect(screen.queryByRole("button", { name: "Start reading books" })).toBeNull();
   });
 });
 

@@ -84,11 +84,11 @@ function renderJournal(entry = "/journal") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const location: { pathname: string } = { pathname: entry };
+  const location: { pathname: string; search: string } = { pathname: entry, search: "" };
   const result = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
-        <LocationProbe onNavigate={(pathname) => { location.pathname = pathname; }} />
+        <LocationProbe onNavigate={(next) => { location.pathname = next.pathname; location.search = next.search; }} />
         <Journal />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -97,9 +97,12 @@ function renderJournal(entry = "/journal") {
 }
 
 /** A probe of the router's location, for the navigation asserts. */
-function LocationProbe({ onNavigate }: { onNavigate: (pathname: string) => void }) {
+function LocationProbe({ onNavigate }: { onNavigate: (next: { pathname: string; search: string }) => void }) {
   const location = useLocation();
-  useEffect(() => onNavigate(location.pathname), [location.pathname, onNavigate]);
+  useEffect(
+    () => onNavigate({ pathname: location.pathname, search: location.search }),
+    [location.pathname, location.search, onNavigate],
+  );
   return null;
 }
 
@@ -201,6 +204,55 @@ describe("the journal page", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
     await waitFor(() => {
+      expect(screen.queryByText("New journal entry")).not.toBeInTheDocument();
+    });
+  });
+
+  /**
+   * The period parameter, the four period kinds of the quick action
+   * menu (ADR-057). The entry that owns the period opens when there
+   * is one, and the create dialog opens for that type and date when
+   * there is not.
+   */
+  describe("the period parameter", () => {
+    it("opens the entry that owns the period", async () => {
+      stubFetch(ENTRIES[0]);
+      const { location } = renderJournal("/journal?period=daily");
+
+      await waitFor(() => {
+        expect(location.pathname).toBe("/journal/j-1");
+      });
+    });
+
+    it("opens the create dialog when the period has no entry", async () => {
+      stubFetch(null);
+      renderJournal("/journal?period=weekly");
+
+      expect(await screen.findByText("New journal entry")).toBeInTheDocument();
+    });
+
+    it("drops the parameter when the dialog closes", async () => {
+      const user = userEvent.setup();
+      stubFetch(null);
+      const { location } = renderJournal("/journal?period=weekly");
+
+      await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => {
+        expect(screen.queryByText("New journal entry")).not.toBeInTheDocument();
+      });
+      // The parameter is gone: the URL says so.
+      expect(location.pathname).toBe("/journal");
+      expect(location.search).not.toContain("period");
+    });
+
+    it("ignores a value the vocabulary does not know", async () => {
+      stubFetch();
+      renderJournal("/journal?period=nonsense");
+
+      await waitFor(() => {
+        expect(screen.getByText("A daily entry")).toBeInTheDocument();
+      });
       expect(screen.queryByText("New journal entry")).not.toBeInTheDocument();
     });
   });

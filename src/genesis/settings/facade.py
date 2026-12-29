@@ -141,11 +141,12 @@ The tray holds seven pills today, so seven is the cap: the menu
 does not look crowded (ADR-055).
 """
 
-QUICK_ACTION_ID_PATTERN = re.compile(r"^[a-z0-9_-]+$")
-"""The shape of one quick action id.
+QUICK_ACTION_TOKEN_PATTERN = re.compile(r"^[a-z0-9_:-]+$")
+"""The shape of one quick action token.
 
-The backend checks the shape of an id, not its name: the names are
-the frontend's (ADR-055).
+A token is ``kind`` or ``kind:ref`` (ADR-057). The backend checks
+the shape of a token, not its meaning: the vocabulary is the
+frontend's (ADR-055).
 """
 
 SESSION_TYPES_SECTION = "session_types"
@@ -215,10 +216,11 @@ class ConfigFieldError(ValueError):
 def _validate_quick_action_items(path: str, value: str) -> str:
     """Return the quick action list, or refuse it.
 
-    The list is one string: the ids of the actions, separated by
-    commas (ADR-055). The backend owns the shape of the list and its
-    cap; the names of the actions are the frontend's, so a name the
-    frontend does not know is dropped there, not refused here.
+    The list is one string: the tokens of the actions, separated by
+    commas (ADR-055, ADR-057). The backend owns the shape of the
+    list and its cap; the meaning of the tokens is the frontend's,
+    so a token the frontend does not know is dropped there, not
+    refused here.
 
     An empty value is a valid list: it is the selection of nothing.
     An empty item inside the list is a mistake and is refused.
@@ -227,8 +229,8 @@ def _validate_quick_action_items(path: str, value: str) -> str:
     if any(token == "" for token in items):
         raise ConfigFieldError(f"{path} must not hold an empty item")
     for token in items:
-        if not QUICK_ACTION_ID_PATTERN.match(token):
-            raise ConfigFieldError(f"{path} holds lower case names only (letters, digits, - and _)")
+        if not QUICK_ACTION_TOKEN_PATTERN.match(token):
+            raise ConfigFieldError(f"{path} holds tokens of lower case names only (letters, digits, _, - and :)")
     if len(items) > MAX_QUICK_ACTION_ITEMS:
         raise ConfigFieldError(f"{path} holds at most {MAX_QUICK_ACTION_ITEMS} items")
     return ",".join(items)
@@ -737,10 +739,11 @@ def _category_label(category: TimeLogCategory) -> str:
 
 _FIELD_SPECS.update(_focus_field_specs())
 
-# The quick action list of the phone's quick add tray (ADR-055). The
-# list is one string: the ids of the actions, separated by commas.
-# The names of the actions are the frontend's, so the backend holds
-# no copy of them; it checks the shape of the list and its cap.
+# The quick action list of the phone's quick add tray (ADR-055,
+# ADR-057). The list is one string: the tokens of the actions,
+# separated by commas. The meaning of the tokens is the frontend's,
+# so the backend holds no copy of the vocabulary; it checks the
+# shape of the list and its cap.
 _FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH] = {
     "section": QUICK_ACTIONS_SECTION,
     "key": QUICK_ACTIONS_ITEMS_KEY,
@@ -749,7 +752,9 @@ _FIELD_SPECS[QUICK_ACTIONS_ITEMS_PATH] = {
     "env_var": None,
     "clearable": True,
     "help": (
-        "The actions the phone's quick add menu offers, in order, separated by commas. Unset means the app's own list."
+        "The actions the phone's quick add menu offers, in order, separated by commas. "
+        "One token is a kind or a kind and a reference, like task or session:work. "
+        "Unset means the app's own list."
     ),
 }
 

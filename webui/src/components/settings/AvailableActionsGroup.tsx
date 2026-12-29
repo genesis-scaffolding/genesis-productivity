@@ -2,9 +2,9 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
+  QUICK_ACTION_KIND_ORDER,
   quickActionKindLabel,
   type QuickAction,
-  type QuickActionKind,
 } from "@/lib/quick-actions";
 
 /**
@@ -12,8 +12,9 @@ import {
  *
  * This is the "Available actions" card of the quick actions tab: the
  * catalogue minus the chosen ones. The catalogue's order decides the
- * order of the actions, and the kind only groups them, so a group
- * heading can say what the family is: "Create", "Sessions".
+ * order of the items within a group, and the kind only groups them,
+ * so a group heading can say what the family is: "Journal",
+ * "Sessions" (ADR-057).
  *
  * The add button of every row is off at the cap, and the tab's count
  * line says why. The rows are one line each: the icon, the label,
@@ -31,16 +32,13 @@ export interface AvailableActionsGroupProps {
   renderIcon: (action: QuickAction) => React.ReactNode;
 }
 
-/** The kinds in the order the groups are shown. */
-const KIND_ORDER: ReadonlyArray<QuickActionKind> = ["create", "journal", "session"];
-
 export function AvailableActionsGroup({
   available,
   onAdd,
   atCap,
   renderIcon,
 }: AvailableActionsGroupProps) {
-  const groups = KIND_ORDER.map((kind) => ({
+  const groups = QUICK_ACTION_KIND_ORDER.map((kind) => ({
     kind,
     label: quickActionKindLabel(kind),
     actions: available.filter((action) => action.kind === kind),
@@ -64,7 +62,7 @@ export function AvailableActionsGroup({
           <div className="space-y-1">
             {group.actions.map((action) => (
               <div
-                key={action.id}
+                key={action.token}
                 className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50"
               >
                 {renderIcon(action)}
@@ -81,7 +79,7 @@ export function AvailableActionsGroup({
                     size="icon-sm"
                     aria-label={`Add ${action.label}`}
                     disabled={atCap}
-                    onClick={() => onAdd(action.id)}
+                    onClick={() => onAdd(action.token)}
                   >
                     <Plus aria-hidden="true" className="size-4" />
                   </Button>

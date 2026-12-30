@@ -91,7 +91,7 @@ label is a `FieldLabel` and never a bare `Label`, and the
 control is gone: the `Field` owns the spacing.
 
 Three labels are the app's own and are recorded as exceptions in
-ADR-055: the focus session card's label above its select, and the
+ADR-059: the focus session card's label above its select, and the
 two labels that wrap a checkbox in a filter row (a filter row is a
 list row, not a field).
 
@@ -99,7 +99,7 @@ The same rule for the other controls. A select is the vendored
 `Select`, a checkbox is the vendored `Checkbox` inside a horizontal
 `Field`, a list card is the shadcn `Item`, an empty state is the
 shadcn `Empty`, and a search box is the vendored `InputGroup`.
-ADR-055 decides it.
+ADR-059 decides it.
 
 Two shapes stay the app's, because they are not a field and not a
 card: the settings row (ADR-047 pins its two-column shape) and the

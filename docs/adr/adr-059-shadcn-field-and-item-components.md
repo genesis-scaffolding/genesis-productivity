@@ -1,4 +1,7 @@
-# 055. The forms are built from the shadcn Field components, and the list card is the shadcn Item
+# 059. The forms are built from the shadcn Field components, and the list card is the shadcn Item
+
+Numbered 055 at first writing; renumbered to 059 when master took
+055-058.
 
 ## Context
 
@@ -9,7 +12,7 @@ primitives are vendored, and this decision adds three: `field`,
 `item` and `empty`.
 
 The composition did not settle. The audit behind this decision
-(`docs/plans/adr-055-shadcn-field-and-item-components.md`) found
+(`docs/plans/adr-059-shadcn-field-and-item-components.md`) found
 that the app still draws a lot of what shadcn already draws:
 
 - **82 label sites in 20 files.** Seventy-nine of them are a
@@ -219,7 +222,7 @@ others are a backlog item, and removing them is a separate decision.
 ## Status
 
 Proposed. The task is t-3mp789-shadcn-audit; the plan is
-`docs/plans/adr-055-shadcn-field-and-item-components.md`.
+`docs/plans/adr-059-shadcn-field-and-item-components.md`.
 
 ## Consequences
 

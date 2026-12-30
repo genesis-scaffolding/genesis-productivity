@@ -20,6 +20,7 @@ from genesis.stats.store import (
     DayRow,
     backfill,
     days_for_window,
+    fetch_collections,
     load_row,
     load_rows,
     mark_dirty,
@@ -620,3 +621,39 @@ def test_backfill_respects_up_to(data_dir: Path) -> None:
     ]
     rolled = backfill(data_dir, _FakeFacade(entries), up_to=date(2026, 9, 3))
     assert rolled == [date(2026, 9, 1)]
+
+
+# ---------------------------------------------------------------------------
+# Collection fetch cache
+# ---------------------------------------------------------------------------
+
+
+def test_fetch_collections_caches_while_the_etag_is_stable() -> None:
+    entries = [_entry("l1", _utc(2026, 9, 7, 10, 0), _utc(2026, 9, 7, 10, 30))]
+    facade = _EtagFacade(entries)
+    first = fetch_collections(facade)
+    second = fetch_collections(facade)
+    assert facade.list_time_log_calls == 1
+    assert facade.list_tasks_calls == 1
+    assert first == second
+
+
+def test_fetch_collections_refetches_when_the_etag_changes() -> None:
+    entries = [_entry("l1", _utc(2026, 9, 7, 10, 0), _utc(2026, 9, 7, 10, 30))]
+    facade = _EtagFacade(entries)
+    fetch_collections(facade)
+    facade.entries.append(_entry("l2", _utc(2026, 9, 7, 11, 0), _utc(2026, 9, 7, 11, 30)))
+    facade.time_log_etag = "tl-2"
+    fetched, _ = fetch_collections(facade)
+    assert facade.list_time_log_calls == 2
+    assert {e.uid for e in fetched} == {"l1", "l2"}
+
+
+def test_fetch_collections_without_etags_always_fetches() -> None:
+    # No ``_get_calendar``: snapshot_etag degrades to "", so the cache
+    # is bypassed and every call fetches.
+    facade = _FakeFacade()
+    fetch_collections(facade)
+    fetch_collections(facade)
+    assert facade.list_time_log_calls == 2
+    assert facade.list_tasks_calls == 2

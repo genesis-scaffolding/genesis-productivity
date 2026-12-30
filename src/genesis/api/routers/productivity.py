@@ -59,6 +59,7 @@ from ...stats import (
     days_for_window,
     duration_seconds,
     earliest_activity_day,
+    fetch_collections,
     period_bounds,
 )
 from ...tz import to_local
@@ -2103,11 +2104,11 @@ def get_statistics(
     recent-sessions lists.
     """
     facade = _facade(subject)
-    # One REPORT each for the sessions and the tasks; the day rows and
-    # the by-task / recent sections all read from these same objects,
-    # so a refresh costs two bounded queries, never one per dirty day.
-    completed = facade.caldav.list_time_log()
-    tasks = facade.caldav.list_tasks()
+    # The sessions and the tasks, etag-cached: the day rows and the
+    # by-task / recent sections all read from these same objects, so a
+    # refresh costs two bounded queries, never one per dirty day, and
+    # unchanged collections cost a PROPFIND instead of a REPORT.
+    completed, tasks = fetch_collections(facade.caldav)
     all_task_titles = {t.uid: t.title for t in tasks}
     today = date.today()
 

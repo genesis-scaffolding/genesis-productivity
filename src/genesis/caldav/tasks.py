@@ -24,13 +24,16 @@ from ..entities import (
 )
 from .constants import DEFAULT_SHADOW_DURATION_MINUTES
 from .ical import (
+    calendar_component,
     event_to_ical,
     new_uid,
     now_utc,
+    parse_calendar,
     tags_to_ical,
     task_from_ical,
     task_to_ical,
 )
+from .listing_cache import cached_list_per_item
 from .objects import CalDAVObject
 
 if TYPE_CHECKING:
@@ -248,38 +251,100 @@ def list_tasks(
     # which it answers with a 500.
     wanted_tags = [tag for tag in (tags or []) if tag]
 
-    cal = _get_tasks_calendar(facade)
-    searcher = cal.searcher(
-        todo=True,
-        include_completed=True,
-        start=start,
-        end=end,
-    )
-    if project_id is not None:
-        searcher.add_property_filter("X-PROJECT-ID", project_id, operator="==")
-    if series_uid is not None:
-        searcher.add_property_filter("X-RECURRENCE-SERIES-ID", series_uid, operator="==")
-    if effective_status is not None:
-        searcher.add_property_filter("STATUS", effective_status.value, operator="==")
-    if search:
-        searcher.add_property_filter("SUMMARY", search, operator="contains")
-    if len(wanted_tags) == 1:
-        searcher.add_property_filter("X-TAGS", wanted_tags[0], operator="contains")
+    def _fetch() -> list[Task]:
+        cal = _get_tasks_calendar(facade)
+        searcher = cal.searcher(
+            todo=True,
+            include_completed=True,
+            start=start,
+            end=end,
+        )
+        if project_id is not None:
+            searcher.add_property_filter("X-PROJECT-ID", project_id, operator="==")
+        if series_uid is not None:
+            searcher.add_property_filter("X-RECURRENCE-SERIES-ID", series_uid, operator="==")
+        if effective_status is not None:
+            searcher.add_property_filter("STATUS", effective_status.value, operator="==")
+        if search:
+            searcher.add_property_filter("SUMMARY", search, operator="contains")
+        if len(wanted_tags) == 1:
+            searcher.add_property_filter("X-TAGS", wanted_tags[0], operator="contains")
 
-    objects = searcher.search()
+        fetched: list[Task] = []
+        for obj in searcher.search():
+            try:
+                component = obj.icalendar_component
+            except NotFoundError:
+                continue
+            if component.name != "VTODO":
+                continue
+            try:
+                fetched.append(task_from_ical(component))
+            except Exception:
+                continue
+        return fetched
 
-    tasks: list[Task] = []
-    for obj in objects:
-        try:
-            component = obj.icalendar_component
-        except NotFoundError:
-            continue
-        if component.name != "VTODO":
-            continue
-        try:
-            tasks.append(task_from_ical(component))
-        except Exception:
-            continue
+    if (
+        project_id is None
+        and series_uid is None
+        and effective_status is None
+        and not search
+        and not wanted_tags
+        and start is None
+        and end is None
+    ):
+        # The unfiltered listing is the whole collection; serve it
+        # from the per-item etag cache (listing_cache) so one write
+        # costs one refetch instead of the whole REPORT plus parse.
+        # Falls back to the whole-collection cache when the depth-1
+        # etag probe is unavailable.
+        def _load_item(href: str) -> Task | None:
+            response = _get_tasks_calendar(facade).client.request(href)
+            if response.status >= 400:
+                return None
+            calendar_doc = parse_calendar(response.raw)
+            if calendar_doc is None:
+                return None
+            component = calendar_component(calendar_doc)
+            if component is None or component.name != "VTODO":
+                return None
+            try:
+                return task_from_ical(component)
+            except Exception:
+                return None
+
+        def _seed() -> list[tuple[str, Task]]:
+            # One whole-collection REPORT, as _fetch, but keeping
+            # the href of each parsed object so the per-item cache
+            # can be seeded from it on a cold fill instead of one
+            # direct GET per member. Skips unparseable objects
+            # exactly as _fetch does.
+            cal = _get_tasks_calendar(facade)
+            searcher = cal.searcher(
+                todo=True,
+                include_completed=True,
+            )
+            pairs: list[tuple[str, Task]] = []
+            for obj in searcher.search():
+                try:
+                    component = obj.icalendar_component
+                except NotFoundError:
+                    continue
+                if component.name != "VTODO":
+                    continue
+                try:
+                    pairs.append((str(obj.url), task_from_ical(component)))
+                except Exception:
+                    continue
+            return pairs
+
+        tasks = list(
+            cached_list_per_item(
+                facade, facade.TASKS_COLLECTION, _fetch, _load_item, seed=_seed
+            )
+        )
+    else:
+        tasks = _fetch()
 
     if completed_window:
         tasks = [t for t in tasks if _in_completed_window(t, completed_at_start, completed_at_end)]

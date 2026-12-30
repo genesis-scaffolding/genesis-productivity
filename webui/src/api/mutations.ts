@@ -192,22 +192,37 @@ export function useRestoreBackup() {
 /**
  * Create a task.
  *
- * The list is invalidated, not patched: the new task may land on any
- * page of the sorted list.
+ * The lists are invalidated, not patched: the new task may land on
+ * any page of the sorted list. The detail is written from the
+ * answer, so it is not refetched.
  *
- * The event list is invalidated too. A task with a scheduled start is
- * an appointment: it keeps a shadow VEVENT, and the calendar's day
- * cards are fed by the event list. Without this the new appointment
- * does not land in the box it was created from.
+ * The event list is invalidated too, when the task is an
+ * appointment: a task with a scheduled start keeps a shadow VEVENT,
+ * and the calendar's day cards are fed by the event list. Without
+ * this the new appointment does not land in the box it was created
+ * from. A task without a scheduled start leaves the event list
+ * alone.
  */
 export function useCreateTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (body: TaskCreateBody) => apiSend<TaskOut>("/productivity/tasks", "POST", body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+    onSuccess: (task, body) => {
+      // The detail of the new task is the answer itself, so it
+      // enters the cache instead of being refetched. The lists are
+      // invalidated: the new task may land on any page of a sorted
+      // list. The tag vocabulary follows a new tag.
+      queryClient.setQueryData(queryKeys.tasks.detail(task.uid), task);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+      if (body.tags !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.tags });
+      }
+      // A task with a scheduled start is an appointment: the event
+      // list follows it, and only it.
+      if (body.scheduled_start !== undefined && body.scheduled_start !== null) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      }
     },
   });
 }
@@ -231,10 +246,12 @@ export function useCreateTask() {
  * The write and the revert are the mutation's, not the caller's: the
  * caller sends the patch, and the cache follows it on its own.
  *
- * The event list is invalidated too. A task with a scheduled start is
- * an appointment: it keeps a shadow VEVENT, and the calendar's day
- * cards are fed by the event list. A patch can move that appointment
- * to another day or clear it, so the event list has to follow.
+ * The event list is invalidated only when the patch touches the
+ * appointment: a task with a scheduled start keeps a shadow VEVENT,
+ * and the calendar's day cards are fed by the event list. A patch
+ * that moves that appointment to another day or clears it has to
+ * move it in the list too; a patch that leaves `scheduled_start`
+ * alone leaves the event list alone.
  */
 export function useUpdateTask() {
   const queryClient = useQueryClient();
@@ -277,19 +294,35 @@ export function useUpdateTask() {
         patchTaskInCache(queryClient, variables.uid, context.previous);
       }
     },
-    onSettled: (_data, _error, variables) => {
-      // Whether it answered or was refused, the cache settles on
-      // what the server holds: the task's lists and detail refetch.
-      // (A refused patch is already reverted in `onError`; the
-      // refetch then confirms it.)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-      // The appointment follows the task, so the event list settles
-      // on what the server holds too.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+    onSuccess: (task) => {
+      // The answer is the task after the patch, so the detail is
+      // written with it instead of being refetched. The lists are
+      // invalidated: the patch may have moved the row between
+      // pages, and only the lists can say so.
+      queryClient.setQueryData(queryKeys.tasks.detail(task.uid), task);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+    },
+    onSettled: (_data, error, variables) => {
+      // A refused patch is already reverted in `onError`; the lists
+      // refetch then confirms it. A success settles on the answer
+      // above, so only a refusal refetches the lists here.
+      if (error) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+      }
+      // The event list follows only a patch that touches the
+      // appointment: a patch without `scheduled_start` leaves the
+      // shadow VEVENT exactly where it was.
+      if (variables.body.scheduled_start !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      }
       // A status change records an activity event, so the task's log
       // follows the write. The other patches leave the log alone.
       if (variables.body.status !== undefined) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(variables.uid) });
+      }
+      // The tag vocabulary follows a patch that changes the tags.
+      if (variables.body.tags !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.tags });
       }
     },
   });
@@ -309,7 +342,9 @@ export function useDeleteTask() {
   return useMutation({
     mutationFn: (uid: string) => apiSend<void>(`/productivity/tasks/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+      // A deleted task takes its appointment with it, so the event
+      // list follows, whatever the task held.
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
@@ -333,15 +368,29 @@ export function useBatchUpdateTasks() {
   return useMutation({
     mutationFn: (body: { items: Array<TaskUpdateBody & { uid: string }> }) =>
       apiSend<TaskBatchUpdateOut>("/productivity/tasks/batch", "PATCH", body),
-    onSuccess: (_result, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+    onSuccess: (result, variables) => {
+      // The answered tasks enter the detail cache from the answer;
+      // the lists are invalidated, because the batch touches rows
+      // the caller may not be looking at. No detail is refetched.
+      for (const task of result.items) {
+        queryClient.setQueryData(queryKeys.tasks.detail(task.uid), task);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+      // The event list follows only an item that touches an
+      // appointment: a batch without any `scheduled_start` leaves
+      // the shadow VEVENTs exactly where they were.
+      if (variables.items.some((item) => item.scheduled_start !== undefined)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      }
       // A status change records an activity event, so the logs of the
       // tasks that changed status follow the write.
       for (const item of variables.items) {
         if (item.status !== undefined) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.activity.task(item.uid) });
         }
+      }
+      if (variables.items.some((item) => item.tags !== undefined)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.tags });
       }
     },
   });
@@ -365,7 +414,9 @@ export function useBatchDeleteTasks() {
     mutationFn: (uids: string[]) =>
       apiSend<TaskBatchDeleteOut | undefined>("/productivity/tasks/batch", "DELETE", { uids }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
+      // A deleted task takes its appointment with it, so the event
+      // list follows, whatever the tasks held.
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
@@ -386,8 +437,8 @@ export function useUpdateSeries() {
     mutationFn: ({ uid, body }: { uid: string; body: Record<string, unknown> }) =>
       apiSend<unknown>(`/productivity/recurrences/${encodeURIComponent(uid)}`, "PATCH", body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.series.listPrefix });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
@@ -407,8 +458,8 @@ export function useCancelSeries() {
     mutationFn: (uid: string) =>
       apiSend<unknown>(`/productivity/recurrences/${encodeURIComponent(uid)}/cancel`, "POST"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.series.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.series.listPrefix });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
       void queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
@@ -421,7 +472,8 @@ export function useDeleteJournal() {
   return useMutation({
     mutationFn: (uid: string) => apiSend<void>(`/productivity/journals/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.listPrefix });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.periodPrefix });
     },
   });
 }
@@ -438,8 +490,12 @@ export function useCreateJournal() {
 
   return useMutation({
     mutationFn: (body: JournalCreateBody) => apiSend<JournalEntryOut>("/productivity/journals", "POST", body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+    onSuccess: (entry) => {
+      // The answer is the entry after the create, so its detail
+      // enters the cache instead of being refetched.
+      queryClient.setQueryData(queryKeys.journals.detail(entry.uid), entry);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.listPrefix });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.periodPrefix });
     },
   });
 }
@@ -457,9 +513,13 @@ export function useUpdateJournal() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: JournalUpdateBody }) =>
       apiSend<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (_entry, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.detail(variables.uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.all });
+    onSuccess: (entry) => {
+      // The answer is the entry after the patch, so the detail is
+      // written with it instead of being refetched. The lists are
+      // invalidated: the patch may have moved the entry between
+      // pages.
+      queryClient.setQueryData(queryKeys.journals.detail(entry.uid), entry);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.journals.listPrefix });
     },
   });
 }
@@ -475,8 +535,12 @@ export function useCreateProject() {
 
   return useMutation({
     mutationFn: (body: ProjectCreateBody) => apiSend<ProjectOut>("/productivity/projects", "POST", body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    onSuccess: (project) => {
+      // The answer is the project after the create, so its detail
+      // enters the cache instead of being refetched. The lists are
+      // invalidated: the new project may land on any page.
+      queryClient.setQueryData(queryKeys.projects.detail(project.uid), project);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.listPrefix });
     },
   });
 }
@@ -496,14 +560,19 @@ export function useUpdateProject() {
     mutationFn: ({ uid, body }: { uid: string; body: ProjectUpdateBody }) =>
       apiSend<ProjectOut>(`/productivity/projects/${encodeURIComponent(uid)}`, "PATCH", body),
     onSuccess: (project, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(project.uid) });
+      // The answer is the project after the patch, so the detail is
+      // written with it instead of being refetched. The summary is
+      // derived from the project and its tasks, so it refetches.
+      // The lists are invalidated: the patch may have moved the
+      // project between pages.
+      queryClient.setQueryData(queryKeys.projects.detail(project.uid), project);
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects.summary(project.uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.listPrefix });
       // A project that goes to a terminal status takes its open
-      // tasks with it (ADR-022), so the task list is stale after
+      // tasks with it (ADR-022), so the task lists are stale after
       // that write. The other statuses leave the tasks alone.
       if (variables.body.status === "completed" || variables.body.status === "canceled") {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
       }
       // A status change records an activity event, so the project's
       // log follows the write. The other patches leave it alone.
@@ -531,11 +600,18 @@ export function useBatchUpdateProjects() {
   return useMutation({
     mutationFn: (body: { items: Array<ProjectUpdateBody & { uid: string }> }) =>
       apiSend<ProjectBatchUpdateOut>("/productivity/projects/batch", "PATCH", body),
-    onSuccess: (_result, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+    onSuccess: (result, variables) => {
+      // The answered projects enter the detail cache from the
+      // answer; the lists are invalidated, because the batch
+      // touches rows the caller may not be looking at. No detail
+      // is refetched.
+      for (const project of result.items) {
+        queryClient.setQueryData(queryKeys.projects.detail(project.uid), project);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.listPrefix });
       // The cascade moves the tasks of the projects that went to a
       // terminal status (ADR-022).
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
       // A status change records an activity event, so the logs of
       // the projects that changed status follow the write.
       for (const item of variables.items) {
@@ -590,7 +666,7 @@ export function useDeleteProject() {
   return useMutation({
     mutationFn: (uid: string) => apiSend<void>(`/productivity/projects/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.listPrefix });
     },
   });
 }
@@ -680,11 +756,18 @@ export function useLodgeFocusSession() {
  * The category a session would be saved as.
  *
  * The inference is the API's: the browser asks, the API answers.
+ * The caller passes an `AbortSignal` so a newer label supersedes
+ * the request still in flight: the stale-answer guard on the
+ * display is the second line, the abort is the first.
  */
 export function useInferCategory() {
   return useMutation({
-    mutationFn: (body: CategoryInferBody) =>
-      apiSend<CategoryInferOut>("/productivity/categories/infer", "POST", body),
+    mutationFn: ({ body, signal }: { body: CategoryInferBody; signal?: AbortSignal }) =>
+      apiFetch<CategoryInferOut>("/productivity/categories/infer", {
+        method: "POST",
+        body: JSON.stringify(body),
+        signal,
+      }),
   });
 }
 
@@ -700,9 +783,13 @@ export function useUpdateTimeLogEntry() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: TimeLogEntryUpdateBody }) =>
       apiSend<TimeLogEntryOut>(`/productivity/time_log/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (_entry, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.detail(variables.uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
+    onSuccess: (entry) => {
+      // The answer is the entry after the patch, so the detail is
+      // written with it instead of being refetched. The lists are
+      // invalidated: the patch may have moved the entry between
+      // pages.
+      queryClient.setQueryData(queryKeys.timeLog.detail(entry.uid), entry);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.listPrefix });
       void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
     },
   });
@@ -719,8 +806,12 @@ export function useCreateContact() {
 
   return useMutation({
     mutationFn: (body: ContactCreateBody) => apiSend<ContactOut>("/productivity/contacts", "POST", body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+    onSuccess: (contact) => {
+      // The answer is the contact after the create, so its detail
+      // enters the cache instead of being refetched. The lists are
+      // invalidated: the new contact may land on any page.
+      queryClient.setQueryData(queryKeys.contacts.detail(contact.uid), contact);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.listPrefix });
     },
   });
 }
@@ -738,9 +829,13 @@ export function useUpdateContact() {
   return useMutation({
     mutationFn: ({ uid, body }: { uid: string; body: ContactUpdateBody }) =>
       apiSend<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid)}`, "PATCH", body),
-    onSuccess: (_contact, variables) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.detail(variables.uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+    onSuccess: (contact) => {
+      // The answer is the contact after the patch, so the detail is
+      // written with it instead of being refetched. The lists are
+      // invalidated: the patch may have moved the contact between
+      // pages.
+      queryClient.setQueryData(queryKeys.contacts.detail(contact.uid), contact);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.listPrefix });
     },
   });
 }
@@ -752,7 +847,7 @@ export function useDeleteContact() {
   return useMutation({
     mutationFn: (uid: string) => apiSend<void>(`/productivity/contacts/${encodeURIComponent(uid)}`, "DELETE"),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts.listPrefix });
     },
   });
 }

@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/client";
-import { useUpdateTask } from "@/api/mutations";
+import { isQueuedWrite, useUpdateTask } from "@/api/mutations";
 import type { ActiveSession } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/providers/toast-provider";
@@ -42,8 +42,16 @@ export function CompleteTaskDialog({ session, onOpenChange }: CompleteTaskDialog
         updateTask.mutate(
           { uid: session.task_id, body: { status: "completed" } },
           {
-            onSuccess: () => {
-              toast.push(`Completed: ${taskTitle}`, "success");
+            onSuccess: (result) => {
+              // A queued patch is not completed yet: the row
+              // reads completed optimistically, and the replay
+              // lands it. The dialog closes either way; the
+              // toast says which.
+              if (isQueuedWrite(result)) {
+                toast.push(`Queued: completing ${taskTitle} will sync when you are back online.`, "info");
+              } else {
+                toast.push(`Completed: ${taskTitle}`, "success");
+              }
               onOpenChange(false);
             },
             onError: (error) => {

@@ -379,10 +379,14 @@ def _build_mock_facade() -> object:
             Mirrors ``Facade.create_task`` (ADR-040, ADR-047): the
             status is applied as part of the creation, so the log
             records the creation and not a status transition, and the
-            creation earns no XP.
+            creation earns no XP. A client-supplied uid is
+            get-or-create (ADR-060 S1): an existing task returns
+            unchanged and no second `created` event is recorded.
             """
             from genesis.entities import TaskStatus, TaskUpdate
 
+            if data.uid is not None and self.caldav.get_task(data.uid) is not None:
+                return self.caldav.get_task(data.uid)
             task = self.caldav.create_task(data)
             if status is not None and status != TaskStatus.NEEDS_ACTION:
                 task = self.caldav.update_task(task.uid, TaskUpdate(status=status)) or task
@@ -528,14 +532,31 @@ def _build_mock_facade() -> object:
             task = self.caldav.get_task(entry.task_id)
             return task.title if task is not None else None
 
-        def start_session(self, *, label, mode, duration_minutes=None, category=None, task_id=None, description=None):
+        def start_session(
+            self,
+            *,
+            label,
+            mode,
+            duration_minutes=None,
+            category=None,
+            task_id=None,
+            description=None,
+            uid=None,
+            start=None,
+            replay=False,
+        ):
             from datetime import timedelta as _td
 
             from genesis.caldav.ical import now_utc
             from genesis.entities import TimeLogEntryCreate, TimeLogMode, TimeLogStatus
             from genesis.notify import messages
 
-            now = now_utc()
+            # Get-or-create (ADR-060 S1): an existing entry under
+            # the client uid returns unchanged, with no second
+            # notification.
+            if uid is not None and self.caldav.get_time_log_entry(uid) is not None:
+                return self.caldav.get_time_log_entry(uid)
+            now = start if start is not None else now_utc()
             mode_enum = TimeLogMode(mode)
             due = None
             if mode_enum == TimeLogMode.COUNTDOWN:
@@ -546,6 +567,7 @@ def _build_mock_facade() -> object:
 
             entry = self.caldav.create_time_log_entry(
                 TimeLogEntryCreate(
+                    uid=uid,
                     label=label,
                     start=now,
                     due=due,
@@ -567,8 +589,11 @@ def _build_mock_facade() -> object:
                         # Through the domain method, so the task's log
                         # records the transition (ADR-047).
                         self.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS))
-            title, message, tags = messages.session_started(entry, task_title=task_title)
-            self.notify.send(title, message, tags=tags)
+            # A replayed start does not fire a late notification
+            # (ADR-060 S5).
+            if not replay:
+                title, message, tags = messages.session_started(entry, task_title=task_title)
+                self.notify.send(title, message, tags=tags)
             return entry
 
         def lodge_completed_session(

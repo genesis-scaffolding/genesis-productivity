@@ -112,6 +112,7 @@ class TimeLogEntryCreate(BaseModel):
     end time alongside ``status=COMPLETED``.
     """
 
+    uid: str | None = None
     label: str
     start: datetime
     mode: TimeLogMode

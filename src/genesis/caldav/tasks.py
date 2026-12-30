@@ -130,10 +130,19 @@ def _try_load_event(facade: CalDAVFacade, uid: str):
 
 def create_task(facade: CalDAVFacade, data: TaskCreate) -> Task:
     """Create a new task. If scheduled_start is set, the matching shadow
-    VEVENT is also created in the events collection."""
+    VEVENT is also created in the events collection.
+
+    A client-supplied ``uid`` (ADR-060 S1) makes the create
+    get-or-create: an existing task under that UID is returned
+    unchanged, so a replayed create does not duplicate the task.
+    """
+    if data.uid is not None:
+        existing = get_task(facade, data.uid)
+        if existing is not None:
+            return existing
     now = now_utc()
     task = Task(
-        uid=new_uid("t"),
+        uid=data.uid or new_uid("t"),
         title=data.title,
         description=data.description,
         hard_deadline=data.hard_deadline,
@@ -338,11 +347,7 @@ def list_tasks(
                     continue
             return pairs
 
-        tasks = list(
-            cached_list_per_item(
-                facade, facade.TASKS_COLLECTION, _fetch, _load_item, seed=_seed
-            )
-        )
+        tasks = list(cached_list_per_item(facade, facade.TASKS_COLLECTION, _fetch, _load_item, seed=_seed))
     else:
         tasks = _fetch()
 

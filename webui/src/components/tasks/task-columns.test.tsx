@@ -383,6 +383,34 @@ describe("the card render of the task columns", () => {
     expect(rendered.container.querySelector(".truncate")).not.toBeNull();
   });
 
+  it("shows the pending marker on a row with a queued write", () => {
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: false,
+      onPatch: vi.fn(),
+      isPending: (task) => task.uid === "t-1",
+    });
+    const title = columns.find((column) => column.id === "title");
+
+    const rendered = render(<>{title?.render(TASK, { selected: false, selecting: false })}</>);
+    expect(rendered.container.textContent).toContain(TASK.title);
+    expect(rendered.container.textContent).toContain("waiting to sync");
+    expect(rendered.container.querySelector('[aria-label="waiting to sync"]')).not.toBeNull();
+  });
+
+  it("shows no pending marker on a row with no queued write", () => {
+    const columns = buildTaskColumns({
+      projects: [],
+      showProject: false,
+      onPatch: vi.fn(),
+      isPending: () => false,
+    });
+    const title = columns.find((column) => column.id === "title");
+
+    const rendered = render(<>{title?.render(TASK, { selected: false, selecting: false })}</>);
+    expect(rendered.container.textContent).not.toContain("waiting to sync");
+  });
+
   it("makes the title inert while a selection is in progress", () => {
     const columns = buildTaskColumns({
       projects: [],

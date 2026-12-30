@@ -11,7 +11,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useStartFocusSession, useStopFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useStartFocusSession, useStopFocusSession } from "@/api/mutations";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
 import { SessionTypeIcon } from "@/components/session-types/SessionTypeIcon";
 import { useRunningSession, useUserConfig } from "@/api/queries";
@@ -220,7 +220,13 @@ export function MobileQuickAdd() {
     const type = action.sessionType;
     if (!type) return;
     try {
-      await start.mutateAsync(sessionTypeBody(type));
+      const started = await start.mutateAsync(sessionTypeBody(type));
+      // A queued start is not a session yet: the overlay would
+      // open on nothing, so the tray stays and says so.
+      if (isQueuedWrite(started)) {
+        toast.push(`${type.label} queued: it will start when you are back online.`, "info");
+        return;
+      }
       toast.push(`${type.label} started.`, "success");
       // The notification permission is asked once, from this gesture
       // (ADR-054): the moment the notifications are about.
@@ -249,10 +255,14 @@ export function MobileQuickAdd() {
   // app, so it is immediate here too.
   async function stopSession(session: ActiveSession) {
     try {
-      await stop.mutateAsync({
+      const stopped = await stop.mutateAsync({
         uid: session.uid,
         body: { category: session.category },
       });
+      if (isQueuedWrite(stopped)) {
+        toast.push(`Queued: stopping ${session.label} will sync when you are back online.`, "info");
+        return;
+      }
       toast.push(`Stopped: ${session.label}`, "success");
     } catch (error) {
       // A refused stop stays on the page and says so, like a refused

@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 
 import { ApiError } from "@/api/client";
-import { useStopFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useStopFocusSession } from "@/api/mutations";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useTicker } from "@/hooks/use-ticker";
@@ -81,10 +81,16 @@ export function FocusSessionOverlay({
 
   async function handleStop() {
     try {
-      await stop.mutateAsync({
+      const stopped = await stop.mutateAsync({
         uid: session.uid,
         body: { category: session.category as TimeLogCategory },
       });
+      // A queued stop is not recorded yet: the session is still
+      // running server-side, so the overlay stays and says so.
+      if (isQueuedWrite(stopped)) {
+        toast.push(`Queued: stopping ${session.label} will sync when you are back online.`, "info");
+        return;
+      }
       toast.push(`Stopped: ${session.label}`, "success");
       // Both exits clear the parameter: the overlay goes away the way
       // the cross would send it, not only because the session did.

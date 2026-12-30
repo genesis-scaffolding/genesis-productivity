@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { PendingMarker } from "@/components/OfflineBanner";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TABLE_DESIGN_WIDTH, type Column, type EditorProps } from "@/components/table/DataTable";
 import type { ProjectOut, TaskOut, TaskStatus, TaskUpdateBody } from "@/api/types";
@@ -38,6 +39,13 @@ export interface TaskColumnOptions {
    * heading is not a link.
    */
   openHref?: (task: TaskOut) => string;
+  /**
+   * Whether a task uid has a queued write waiting to sync
+   * (ADR-060 D3). The title cell shows the pending marker for
+   * those rows, distinct from the optimistic state. Absent
+   * means no row is pending.
+   */
+  isPending?: (task: TaskOut) => boolean;
   /**
    * The checkbox of the row is the complete control.
    *
@@ -388,7 +396,7 @@ function dateEditor({ type, label, clearLabel }: DateEditorOptions) {
  * P), never a `clear_*` flag.
  */
 export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskOut>> {
-  const { projects, editableColumns, showProject, onPatch, openHref, onComplete } = options;
+  const { projects, editableColumns, showProject, onPatch, openHref, onComplete, isPending } = options;
   const editable = (columnId: string) =>
     editableColumns === undefined || editableColumns.includes(columnId);
 
@@ -422,34 +430,43 @@ export function buildTaskColumns(options: TaskColumnOptions): Array<Column<TaskO
       // text keeps its place, so the row does not move.
       render: (task, ctx) =>
         openHref && !ctx.selecting ? (
-          <Link
-            to={openHref(task)}
-            className={cn(
-              "block truncate font-medium text-ink no-underline hover:text-brand",
-              done(task) && "text-ink-muted line-through",
-            )}
-            title={task.title}
-          >
-            {task.title}
-          </Link>
+          <span className="flex min-w-0 items-center gap-2">
+            <Link
+              to={openHref(task)}
+              className={cn(
+                "min-w-0 flex-1 truncate font-medium text-ink no-underline hover:text-brand",
+                done(task) && "text-ink-muted line-through",
+              )}
+              title={task.title}
+            >
+              {task.title}
+            </Link>
+            {isPending?.(task) ? <PendingMarker /> : null}
+          </span>
         ) : (
-          <span
-            className={cn("block truncate font-medium text-ink", done(task) && "text-ink-muted line-through")}
-            title={task.title}
-          >
-            {task.title}
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              className={cn("min-w-0 flex-1 truncate font-medium text-ink", done(task) && "text-ink-muted line-through")}
+              title={task.title}
+            >
+              {task.title}
+            </span>
+            {isPending?.(task) ? <PendingMarker /> : null}
           </span>
         ),
       // The card's heading wraps. On a phone the title has the whole
       // width, so it is not cut off.
       cardRender: (task) => (
-        <span
-          className={cn(
-            "block break-words font-medium whitespace-normal text-ink",
-            done(task) && "text-ink-muted line-through",
-          )}
-        >
-          {task.title}
+        <span className="flex items-start gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 break-words font-medium whitespace-normal text-ink",
+              done(task) && "text-ink-muted line-through",
+            )}
+          >
+            {task.title}
+          </span>
+          {isPending?.(task) ? <PendingMarker /> : null}
         </span>
       ),
     },

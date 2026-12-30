@@ -54,6 +54,12 @@ class MockCalDAVFacade:
     is also performed here so unit tests see the same observable state.
     """
 
+    # The conftest fixture injects the notification sink onto the
+    # instance (it is a property of the harness, not the facade).
+    # The attribute is declared so typecheckers see it; the
+    # fixture sets it before any test runs.
+    notify: Any
+
     def __init__(self) -> None:
         self._projects: dict[str, Project] = {}
         self._tasks: dict[str, Task] = {}
@@ -183,9 +189,13 @@ class MockCalDAVFacade:
     # -------------------------------------------------------------------------
 
     def create_task(self, data: TaskCreate) -> Task:
+        # Get-or-create (ADR-060 S1): a client-supplied uid that
+        # already names a task returns it unchanged.
+        if data.uid is not None and data.uid in self._tasks:
+            return self._tasks[data.uid]
         now = self._now()
         task = Task(
-            uid=self._new_uid("t"),
+            uid=data.uid or self._new_uid("t"),
             title=data.title,
             description=data.description,
             hard_deadline=data.hard_deadline,
@@ -453,9 +463,12 @@ class MockCalDAVFacade:
     # -------------------------------------------------------------------------
 
     def create_time_log_entry(self, data: TimeLogEntryCreate) -> TimeLogEntry:
+        # Get-or-create (ADR-060 S1), as in the real layer.
+        if data.uid is not None and data.uid in self._time_log:
+            return self._time_log[data.uid]
         now = self._now()
         entry = TimeLogEntry(
-            uid=self._new_uid("l"),
+            uid=data.uid or self._new_uid("l"),
             label=data.label,
             start=data.start,
             due=data.due,

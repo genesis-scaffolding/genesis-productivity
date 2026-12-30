@@ -6,6 +6,7 @@ import { MobileBar } from "./components/MobileBar";
 import { MobileFocusPill } from "./components/MobileFocusPill";
 import { MobileNav } from "./components/MobileNav";
 import { FocusNotifications } from "./components/FocusNotifications";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { PageContainer } from "./components/PageContainer";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
@@ -39,6 +40,9 @@ export function App() {
       <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
+        {/* The outbox banner (ADR-060 D3): renders only while a
+            write is waiting to sync. */}
+        <OfflineBanner />
         {/* The bottom inset is the floating bar's room. The bar
             floats over the content, so the content column has to end
             far enough below the last row that the bar never hides

@@ -224,9 +224,13 @@ webui-probe:  ## Run every browser probe against the dev instance
 	@$(PROBE_ENV) node tools/table-probe.mjs $(ROUTES)
 	@$(PROBE_ENV) node tools/scroll-probe.mjs $(ROUTES)
 	@$(MAKE) webui-filter-panel-probe
+	@$(MAKE) webui-offline-probe
 
 webui-filter-panel-probe:  ## Check that the task list's filter panel fits the screen
 	@$(PROBE_ENV) node tools/filter-panel-probe.mjs
+
+webui-offline-probe:  ## Check that an offline write queues and replays (ADR-060)
+	@$(PROBE_ENV) GENESIS_DEV_SHOTS=$(DEV_SHOTS) node tools/offline-probe.mjs
 
 webui-shot-bulk:  ## Screenshot the bulk bar (the selection and the action surface)
 	@mkdir -p $(DEV_SHOTS)

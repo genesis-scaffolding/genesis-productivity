@@ -28,6 +28,7 @@ import {
   TaskFilterPanel,
 } from "./TaskFilterPanel";
 import { buildTaskColumns, TASK_CARD_MIN_WIDTH } from "./task-columns";
+import { useOutbox } from "@/hooks/use-outbox";
 import { useSelectedTasks } from "./use-selected-tasks";
 
 const COLUMN_STORAGE_KEY = "genesis.tasks.columns";
@@ -303,6 +304,20 @@ export function TaskTable({
   const deleteTask = useDeleteTask();
   const toast = useToast();
 
+  // The pending marker (ADR-060 D3): a row whose uid has a queued
+  // patch or create shows "waiting to sync", distinct from the
+  // optimistic state the row already reads as. One subscription
+  // for the table, not one per row.
+  const { items: outboxItems } = useOutbox();
+  const pendingTaskUids = useMemo(() => {
+    const uids = new Set<string>();
+    for (const item of outboxItems) {
+      const payload = item.payload as { uid?: unknown } | null;
+      if (typeof payload?.uid === "string") uids.add(payload.uid);
+    }
+    return uids;
+  }, [outboxItems]);
+
   const [ownSelectedIds, setOwnSelectedIds] = useState<Set<string>>(new Set());
   const [internalColumns, setInternalColumns] = useState<TaskColumnId[]>(readStoredColumns);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
@@ -411,11 +426,12 @@ export function TaskTable({
         onPatch: patch,
         openHref,
         onComplete: completeTask,
+        isPending: (task) => pendingTaskUids.has(task.uid),
       }),
     // The columns are rebuilt when the projects or the visible columns
     // change; the patch function is stable enough for the table.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [projects, activeColumns, editableColumns, openHref],
+    [projects, activeColumns, editableColumns, openHref, pendingTaskUids],
   );
 
   const visibleColumns = useMemo(

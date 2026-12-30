@@ -16,6 +16,22 @@
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
 
+/**
+ * A network failure: the request never got an answer.
+ *
+ * The fetch rejection is wrapped in this so the offline branch
+ * tests the error's identity (ADR-060 D6), not its shape. An
+ * `ApiError` is an HTTP answer, and an HTTP answer is never
+ * queueable: the server answered, and the answer is the outcome.
+ */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super("Network request failed");
+    this.name = "NetworkError";
+    this.cause = cause;
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: unknown;
@@ -67,11 +83,16 @@ export async function apiFetchUnversioned<T>(path: string, init?: RequestInit): 
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(path, {
-    ...init,
-    headers,
-    credentials: "same-origin",
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers,
+      credentials: "same-origin",
+    });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
 
   if (!response.ok) {
     const detail = await readDetail(response);

@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from "node:url";
 
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -42,9 +43,41 @@ const apiHost = process.env.API_HOST ?? "127.0.0.1";
 const apiPort = process.env.API_PORT ?? "8765";
 const apiTarget = `http://${apiHost}:${apiPort}`;
 
+// The build id: the persisted query cache's buster (ADR-060 D2).
+// A deploy changes it, and the next cold start drops the previous
+// build's persisted store outright. `Date.now()` is the dev-time
+// value; the production build stamps the time it was built.
+const buildId = `genesis-${Date.now()}`;
+
 export default defineConfig({
   root: "webui",
-  plugins: [react(), tailwindcss()],
+  define: {
+    __BUILD_ID__: JSON.stringify(buildId),
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    // The shell worker (ADR-060 D1, amending ADR-054). The worker
+    // source stays at webui/public/sw.js; the plugin injects the
+    // precache manifest and builds it. manifest: false keeps the
+    // repo's hand-written manifest.webmanifest authoritative,
+    // injectRegister: null keeps the manual registration in
+    // main.tsx, and devOptions.enabled: false leaves the dev
+    // server untouched.
+    VitePWA({
+      strategies: "injectManifest",
+      srcDir: "public",
+      filename: "sw.js",
+      injectManifest: {
+        rollupFormat: "iife",
+      },
+      manifest: false,
+      injectRegister: null,
+      devOptions: {
+        enabled: false,
+      },
+    }),
+  ],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./webui/src", import.meta.url)),

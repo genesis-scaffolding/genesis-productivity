@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ClipboardList, Play } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
-import { useStartFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useStartFocusSession } from "@/api/mutations";
 import {
   useRefreshStatisticsOnSessionEnd,
   useRunningSession,
@@ -187,7 +187,13 @@ export function Focus() {
 
   async function startSessionType(type: SessionType) {
     try {
-      await start.mutateAsync(sessionTypeBody(type));
+      const started = await start.mutateAsync(sessionTypeBody(type));
+      // A queued start is not a session yet: the overlay would
+      // open on nothing, so the page stays and says so.
+      if (isQueuedWrite(started)) {
+        toast.push(`${type.label} queued: it will start when you are back online.`, "info");
+        return;
+      }
       toast.push(`${type.label} started.`, "success");
       // The notification permission is asked once, from this gesture
       // (ADR-054): the moment the notifications are about.

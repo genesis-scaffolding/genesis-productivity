@@ -17,6 +17,25 @@ import { ToastProvider } from "@/providers/toast-provider";
 import { TaskTable } from "./TaskTable";
 
 /**
+ * The outbox items the pending marker reads. The store is mocked
+ * in this file, so the marker is driven by the items the test
+ * puts in, not by IndexedDB (absent in jsdom).
+ */
+const outboxItems: Array<{ id: string; kind: string; payload: unknown }> = [];
+
+vi.mock("@/lib/outbox-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/outbox-store")>();
+  return {
+    ...actual,
+    outboxStore: {
+      ...actual.outboxStore,
+      list: async () => outboxItems,
+    },
+    onOutboxChange: () => () => {},
+  };
+});
+
+/**
  * The task table.
  *
  * The selection survives a page change and a filter change by design,
@@ -172,6 +191,7 @@ function renderTable(
 afterEach(() => {
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  outboxItems.length = 0;
 });
 
 describe("the complete control", () => {
@@ -540,6 +560,28 @@ describe("the task table's cards", () => {
  * The title is a link to the task, and the title is renamed on the
  * task's own page.
  */
+describe("the task table's pending marker", () => {
+  it("marks a row whose uid has a queued patch", async () => {
+    outboxItems.push({
+      id: "q-1",
+      kind: "patch_task",
+      payload: { uid: "t-1", status: "completed" },
+    });
+    renderTable([TASKS["t-1"] as TaskOut, TASKS["t-2"] as TaskOut]);
+
+    const marker = await screen.findByLabelText("waiting to sync");
+    expect(marker.textContent).toContain("waiting to sync");
+    // Only the queued row is marked: one marker for two rows.
+    expect(screen.getAllByLabelText("waiting to sync")).toHaveLength(1);
+  });
+
+  it("marks nothing while the outbox is empty", async () => {
+    renderTable([TASKS["t-1"] as TaskOut]);
+    await screen.findByRole("link", { name: "One" });
+    expect(screen.queryByLabelText("waiting to sync")).toBeNull();
+  });
+});
+
 describe("the task table's title", () => {
   it("is a link to the task", () => {
     renderTable([TASKS["t-1"] as TaskOut]);

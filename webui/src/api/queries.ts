@@ -666,17 +666,24 @@ export interface StatisticsWindowQuery {
   week?: string | null;
   /** The month anchor (`YYYY-MM`), only for `this-month`. */
   month?: string | null;
+  /**
+   * How many recent sessions the answer carries (the API's
+   * `recent_limit`, capped at 200). The month tab asks for the whole
+   * month; the other tabs leave it unset and take the API's default.
+   */
+  recentLimit?: number;
 }
 
 /** The statistics rollup of one period, anchored to one window. */
 export function useStatistics(query: StatisticsWindowQuery) {
-  const { period, week, month } = query;
+  const { period, week, month, recentLimit } = query;
   return useQuery({
-    queryKey: queryKeys.statistics.window(period, week ?? null, month ?? null),
+    queryKey: queryKeys.statistics.window(period, week ?? null, month ?? null, recentLimit ?? null),
     queryFn: () => {
       const params = new URLSearchParams({ period });
       if (week) params.set("week", week);
       if (month) params.set("month", month);
+      if (recentLimit) params.set("recent_limit", String(recentLimit));
       return apiFetch<StatisticsOut>(`/productivity/statistics?${params.toString()}`);
     },
     staleTime: 30_000,

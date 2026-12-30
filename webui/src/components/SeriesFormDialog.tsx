@@ -10,6 +10,7 @@ import type {
   RecurrenceSeriesSummaryOut,
 } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { TextSkeleton } from "@/components/LoadingStates";
 import { useToast } from "@/providers/toast-provider";
@@ -28,6 +30,16 @@ import { cn } from "@/lib/utils";
 
 const FREQUENCIES: RecurrenceFrequency[] = ["daily", "weekly", "monthly", "yearly"];
 const ANCHORS: RecurrenceAnchor[] = ["assigned_date", "hard_deadline", "scheduled_start"];
+
+/**
+ * The value of the project select when the series has no project.
+ *
+ * A select cannot carry an empty value, so the "(none)" choice has a
+ * value of its own and the empty value is what the field stores. The
+ * value is the app's unset sentinel, the one the bulk field uses: a
+ * project's uid is generated, so nothing can collide with it.
+ */
+const NO_PROJECT = "__unset__";
 
 export interface SeriesFormDialogProps {
   /** The dialog is open. */
@@ -101,40 +113,43 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="series-title">Title</Label>
+      <Field>
+        <FieldLabel htmlFor="series-title">Title</FieldLabel>
         <Input id="series-title" value={title} onChange={(event) => setTitle(event.target.value)} />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="series-description">Description</Label>
+      <Field>
+        <FieldLabel htmlFor="series-description">Description</FieldLabel>
         <Textarea
           id="series-description"
           rows={3}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-project">Project</Label>
-          <select
-            id="series-project"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
+        <Field>
+          <FieldLabel htmlFor="series-project">Project</FieldLabel>
+          <Select
+            value={projectId === "" ? NO_PROJECT : projectId}
+            onValueChange={(value) => setProjectId(value === NO_PROJECT ? "" : value)}
           >
-            <option value="">(none)</option>
-            {projects.map((project) => (
-              <option key={project.uid} value={project.uid}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-priority">Priority</Label>
+            <SelectTrigger id="series-project" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_PROJECT}>(none)</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.uid} value={project.uid}>
+                  {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-priority">Priority</FieldLabel>
           <Input
             id="series-priority"
             type="number"
@@ -143,27 +158,30 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             value={priority}
             onChange={(event) => setPriority(Number(event.target.value))}
           />
-        </div>
+        </Field>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-frequency">Repeats</Label>
-          <select
-            id="series-frequency"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+        <Field>
+          <FieldLabel htmlFor="series-frequency">Repeats</FieldLabel>
+          <Select
             value={frequency}
-            onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
+            onValueChange={(value) => setFrequency(value as RecurrenceFrequency)}
           >
-            {FREQUENCIES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-interval">Every</Label>
+            <SelectTrigger id="series-frequency" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FREQUENCIES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {value}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-interval">Every</FieldLabel>
           <Input
             id="series-interval"
             type="number"
@@ -172,36 +190,36 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             value={interval}
             onChange={(event) => setInterval(Number(event.target.value))}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-anchor">Anchor</Label>
-          <select
-            id="series-anchor"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={anchor}
-            onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
-          >
-            {ANCHORS.map((value) => (
-              <option key={value} value={value}>
-                {value.replace("_", " ")}
-              </option>
-            ))}
-          </select>
-        </div>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-anchor">Anchor</FieldLabel>
+          <Select value={anchor} onValueChange={(value) => setAnchor(value as RecurrenceAnchor)}>
+            <SelectTrigger id="series-anchor" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ANCHORS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {value.replace("_", " ")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="series-start">Start date</Label>
+        <Field>
+          <FieldLabel htmlFor="series-start">Start date</FieldLabel>
           <Input
             id="series-start"
             type="date"
             value={startDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="series-end">End date</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="series-end">End date</FieldLabel>
           <Input
             id="series-end"
             type="date"
@@ -209,19 +227,23 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
             disabled={noEndDate}
             onChange={(event) => setEndDate(event.target.value)}
           />
-          <label className="flex items-center gap-2 text-body text-ink-muted">
-            <input
-              type="checkbox"
+          <Field orientation="horizontal">
+            <Checkbox
+              id="series-no-end-date"
               checked={noEndDate}
-              onChange={(event) => setNoEndDate(event.target.checked)}
+              onCheckedChange={(checked) => setNoEndDate(checked === true)}
             />
-            No end date
-          </label>
-        </div>
+            <FieldContent>
+              <FieldLabel htmlFor="series-no-end-date" className="text-body text-ink-muted">
+                No end date
+              </FieldLabel>
+            </FieldContent>
+          </Field>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="series-horizon">Future occurrences to keep ready</Label>
+      <Field>
+        <FieldLabel htmlFor="series-horizon">Future occurrences to keep ready</FieldLabel>
         <Input
           id="series-horizon"
           type="number"
@@ -230,7 +252,7 @@ function SeriesFormBody({ series, onDone }: SeriesFormBodyProps) {
           value={horizon}
           onChange={(event) => setHorizon(Number(event.target.value))}
         />
-      </div>
+      </Field>
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>

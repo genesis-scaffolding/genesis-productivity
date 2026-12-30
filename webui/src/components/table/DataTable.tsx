@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Pill } from "@/components/Pill";
 import { CardSkeleton, TextSkeleton } from "@/components/LoadingStates";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import {
   Table,
   TableBody,
@@ -826,12 +827,18 @@ export function DataTable<T>({
     // beside the selection state, in one object.
     const ctx = { selected: isSelected, selecting, done: rowDone(row) };
     return (
-        <div
+        <Item
           key={rowId}
           role="listitem"
           data-selected={isSelected ? "true" : undefined}
+          variant="outline"
           className={cn(
-            "relative rounded-[var(--radius)] border border-line bg-panel p-3",
+            // The card's own ground. The Item brings the border, the
+            // radius and the padding; the panel colour is the app's.
+            // The gap is the app's too: the completion strip and the
+            // content column are the app's, and they sat 8 pixels
+            // apart before the Item came.
+            "relative gap-2 bg-panel",
             // The card is the container of its own fields: the
             // grid of fields answers to the card's width and not
             // to the screen's.
@@ -856,165 +863,159 @@ export function DataTable<T>({
               : undefined
           }
         >
-          <div className="flex gap-2">
-            {completeStrip && complete ? (
-              <div
-                className="card-complete flex shrink-0 items-center"
-              >
-                {/* The checkbox of the card is the complete
-                    control: visible, in its own column that runs
-                    the height of the card, and centered in it.
-                    The column is what the stretch gives it, and
-                    the center is what a checkbox in a card is.
+          {completeStrip && complete ? (
+            <div
+              className="card-complete flex shrink-0 items-center"
+            >
+              {/* The checkbox of the card is the complete
+                  control: visible, in its own column beside
+                  the content, and centered in the card. The
+                  center is what a checkbox in a card is.
 
-                    The card's tap does not reach it: a tap on the
-                    checkbox completes the row, and the rest of
-                    the card selects it. While the selection is on,
-                    the box is pointer-transparent, so a tap on its
-                    place reaches the card and selects it. */}
-                <Checkbox
-                  className={cn(selecting && "pointer-events-none")}
-                  checked={rowDone(row)}
-                  disabled={selecting || (complete.disabled?.(row) ?? false)}
-                  onCheckedChange={(checked) => complete.onToggle(row, checked === true)}
-                  aria-label={
-                    rowDone(row)
-                      ? `Reopen ${rowLabel(row)}`
-                      : `Complete ${rowLabel(row)}`
-                  }
-                />
-              </div>
-            ) : selectable ? (
+                  The card's tap does not reach it: a tap on the
+                  checkbox completes the row, and the rest of the
+                  card selects it. While the selection is on,
+                  the box is pointer-transparent, so a tap on its
+                  place reaches the card and selects it. */}
               <Checkbox
-                className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
-                checked={isSelected}
-                onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
-                aria-label={`Select ${rowLabel(row)}`}
+                className={cn(selecting && "pointer-events-none")}
+                checked={rowDone(row)}
+                disabled={selecting || (complete.disabled?.(row) ?? false)}
+                onCheckedChange={(checked) => complete.onToggle(row, checked === true)}
+                aria-label={
+                  rowDone(row)
+                    ? `Reopen ${rowLabel(row)}`
+                    : `Complete ${rowLabel(row)}`
+                }
               />
-            ) : null}
-            {/* The mark of a selected row. The card tints and the
-                mark says so, so the selection is visible at a
-                glance and not only in the bulk bar. It is in the
-                bottom corner, opposite the keyboard's checkbox:
-                the top corner is the row's menu. */}
-            {isSelected ? (
-              <span
-                aria-hidden="true"
-                className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
-              >
-                <Check aria-hidden="true" className="size-3" />
-              </span>
-            ) : null}
-            <div className="min-w-0 flex-1 space-y-2">
-              {/* The heading row: the row's identity, and the
-                  row's menu in the corner. */}
-              <div className="flex items-start gap-2">
-                {/* The heading: the row's identity. It is a link to
-                    the row itself, so the card is openable with a
-                    middle click (ADR-037 section 6.5 A). It is not
-                    an editable cell here: the table branch owns
-                    the editing, the card branch owns the reading.
-
-                    While a selection is in progress the heading
-                    is not a link: a tap on it selects the row
-                    instead of opening the task. The link's own
-                    box is kept, so the card does not move. */}
-                {headingColumn ? (
-                  <h3 className="min-w-0 flex-1 text-lead leading-snug font-semibold text-ink">
-                    {headingColumn.cardHref && !selecting ? (
-                      <Link
-                        to={headingColumn.cardHref(row)}
-                        className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
-                      >
-                        {/* The span is the flex item, and it is the
-                            item that may shrink. An anonymous flex
-                            item keeps its min-content width, and a
-                            title with a long word in it ran past
-                            the card's edge. */}
-                        <span className="min-w-0 break-words">
-                          {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
-                        </span>
-                      </Link>
-                    ) : (
-                      <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
-                        <span className="min-w-0 break-words">
-                          {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
-                        </span>
-                      </span>
-                    )}
-                  </h3>
-                ) : null}
-
-                {/* The corner: the row's menu. A row's menu is
-                    not a fact about the row, so it is not one of
-                    the facts below. */}
-                {cornerColumn ? (
-                  <div className="-mt-1 shrink-0">
-                    {(cornerColumn.cardRender ?? cornerColumn.render)(row, ctx)}
-                  </div>
-                ) : null}
-              </div>
-
-              {/* The always-shown fields: the facts the reader
-                  needs at a glance. They are pills, not label and
-                  value pairs: a card that says "STATUS Needs
-                  action" is a form, and a form is what the card
-                  was replaced by. */}
-              {alwaysColumns.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {alwaysColumns.map((column) => {
-                    // A fact that has nothing to say is not a
-                    // fact: a card that says "(none)" in a pill
-                    // is a card with a hole in it.
-                    const content = (column.cardRender ?? column.render)(row, ctx);
-                    if (content === null || content === undefined || content === "") return null;
-                    return <Pill key={column.id}>{content}</Pill>;
-                  })}
-                </div>
-              ) : null}
-
-              {/* The description: one line about the row. It is
-                  what makes a card a card and a table a table.
-                  It comes after the facts: the facts are what the
-                  eye scans for, and the description is what the
-                  reader reads once the card has caught them. */}
-              {cardDescription ? (
-                <p className="line-clamp-2 text-body text-ink-muted">
-                  {cardDescription(row)}
-                </p>
-              ) : null}
-
-              {/* The other fields: a label and a value.
-
-                  They are laid out in a grid, and the number of
-                  columns follows the card's own width: one on a
-                  phone, two when the card is wide enough for
-                  them. The card is the container, so the grid
-                  answers to the card and not to the screen: a
-                  card in a row of three is narrow wherever it
-                  is, and a card alone on a laptop is wide. */}
-              {fieldColumns.length > 0 ? (
-                <div className="@container/card grid grid-cols-1 gap-x-4 gap-y-1 @md/card:grid-cols-2">
-                  {fieldColumns.map((column) => {
-                    // A field that has nothing to say is not a
-                    // field: a card that says "PROJECT" and then
-                    // nothing is a card with a hole in it.
-                    const content = (column.cardRender ?? column.render)(row, ctx);
-                    if (content === null || content === undefined || content === "") return null;
-                    return (
-                      <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
-                        <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
-                          {column.header}
-                        </span>
-                        <span className="min-w-0 text-right text-body">{content}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
             </div>
-          </div>
-        </div>
+          ) : selectable ? (
+            <Checkbox
+              className="pointer-events-none absolute bottom-2 left-2 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100"
+              checked={isSelected}
+              onCheckedChange={(checked) => toggleRow(rowId, checked === true)}
+              aria-label={`Select ${rowLabel(row)}`}
+            />
+          ) : null}
+          {/* The mark of a selected row. The card tints and the
+              mark says so, so the selection is visible at a
+              glance and not only in the bulk bar. It is in the
+              bottom corner, opposite the keyboard's checkbox:
+              the top corner is the row's menu. */}
+          {isSelected ? (
+            <span
+              aria-hidden="true"
+              className="absolute right-3 bottom-2 flex size-5 items-center justify-center rounded-full bg-brand text-brand-ink shadow-[var(--mark-shadow)]"
+            >
+              <Check aria-hidden="true" className="size-3" />
+            </span>
+          ) : null}
+          <ItemContent className="min-w-0 gap-2">
+            {/* The heading: the row's identity. It is a link to
+                the row itself, so the card is openable with a
+                middle click (ADR-037 section 6.5 A). It is not
+                an editable cell here: the table branch owns
+                the editing, the card branch owns the reading.
+
+                While a selection is in progress the heading
+                is not a link: a tap on it selects the row
+                instead of opening the task. The link's own
+                box is kept, so the card does not move. */}
+            {headingColumn ? (
+              <h3 className="min-w-0 text-lead leading-snug font-semibold text-ink">
+                {headingColumn.cardHref && !selecting ? (
+                  <Link
+                    to={headingColumn.cardHref(row)}
+                    className="inline-flex min-h-11 min-w-0 max-w-full items-center hover:text-brand"
+                  >
+                    {/* The span is the flex item, and it is the
+                        item that may shrink. An anonymous flex
+                        item keeps its min-content width, and a
+                        title with a long word in it ran past
+                        the card's edge. */}
+                    <span className="min-w-0 break-words">
+                      {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
+                    </span>
+                  </Link>
+                ) : (
+                  <span className="inline-flex min-h-11 min-w-0 max-w-full items-center">
+                    <span className="min-w-0 break-words">
+                      {(headingColumn.cardRender ?? headingColumn.render)(row, ctx)}
+                    </span>
+                  </span>
+                )}
+              </h3>
+            ) : null}
+
+            {/* The always-shown fields: the facts the reader
+                needs at a glance. They are pills, not label and
+                value pairs: a card that says "STATUS Needs
+                action" is a form, and a form is what the card
+                was replaced by. */}
+            {alwaysColumns.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {alwaysColumns.map((column) => {
+                  // A fact that has nothing to say is not a
+                  // fact: a card that says "(none)" in a pill
+                  // is a card with a hole in it.
+                  const content = (column.cardRender ?? column.render)(row, ctx);
+                  if (content === null || content === undefined || content === "") return null;
+                  return <Pill key={column.id}>{content}</Pill>;
+                })}
+              </div>
+            ) : null}
+
+            {/* The description: one line about the row. It is
+                what makes a card a card and a table a table.
+                It comes after the facts: the facts are what the
+                eye scans for, and the description is what the
+                reader reads once the card has caught them. */}
+            {cardDescription ? (
+              <p className="line-clamp-2 text-body text-ink-muted">
+                {cardDescription(row)}
+              </p>
+            ) : null}
+
+            {/* The other fields: a label and a value.
+
+                They are laid out in a grid, and the number of
+                columns follows the card's own width: one on a
+                phone, two when the card is wide enough for
+                them. The card is the container, so the grid
+                answers to the card and not to the screen: a
+                card in a row of three is narrow wherever it
+                is, and a card alone on a laptop is wide. */}
+            {fieldColumns.length > 0 ? (
+              <div className="@container/card grid grid-cols-1 gap-x-4 gap-y-1 @md/card:grid-cols-2">
+                {fieldColumns.map((column) => {
+                  // A field that has nothing to say is not a
+                  // field: a card that says "PROJECT" and then
+                  // nothing is a card with a hole in it.
+                  const content = (column.cardRender ?? column.render)(row, ctx);
+                  if (content === null || content === undefined || content === "") return null;
+                  return (
+                    <div key={column.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                      <span className="shrink-0 text-label font-semibold tracking-wide text-ink-muted uppercase">
+                        {column.header}
+                      </span>
+                      <span className="min-w-0 text-right text-body">{content}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </ItemContent>
+
+          {/* The corner: the row's menu. A row's menu is not a
+              fact about the row, so it is not one of the facts
+              above. It sits in the corner of the card, where a
+              finger goes. */}
+          {cornerColumn ? (
+            <ItemActions className="-mt-1 shrink-0 self-start">
+              {(cornerColumn.cardRender ?? cornerColumn.render)(row, ctx)}
+            </ItemActions>
+          ) : null}
+        </Item>
     );
   }
 

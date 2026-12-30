@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -21,7 +22,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { categoryLabel } from "@/lib/focus";
-import { Label } from "@/components/ui/label";
 import { focusDurations } from "@/lib/focus-quick-starts";
 import {
   defaultPromptStorage,
@@ -243,8 +243,8 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
         </DialogHeader>
 
         <form className="min-w-0 space-y-4" onSubmit={handleStart}>
-          <div className="space-y-1.5">
-            <Label htmlFor="focus-task">Task</Label>
+          <Field>
+            <FieldLabel htmlFor="focus-task">Task</FieldLabel>
             <Select
               value={task}
               onValueChange={(value) => {
@@ -270,7 +270,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
           <SessionFields
             label={label}

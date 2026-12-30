@@ -2,8 +2,8 @@ import { Calendar, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseDateTimeInput, parseDayInput } from "@/lib/datetime";
@@ -321,10 +321,10 @@ export function BulkFieldControl({
         )}
       </div>
       {field.hint ? <p className="text-label text-ink-muted">{field.hint}</p> : null}
-      <div className="space-y-1.5">
-        <Label htmlFor={durationId} className="text-label text-ink-muted">
+      <Field>
+        <FieldLabel htmlFor={durationId} className="text-label text-ink-muted">
           {field.durationLabel ?? "Duration (minutes)"}
-        </Label>
+        </FieldLabel>
         <Input
           id={durationId}
           type="number"
@@ -336,8 +336,10 @@ export function BulkFieldControl({
           value={state.duration}
           onChange={(event) => onChange(appointmentState(field, { ...state, duration: event.target.value }))}
         />
-        <p className="text-label text-ink-muted">How long it takes, in minutes.</p>
-      </div>
+        <FieldDescription className="text-label text-ink-muted">
+          How long it takes, in minutes.
+        </FieldDescription>
+      </Field>
     </div>
   );
 }
@@ -556,14 +558,14 @@ export function BulkFieldGroup({
   const compound = field.kind === "datetime-duration";
 
   return (
-    <div className="space-y-1.5" data-bulk-field={field.id}>
-      <Label
+    <Field data-bulk-field={field.id}>
+      <FieldLabel
         id={labelId}
         htmlFor={isSelect ? undefined : inputId}
         className="text-body font-medium text-ink"
       >
         {field.label}
-      </Label>
+      </FieldLabel>
       <BulkFieldControl
         field={field}
         state={state}
@@ -572,8 +574,10 @@ export function BulkFieldGroup({
         inputId={inputId}
         labelledBy={labelId}
       />
-      {!compound && field.hint ? <p className="text-label text-ink-muted">{field.hint}</p> : null}
-      {error ? <p className="text-label text-danger">{error}</p> : null}
-    </div>
+      {!compound && field.hint ? (
+        <FieldDescription className="text-label text-ink-muted">{field.hint}</FieldDescription>
+      ) : null}
+      {error ? <FieldError className="text-label text-danger">{error}</FieldError> : null}
+    </Field>
   );
 }

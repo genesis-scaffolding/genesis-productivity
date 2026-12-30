@@ -2,8 +2,8 @@ import { Check } from "lucide-react";
 
 import type { ProjectOut } from "@/api/types";
 import { StatusFilterList, type StatusOption } from "@/components/filters/StatusFilter";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { TaskFilters, TaskPresence, StatusFilter } from "@/lib/filters";
 import { TASK_STATUSES, statusLabel } from "@/lib/status";
 
@@ -202,8 +202,8 @@ export function TaskDeadlineWindow({
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {hidden.includes("from") ? null : (
-        <div className="space-y-1.5">
-          <Label htmlFor="task-from">Deadline from</Label>
+        <Field>
+          <FieldLabel htmlFor="task-from">Deadline from</FieldLabel>
           <Input
             id="task-from"
             type="date"
@@ -211,11 +211,11 @@ export function TaskDeadlineWindow({
             value={filters.from}
             onChange={(event) => onChange({ ...filters, from: event.target.value })}
           />
-        </div>
+        </Field>
       )}
       {hidden.includes("to") ? null : (
-        <div className="space-y-1.5">
-          <Label htmlFor="task-to">Deadline to</Label>
+        <Field>
+          <FieldLabel htmlFor="task-to">Deadline to</FieldLabel>
           <Input
             id="task-to"
             type="date"
@@ -223,7 +223,7 @@ export function TaskDeadlineWindow({
             value={filters.to}
             onChange={(event) => onChange({ ...filters, to: event.target.value })}
           />
-        </div>
+        </Field>
       )}
     </div>
   );

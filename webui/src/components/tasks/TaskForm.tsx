@@ -14,8 +14,10 @@ import type {
 } from "@/api/types";
 import { ProjectPicker } from "@/components/tasks/ProjectPicker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { TagsInput } from "@/components/TagsInput";
 import { toDayInput, toLocalInput } from "@/lib/datetime";
@@ -85,8 +87,12 @@ export interface TaskFormProps {
  *
  * The group is a div and a heading. A legend sits on the fieldset's
  * border, and the border then runs through the words.
+ *
+ * The fields inside the group are the shadcn `FieldGroup`, so the
+ * gap between them is the app's own 12 pixels and not the vendored
+ * one: the rhythm of the form does not change with the component.
  */
-function FieldGroup({
+function FormGroup({
   title,
   children,
   className,
@@ -98,7 +104,7 @@ function FieldGroup({
   return (
     <section className={cn("space-y-3 rounded-[var(--radius)] border border-line bg-panel p-4", className)}>
       <h3 className="text-lead font-semibold text-ink">{title}</h3>
-      {children}
+      <FieldGroup className="gap-3">{children}</FieldGroup>
     </section>
   );
 }
@@ -254,27 +260,27 @@ export function TaskForm({
 
   return (
     <form id={formId} className="max-w-2xl space-y-4" onSubmit={handleSubmit}>
-      <FieldGroup title="The task">
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-title">Title</Label>
+      <FormGroup title="The task">
+        <Field>
+          <FieldLabel htmlFor="task-form-title">Title</FieldLabel>
           <Input
             id="task-form-title"
             value={title}
             autoFocus
             onChange={(event) => setTitle(event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-description">Description</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="task-form-description">Description</FieldLabel>
           <Textarea
             id="task-form-description"
             rows={3}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-tags">Tags</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="task-form-tags">Tags</FieldLabel>
           <TagsInput
             id="task-form-tags"
             tags={tags}
@@ -283,22 +289,22 @@ export function TaskForm({
             placeholder="Add a tag, press Enter…"
             ariaLabel="Add a tag"
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-status">Status</Label>
-          <select
-            id="task-form-status"
-            className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as TaskStatus)}
-          >
-            {TASK_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-        </div>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="task-form-status">Status</FieldLabel>
+          <Select value={status} onValueChange={(value) => setStatus(value as TaskStatus)}>
+            <SelectTrigger id="task-form-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TASK_STATUSES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {statusLabel(value)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
 
         {/* The priority as three bands, not a number. The number is
             for sorting; the band is for the person. */}
@@ -323,12 +329,12 @@ export function TaskForm({
             ))}
           </div>
         </div>
-      </FieldGroup>
+      </FormGroup>
 
-      <FieldGroup title="The dates">
+      <FormGroup title="The dates">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-assigned">Assigned</Label>
+          <Field>
+            <FieldLabel htmlFor="task-form-assigned">Assigned</FieldLabel>
             <Input
               id="task-form-assigned"
               type="date"
@@ -336,9 +342,9 @@ export function TaskForm({
               disabled={isRecurrent}
               onChange={(event) => setAssignedDate(event.target.value)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-deadline">Deadline</Label>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="task-form-deadline">Deadline</FieldLabel>
             <Input
               id="task-form-deadline"
               type="date"
@@ -346,11 +352,11 @@ export function TaskForm({
               disabled={isRecurrent}
               onChange={(event) => setDeadlineDate(event.target.value)}
             />
-          </div>
+          </Field>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-scheduled">Scheduled</Label>
+          <Field>
+            <FieldLabel htmlFor="task-form-scheduled">Scheduled</FieldLabel>
             <Input
               id="task-form-scheduled"
               type="datetime-local"
@@ -358,9 +364,9 @@ export function TaskForm({
               disabled={isRecurrent}
               onChange={(event) => setScheduledStart(event.target.value)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-duration">Duration (minutes)</Label>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="task-form-duration">Duration (minutes)</FieldLabel>
             <Input
               id="task-form-duration"
               type="number"
@@ -370,13 +376,13 @@ export function TaskForm({
               disabled={scheduledStart === ""}
               onChange={(event) => setDuration(Number(event.target.value))}
             />
-          </div>
+          </Field>
         </div>
-      </FieldGroup>
+      </FormGroup>
 
-      <FieldGroup title="The project">
-        <div className="space-y-1.5">
-          <Label htmlFor="task-form-project">Project</Label>
+      <FormGroup title="The project">
+        <Field>
+          <FieldLabel htmlFor="task-form-project">Project</FieldLabel>
           <ProjectPicker
             id="task-form-project"
             projects={allProjects}
@@ -384,39 +390,46 @@ export function TaskForm({
             onChange={setProjectId}
             disabled={isRecurrent}
           />
-        </div>
-      </FieldGroup>
+        </Field>
+      </FormGroup>
 
       {!task ? (
-        <FieldGroup title="Repetition">
-          <label className="flex min-h-11 items-center gap-2 text-body">
-            <input
-              type="checkbox"
+        <FormGroup title="Repetition">
+          <Field orientation="horizontal" className="min-h-11">
+            <Checkbox
+              id="task-form-recurrent"
               checked={recurrent}
-              onChange={(event) => setRecurrent(event.target.checked)}
+              onCheckedChange={(checked) => setRecurrent(checked === true)}
             />
-            This task repeats
-          </label>
+            <FieldContent>
+              <FieldLabel htmlFor="task-form-recurrent" className="text-body">
+                This task repeats
+              </FieldLabel>
+            </FieldContent>
+          </Field>
           {recurrent ? (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-frequency">Repeats</Label>
-                  <select
-                    id="task-form-frequency"
-                    className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+                <Field>
+                  <FieldLabel htmlFor="task-form-frequency">Repeats</FieldLabel>
+                  <Select
                     value={frequency}
-                    onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
+                    onValueChange={(value) => setFrequency(value as RecurrenceFrequency)}
                   >
-                    {FREQUENCIES.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-interval">Every</Label>
+                    <SelectTrigger id="task-form-frequency" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FREQUENCIES.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="task-form-interval">Every</FieldLabel>
                   <Input
                     id="task-form-interval"
                     type="number"
@@ -425,26 +438,29 @@ export function TaskForm({
                     value={interval}
                     onChange={(event) => setInterval(Number(event.target.value))}
                   />
-                </div>
+                </Field>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-anchor">Anchor</Label>
-                  <select
-                    id="task-form-anchor"
-                    className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
+                <Field>
+                  <FieldLabel htmlFor="task-form-anchor">Anchor</FieldLabel>
+                  <Select
                     value={anchor}
-                    onChange={(event) => setAnchor(event.target.value as RecurrenceAnchor)}
+                    onValueChange={(value) => setAnchor(value as RecurrenceAnchor)}
                   >
-                    {ANCHORS.map((value) => (
-                      <option key={value} value={value}>
-                        {value.replace("_", " ")}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="task-form-horizon">Ready ahead</Label>
+                    <SelectTrigger id="task-form-anchor" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ANCHORS.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value.replace("_", " ")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="task-form-horizon">Ready ahead</FieldLabel>
                   <Input
                     id="task-form-horizon"
                     type="number"
@@ -453,7 +469,7 @@ export function TaskForm({
                     value={horizon}
                     onChange={(event) => setHorizon(Number(event.target.value))}
                   />
-                </div>
+                </Field>
               </div>
               <p className="text-body text-ink-muted">
                 {preview.data
@@ -462,7 +478,7 @@ export function TaskForm({
               </p>
             </>
           ) : null}
-        </FieldGroup>
+        </FormGroup>
       ) : null}
 
       {showActions ? (

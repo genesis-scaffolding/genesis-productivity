@@ -81,6 +81,30 @@ New list pages use the multi-select; the series page is the known
 single-select exception (`StatusFilterPanel`), and it keeps it until
 it is brought to parity.
 
+## A form field is a `Field`
+
+A form field is the shadcn `Field` family, and not a hand-built
+block: a `Field` holds the `FieldLabel`, the control, and a
+`FieldDescription` or a `FieldError` when the field has one. The
+label is a `FieldLabel` and never a bare `Label`, and the
+`<div className="space-y-1.5">` that used to wrap a label and a
+control is gone: the `Field` owns the spacing.
+
+Three labels are the app's own and are recorded as exceptions in
+ADR-059: the focus session card's label above its select, and the
+two labels that wrap a checkbox in a filter row (a filter row is a
+list row, not a field).
+
+The same rule for the other controls. A select is the vendored
+`Select`, a checkbox is the vendored `Checkbox` inside a horizontal
+`Field`, a list card is the shadcn `Item`, an empty state is the
+shadcn `Empty`, and a search box is the vendored `InputGroup`.
+ADR-059 decides it.
+
+Two shapes stay the app's, because they are not a field and not a
+card: the settings row (ADR-047 pins its two-column shape) and the
+detail fact list (a `<dl>` of label and value, ADR-043).
+
 ## The provider rules
 
 - One file per provider.

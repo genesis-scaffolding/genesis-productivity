@@ -6,8 +6,8 @@ import { useTaskList } from "@/api/queries";
 import type { JournalEntryOut } from "@/api/types";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDate, todayIsoDate } from "@/lib/format";
 import { JOURNAL_ENTRY_TYPES, journalTypeLabel, type JournalEntryType } from "@/lib/journal";
@@ -110,28 +110,28 @@ export function JournalEditor({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="journal-title">Title</Label>
+      <Field>
+        <FieldLabel htmlFor="journal-title">Title</FieldLabel>
         <Input
           id="journal-title"
           value={title}
           placeholder="What is this entry about?"
           onChange={(event) => setTitle(event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
+        <Field>
           {entry ? (
             <p className="text-body leading-none font-medium">Type</p>
           ) : (
-            <Label htmlFor="journal-type">Type</Label>
+            <FieldLabel htmlFor="journal-type">Type</FieldLabel>
           )}
           {entry ? (
-            <p className="text-body text-ink-muted">
+            <FieldDescription className="text-body text-ink-muted">
               {journalTypeLabel(entry.type)}
               <span className="block text-label">The type is set when the entry is created.</span>
-            </p>
+            </FieldDescription>
           ) : (
             <Select value={type} onValueChange={(value) => setType(value as JournalEntryType)}>
               <SelectTrigger id="journal-type">
@@ -146,10 +146,10 @@ export function JournalEditor({
               </SelectContent>
             </Select>
           )}
-        </div>
+        </Field>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="journal-task">Task</Label>
+        <Field>
+          <FieldLabel htmlFor="journal-task">Task</FieldLabel>
           <Select value={taskId ?? NO_TASK} onValueChange={setTaskId}>
             <SelectTrigger id="journal-task">
               <SelectValue placeholder="No task" />
@@ -163,11 +163,11 @@ export function JournalEditor({
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="journal-content">Content</Label>
+      <Field>
+        <FieldLabel htmlFor="journal-content">Content</FieldLabel>
         <MarkdownEditor
           id="journal-content"
           label="The markdown of the entry"
@@ -175,7 +175,7 @@ export function JournalEditor({
           onChange={setContent}
           placeholder="What's on your mind?"
         />
-      </div>
+      </Field>
 
       <p className="text-label text-ink-muted">Date: {formatDate(date)}. It is set when the entry is created.</p>
 

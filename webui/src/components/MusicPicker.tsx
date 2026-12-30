@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import type { ConfigOption } from "@/api/types";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -69,8 +69,8 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1.5">
-        <Label htmlFor={id}>{`${label}, track`}</Label>
+      <Field>
+        <FieldLabel htmlFor={id}>{`${label}, track`}</FieldLabel>
         <Select
           value={selected}
           onValueChange={(next) => {
@@ -104,11 +104,11 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
             <SelectItem value={UNSET}>{unset ? unset.label : "None"}</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </Field>
 
       {isCustom ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-url`}>{`${label}, custom URL`}</Label>
+        <Field>
+          <FieldLabel htmlFor={`${id}-url`}>{`${label}, custom URL`}</FieldLabel>
           <Input
             id={`${id}-url`}
             type="text"
@@ -116,10 +116,10 @@ export function MusicPicker({ id, label, value, options, onChange }: MusicPicker
             value={value}
             onChange={(event) => onChange(event.target.value)}
           />
-          <p className="text-label text-ink-muted">
+          <FieldDescription className="text-label text-ink-muted">
             A YouTube video, playlist or YouTube Music link plays as background music.
-          </p>
-        </div>
+          </FieldDescription>
+        </Field>
       ) : null}
     </div>
   );

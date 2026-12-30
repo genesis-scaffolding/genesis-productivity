@@ -5,8 +5,8 @@ import { ApiError } from "@/api/client";
 import { useLogin } from "@/api/mutations";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { safeInternalPath } from "@/lib/navigation";
 
 /**
@@ -52,8 +52,8 @@ export function Login() {
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={handleSubmit}>
-            <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
+            <Field>
+              <FieldLabel htmlFor="username">Username</FieldLabel>
               <Input
                 id="username"
                 name="username"
@@ -63,9 +63,9 @@ export function Login() {
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="password">Password</FieldLabel>
               <Input
                 id="password"
                 name="password"
@@ -75,7 +75,7 @@ export function Login() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
-            </div>
+            </Field>
             {error ? (
               <p role="alert" className="text-body text-danger">
                 {error}

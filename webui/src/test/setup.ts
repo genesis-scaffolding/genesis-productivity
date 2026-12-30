@@ -18,6 +18,22 @@ if (typeof Element !== "undefined") {
   Element.prototype.scrollIntoView ??= () => {};
 }
 
+/**
+ * The resize observer shim.
+ *
+ * jsdom does not implement the ResizeObserver API, and Radix's
+ * checkbox measures its own box when it sits inside a form (the
+ * hidden input it keeps in step with the button). Without the shim,
+ * a form that carries a checkbox throws when it mounts.
+ */
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  };
+}
+
 afterEach(() => {
   cleanup();
 });

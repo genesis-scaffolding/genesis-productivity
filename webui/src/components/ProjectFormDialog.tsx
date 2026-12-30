@@ -6,6 +6,7 @@ import { useTaskTags } from "@/api/queries";
 import type { ProjectOut, ProjectStatus } from "@/api/types";
 import { TagsInput } from "@/components/TagsInput";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PROJECT_STATUSES, statusLabel } from "@/lib/status";
 import { useToast } from "@/providers/toast-provider";
@@ -131,28 +133,28 @@ function ProjectFormBody({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-name">Name</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-name">Name</FieldLabel>
         <Input
           id="project-form-name"
           value={name}
           autoFocus
           onChange={(event) => setName(event.target.value)}
         />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-description">Description</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-description">Description</FieldLabel>
         <Textarea
           id="project-form-description"
           rows={3}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-      </div>
+      </Field>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="project-form-tags">Tags</Label>
+      <Field>
+        <FieldLabel htmlFor="project-form-tags">Tags</FieldLabel>
         <TagsInput
           id="project-form-tags"
           tags={tags}
@@ -161,30 +163,34 @@ function ProjectFormBody({
           placeholder="Add a tag, press Enter…"
           ariaLabel="Add a tag"
         />
-      </div>
+      </Field>
 
       <div className="space-y-3 rounded-[var(--radius-sm)] border border-line bg-panel-muted/40 p-3">
-        <label className="flex min-h-8 items-center gap-2 text-body">
-          <input
-            type="checkbox"
+        <Field orientation="horizontal" className="min-h-8">
+          <Checkbox
+            id="project-form-backlog"
             checked={isBacklog}
-            onChange={(event) => setIsBacklog(event.target.checked)}
+            onCheckedChange={(checked) => setIsBacklog(checked === true)}
           />
-          This project is a backlog.
-        </label>
+          <FieldContent>
+            <FieldLabel htmlFor="project-form-backlog" className="text-body">
+              This project is a backlog.
+            </FieldLabel>
+          </FieldContent>
+        </Field>
         {isBacklog ? (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="project-form-backlog-type">Backlog type</Label>
+            <Field>
+              <FieldLabel htmlFor="project-form-backlog-type">Backlog type</FieldLabel>
               <Input
                 id="project-form-backlog-type"
                 value={backlogType}
                 placeholder="e.g. se"
                 onChange={(event) => setBacklogType(event.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="project-form-backlog-states">Allowed states</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="project-form-backlog-states">Allowed states</FieldLabel>
               <TagsInput
                 id="project-form-backlog-states"
                 tags={backlogStates}
@@ -192,47 +198,47 @@ function ProjectFormBody({
                 placeholder="Add a state, press Enter…"
                 ariaLabel="Add a state"
               />
-            </div>
+            </Field>
           </>
         ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-status">Status</Label>
-          <select
-            id="project-form-status"
-            className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-panel px-2 text-body"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as ProjectStatus)}
-          >
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Field>
+          <FieldLabel htmlFor="project-form-status">Status</FieldLabel>
+          <Select value={status} onValueChange={(value) => setStatus(value as ProjectStatus)}>
+            <SelectTrigger id="project-form-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROJECT_STATUSES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {statusLabel(value)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-start">Start</Label>
+        <Field>
+          <FieldLabel htmlFor="project-form-start">Start</FieldLabel>
           <Input
             id="project-form-start"
             type="date"
             value={startDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
-        </div>
+        </Field>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="project-form-deadline">Deadline</Label>
+        <Field>
+          <FieldLabel htmlFor="project-form-deadline">Deadline</FieldLabel>
           <Input
             id="project-form-deadline"
             type="date"
             value={deadline}
             onChange={(event) => setDeadline(event.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
       <DialogFooter>

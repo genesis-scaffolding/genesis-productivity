@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/api/client";
-import { useInferCategory, useStartFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useInferCategory, useStartFocusSession } from "@/api/mutations";
 import { useTask, useTaskList, useUserConfig } from "@/api/queries";
 import type { TimeLogCategory, TimeLogMode } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -204,13 +204,21 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
     }
 
     try {
-      await start.mutateAsync({
+      const started = await start.mutateAsync({
         label: trimmed,
         mode,
         duration_minutes: mode === "countdown" ? minutes : null,
         category: resolved,
         task_id: task === NO_TASK ? null : task,
       });
+      // A queued start is not a session yet: the clock has
+      // nothing to show, so the dialog closes on the queue
+      // message, not on `onStarted`, which opens the overlay.
+      if (isQueuedWrite(started)) {
+        toast.push(`Queued: ${trimmed} will start when you are back online`, "info");
+        onOpenChange(false);
+        return;
+      }
       toast.push(`Started: ${trimmed}`, "success");
       // The notification permission is asked once, from this gesture
       // (ADR-054): the moment the notifications are about. In an

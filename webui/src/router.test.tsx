@@ -123,6 +123,48 @@ describe("the route guard", () => {
     expect(guardShouldRevalidate()).toBe(true);
   });
 
+  it("lets the navigation through when the network is down", async () => {
+    // A network failure is not a negative answer (ADR-060 D7): the
+    // session may exist, the network is just down. The guard lets
+    // the navigation through and the persisted task list serves.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    );
+
+    await expect(guardLoader(loaderArgs("http://localhost/tasks"))).resolves.toEqual({
+      username: "",
+    });
+  });
+
+  it("lets the navigation through when only the configuration is unreachable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ username: "alice" }))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch")),
+    );
+
+    await expect(guardLoader(loaderArgs("http://localhost/tasks"))).resolves.toEqual({
+      username: "alice",
+    });
+  });
+
+  it("still redirects on a 401 when the network answers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ detail: "Not authenticated" }, 401)),
+    );
+
+    const thrown = await guardLoader(loaderArgs("http://localhost/tasks")).catch(
+      (error: unknown) => error,
+    );
+
+    expect(thrown).toBeInstanceOf(Response);
+    expect((thrown as Response).headers.get("location")).toBe("/login?next=%2Ftasks");
+  });
+
   it("asks the API under the version prefix", async () => {
     const fetchMock = vi
       .fn()

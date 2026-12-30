@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { apiFetch, apiSend } from "./client";
+import { apiFetch, apiSend, NetworkError } from "./client";
+import { getOutboxEngine, queueWrite } from "./outbox-queue";
+import { outboxStore } from "@/lib/outbox-store";
+import { newClientUid } from "@/lib/uid";
 import { queryKeys } from "./keys";
+import { clearPersistedCache } from "@/lib/persistence";
 import { patchTaskInCache, taskAfterPatch } from "./queries";
 import type {
   ActivityEvent,
@@ -41,6 +45,35 @@ import type {
 } from "./types";
 
 /**
+ * The answer of a write that went to the outbox instead of the
+ * server (ADR-060 D6).
+ *
+ * A queued write is not a saved write: the task or the session
+ * does not exist server-side yet, and the row appears only when
+ * the replay lands and invalidates. The result is its own type,
+ * not a `TaskOut` or a `TimeLogEntryOut` in disguise: the
+ * `onSuccess` handlers and the callers branch on it, and a fake
+ * entity written into the detail cache would poison it (the
+ * patch's result has no `uid`, so it would land under
+ * `detail(undefined)`). `uid` is present when the write carries
+ * a client-generated one (a create, a start).
+ */
+export interface QueuedWrite {
+  queued: true;
+  itemId: string;
+  uid?: string;
+}
+
+/** Whether a mutation result is a queued write, not a saved one. */
+export function isQueuedWrite(result: unknown): result is QueuedWrite {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    (result as { queued?: unknown }).queued === true
+  );
+}
+
+/**
  * Sign in.
  *
  * The password is posted once and the response sets the session
@@ -75,6 +108,12 @@ export function useLogout() {
     mutationFn: () => apiSend<void>("/auth/session/logout", "POST"),
     onSuccess: () => {
       queryClient.clear();
+      // The persisted store goes with it (ADR-060 D2): a second
+      // sign-in on the same device starts from an empty cache.
+      // The outbox is not cleared: a queued write belongs to the
+      // user's work, and throwing it away at sign-out would lose
+      // it silently.
+      void clearPersistedCache();
     },
   });
 }
@@ -206,9 +245,43 @@ export function useRestoreBackup() {
 export function useCreateTask() {
   const queryClient = useQueryClient();
 
+  // `networkMode: "always"` is the offline capability: the
+  // default `online` would pause the mutation before
+  // `mutationFn` ever runs, and the queue branch below would
+  // never see the failure. With `always` the fetch throws and
+  // the write is queued.
   return useMutation({
-    mutationFn: (body: TaskCreateBody) => apiSend<TaskOut>("/productivity/tasks", "POST", body),
+    networkMode: "always",
+    mutationFn: async (body: TaskCreateBody) => {
+      try {
+        return await apiSend<TaskOut>("/productivity/tasks", "POST", body);
+      } catch (error) {
+        // A network failure queues the create and the mutation
+        // resolves (ADR-060 D6, plan 4.6). The create carries a
+        // client-generated UID, so the replay is get-or-create
+        // and never duplicates the task. Offline creates are
+        // plain tasks only: no recurrence (the form disables it).
+        if (!(error instanceof NetworkError)) throw error;
+        const uid = newClientUid("t");
+        const item = await queueWrite({
+          kind: "create_task",
+          payload: { ...body, uid },
+          client_uid: uid,
+          depends_on: [],
+          created_at: Date.now(),
+          id: `q-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+        });
+        getOutboxEngine()?.scheduleDrain();
+        const queued: QueuedWrite = { queued: true, itemId: item.id, uid };
+        return queued;
+      }
+    },
     onSuccess: (task, body) => {
+      // A queued create has no server answer: the task does not
+      // exist yet, so nothing enters the cache and nothing is
+      // invalidated. The row appears on the replay, which
+      // invalidates the lists itself.
+      if (isQueuedWrite(task)) return;
       // The detail of the new task is the answer itself, so it
       // enters the cache instead of being refetched. The lists are
       // invalidated: the new task may land on any page of a sorted
@@ -256,9 +329,35 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const queryClient = useQueryClient();
 
+  // `networkMode: "always"` is the offline capability: the
+  // default `online` would pause the mutation before
+  // `mutationFn` ever runs, and the queue branch below would
+  // never see the failure. With `always` the fetch throws and
+  // the write is queued.
   return useMutation({
-    mutationFn: ({ uid, body }: { uid: string; body: TaskUpdateBody }) =>
-      apiSend<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`, "PATCH", body),
+    networkMode: "always",
+    mutationFn: async ({ uid, body }: { uid: string; body: TaskUpdateBody }) => {
+      try {
+        return await apiSend<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid)}`, "PATCH", body);
+      } catch (error) {
+        // A network failure queues the patch and the mutation
+        // resolves (ADR-060 D6, plan 4.6): the optimistic write
+        // stands, and `onError` reverts only on a refusal. An
+        // HTTP answer is not queueable.
+        if (!(error instanceof NetworkError)) throw error;
+        const item = await queueWrite({
+          kind: "patch_task",
+          payload: { uid, ...body },
+          client_uid: null,
+          depends_on: [],
+          created_at: Date.now(),
+          id: `q-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+        });
+        getOutboxEngine()?.scheduleDrain();
+        const queued: QueuedWrite = { queued: true, itemId: item.id };
+        return queued;
+      }
+    },
     onMutate: async ({ uid, body }) => {
       // The refetches of the task's lists and detail are dropped for
       // the frame of the patch: they would overwrite the optimistic
@@ -295,6 +394,12 @@ export function useUpdateTask() {
       }
     },
     onSuccess: (task) => {
+      // A queued patch has no server answer: the optimistic write
+      // stands, and nothing is written or invalidated. The replay
+      // invalidates when the write lands. Writing the queued
+      // result into the detail cache would poison it: the result
+      // has no `uid`.
+      if (isQueuedWrite(task)) return;
       // The answer is the task after the patch, so the detail is
       // written with it instead of being refetched. The lists are
       // invalidated: the patch may have moved the row between
@@ -302,7 +407,11 @@ export function useUpdateTask() {
       queryClient.setQueryData(queryKeys.tasks.detail(task.uid), task);
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.listPrefix });
     },
-    onSettled: (_data, error, variables) => {
+    onSettled: (data, error, variables) => {
+      // A queued patch is not a refusal: the optimistic write
+      // stands until the replay lands, so the settled handler
+      // skips its invalidations too.
+      if (isQueuedWrite(data)) return;
       // A refused patch is already reverted in `onError`; the lists
       // refetch then confirms it. A success settles on the answer
       // above, so only a refusal refetches the lists here.
@@ -682,10 +791,51 @@ export function useDeleteProject() {
 export function useStartFocusSession() {
   const queryClient = useQueryClient();
 
+  // `networkMode: "always"` is the offline capability: the
+  // default `online` would pause the mutation before
+  // `mutationFn` ever runs, and the queue branch below would
+  // never see the failure. With `always` the fetch throws and
+  // the write is queued.
   return useMutation({
-    mutationFn: (body: FocusSessionStartBody) =>
-      apiSend<TimeLogEntryOut>("/productivity/time_log", "POST", body),
-    onSuccess: (_entry, variables) => {
+    networkMode: "always",
+    mutationFn: async (body: FocusSessionStartBody) => {
+      try {
+        return await apiSend<TimeLogEntryOut>("/productivity/time_log", "POST", body);
+      } catch (error) {
+        // A network failure queues the start and the mutation
+        // resolves (ADR-060 D6, plan 4.6). The start carries a
+        // client-generated UID and the real start time, so the
+        // replay is get-or-create and records the intended
+        // start, not the reconnect time. A session aligned to
+        // an offline-created task depends on that create.
+        if (!(error instanceof NetworkError)) throw error;
+        const uid = newClientUid("l");
+        const depends_on: string[] = [];
+        if (body.task_id) {
+          const pending = await outboxStore.list();
+          const create = pending.find(
+            (item) => item.kind === "create_task" && item.client_uid === body.task_id,
+          );
+          if (create) depends_on.push(create.id);
+        }
+        const item = await queueWrite({
+          kind: "start_session",
+          payload: { ...body, uid, start: new Date().toISOString(), replay: true },
+          client_uid: uid,
+          depends_on,
+          created_at: Date.now(),
+          id: `q-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+        });
+        getOutboxEngine()?.scheduleDrain();
+        const queued: QueuedWrite = { queued: true, itemId: item.id, uid };
+        return queued;
+      }
+    },
+    onSuccess: (entry, variables) => {
+      // A queued start is not a session yet: the clock's poll
+      // would not find it, so the invalidations wait for the
+      // replay, which invalidates when the start lands.
+      if (isQueuedWrite(entry)) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
       // The session flips its task to IN_PROGRESS, and that write
       // records an activity event, so the task's log follows it.
@@ -705,10 +855,44 @@ export function useStartFocusSession() {
 export function useStopFocusSession() {
   const queryClient = useQueryClient();
 
+  // `networkMode: "always"` is the offline capability: the
+  // default `online` would pause the mutation before
+  // `mutationFn` ever runs, and the queue branch below would
+  // never see the failure. With `always` the fetch throws and
+  // the write is queued.
   return useMutation({
-    mutationFn: ({ uid, body }: { uid: string; body?: FocusSessionStopBody }) =>
-      apiSend<TimeLogEntryOut>(`/productivity/time_log/${encodeURIComponent(uid)}/stop`, "POST", body ?? {}),
-    onSuccess: () => {
+    networkMode: "always",
+    mutationFn: async ({ uid, body }: { uid: string; body?: FocusSessionStopBody }) => {
+      try {
+        return await apiSend<TimeLogEntryOut>(
+          `/productivity/time_log/${encodeURIComponent(uid)}/stop`,
+          "POST",
+          body ?? {},
+        );
+      } catch (error) {
+        // A network failure queues the stop and the mutation
+        // resolves (ADR-060 D6, plan 4.6). An HTTP answer, such
+        // as 409 "Session already completed", is not queueable:
+        // the server answered, and the answer is the outcome.
+        if (!(error instanceof NetworkError)) throw error;
+        const item = await queueWrite({
+          kind: "stop_session",
+          payload: { uid, ...(body ?? {}) },
+          client_uid: null,
+          depends_on: [],
+          created_at: Date.now(),
+          id: `q-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+        });
+        getOutboxEngine()?.scheduleDrain();
+        const queued: QueuedWrite = { queued: true, itemId: item.id };
+        return queued;
+      }
+    },
+    onSuccess: (result) => {
+      // A queued stop is not recorded yet: the statistics and the
+      // session list wait for the replay, which invalidates when
+      // the stop lands.
+      if (isQueuedWrite(result)) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.timeLog.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.statistics.all });
     },

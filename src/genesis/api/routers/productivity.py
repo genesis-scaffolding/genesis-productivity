@@ -24,6 +24,7 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
+from caldav.lib import error as caldav_error
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
@@ -908,7 +909,7 @@ def _resolve_deadline(
 def create_task(
     body: TaskCreateIn,
     subject: Annotated[str, Depends(current_subject)],
-) -> TaskOut:
+) -> TaskOut | JSONResponse:
     """Create a task, optionally as an occurrence of a recurrence series.
 
     A task with a `recurrence` object becomes the current occurrence
@@ -917,6 +918,7 @@ def create_task(
     """
     facade = _facade(subject)
     data = TaskCreate(
+        uid=body.uid,
         title=body.title,
         description=body.description,
         hard_deadline=_resolve_deadline(body.hard_deadline, body.hard_deadline_date),
@@ -929,6 +931,16 @@ def create_task(
     )
     if body.recurrence is not None:
         return _create_recurrent_task(facade, body, data)
+    # Get-or-create (ADR-060 S1): a client-supplied uid that already
+    # names a task returns it unchanged with 200, not a second
+    # create. The domain facade's `create_task` does the get-or-create
+    # and records no second `created` event.
+    existing = facade.caldav.get_task(body.uid) if body.uid is not None else None
+    if existing is not None:
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content=_task_to_wire(existing).model_dump(mode="json"),
+        )
     # The facade is the domain method for a task creation: it records
     # the created activity event alongside the write (ADR-040, ADR-048).
     task = facade.create_task(data, status=wire_to_task_status(body.status))
@@ -1153,6 +1165,11 @@ def update_task(
         # that changes a series-owned field of an occurrence is
         # refused with 409 and the message names the series.
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except caldav_error.ETagMismatchError as exc:
+        # The write lost the If-Match race (ADR-060 S3): a
+        # concurrent writer changed the task first. That is a
+        # conflict, not a server crash, so it is a 409.
+        raise HTTPException(status_code=409, detail="Task was modified concurrently") from exc
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
 
@@ -1963,16 +1980,30 @@ def _ensure_task_exists(facade: Facade, task_id: str | None) -> None:
 def start_focus_session(
     body: FocusSessionStartIn,
     subject: Annotated[str, Depends(current_subject)],
-) -> TimeLogEntryOut:
+) -> TimeLogEntryOut | JSONResponse:
     """Start a new focus session (countdown or countup).
 
     Countdown sessions auto-stop when the due time passes (the
     server-side focus scheduler). An aligned task is flipped to
     IN_PROGRESS. A provided ``task_id`` must name an existing task
     (400 otherwise).
+
+    A client-supplied ``uid`` makes the start get-or-create
+    (ADR-060 S1): an existing entry returns 200 with the current
+    resource. A client-supplied ``start`` records the real start
+    (S2), and a replayed start does not fire the notification (S5).
     """
     facade = _facade(subject)
     _ensure_task_exists(facade, body.task_id)
+    # Get-or-create: a client-supplied uid that already names an
+    # entry returns it unchanged with 200, not a second session.
+    if body.uid is not None:
+        existing = facade.caldav.get_time_log_entry(body.uid)
+        if existing is not None:
+            return JSONResponse(
+                status_code=status.HTTP_200_OK,
+                content=_time_log_to_wire(existing).model_dump(mode="json"),
+            )
     try:
         entry = facade.start_session(
             label=body.label,
@@ -1981,6 +2012,9 @@ def start_focus_session(
             category=body.category.value if body.category is not None else None,
             task_id=body.task_id,
             description=body.description,
+            uid=body.uid,
+            start=body.start,
+            replay=body.replay,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

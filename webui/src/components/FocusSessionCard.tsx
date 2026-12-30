@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Maximize2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
-import { useDiscardFocusSession, useStopFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useDiscardFocusSession, useStopFocusSession } from "@/api/mutations";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,13 @@ export function FocusSessionCard({ session, onStopped, onOpenFullscreen }: Focus
 
   async function handleStop() {
     try {
-      await stop.mutateAsync({ uid: session.uid, body: { category: category as TimeLogCategory } });
+      const stopped = await stop.mutateAsync({ uid: session.uid, body: { category: category as TimeLogCategory } });
+      // A queued stop is not recorded yet: the session is still
+      // running server-side, so the card stays and says so.
+      if (isQueuedWrite(stopped)) {
+        toast.push(`Queued: stopping ${session.label} will sync when you are back online.`, "info");
+        return;
+      }
       toast.push(`Stopped: ${session.label}`, "success");
       // A session that was aligned to a task may have finished it.
       // The question is asked once, and it is asked by the owner of

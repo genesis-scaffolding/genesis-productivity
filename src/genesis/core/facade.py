@@ -395,6 +395,13 @@ class Facade:
         log records the creation and not a status transition, and the
         creation earns no XP (ADR-048).
         """
+        # Get-or-create (ADR-060 S1): a client-supplied uid that
+        # already names a task returns it unchanged, and no second
+        # `created` event is recorded. The caldav layer returns the
+        # existing task, so the domain layer detects the case by
+        # re-reading before the write.
+        if data.uid is not None and self.caldav.get_task(data.uid) is not None:
+            return self.caldav.get_task(data.uid)
         task = self.caldav.create_task(data)
         if status is not None and status != TaskStatus.NEEDS_ACTION:
             task = self.caldav.update_task(task.uid, TaskUpdate(status=status)) or task
@@ -749,6 +756,9 @@ class Facade:
         category: str | None = None,
         task_id: str | None = None,
         description: str | None = None,
+        uid: str | None = None,
+        start: datetime | None = None,
+        replay: bool = False,
     ):
         """Start a new focus session.
 
@@ -757,13 +767,25 @@ class Facade:
         the due time. Optionally flips an aligned task to
         IN_PROGRESS.
 
+        A client-supplied ``uid`` makes the start get-or-create
+        (ADR-060 S1): an existing entry under that UID is returned
+        unchanged, so a replayed start does not duplicate the
+        session. A client-supplied ``start`` records the real
+        start, and `due` is `start + duration_minutes` (S2). A
+        replayed start (`replay=True`) does not fire the
+        "session started" notification (S5).
+
         Returns the created entry.
         """
         from ..caldav.ical import now_utc
         from ..category.enums import TimeLogCategory
         from ..entities import TimeLogEntryCreate, TimeLogMode, TimeLogStatus
 
-        now = now_utc()
+        if uid is not None:
+            existing = self.caldav.get_time_log_entry(uid)
+            if existing is not None:
+                return existing
+        now = start if start is not None else now_utc()
         mode_enum = TimeLogMode(mode)
         due = None
         if mode_enum == TimeLogMode.COUNTDOWN:
@@ -775,6 +797,7 @@ class Facade:
 
         entry = self.caldav.create_time_log_entry(
             TimeLogEntryCreate(
+                uid=uid,
                 label=label,
                 start=now,
                 due=due,
@@ -795,9 +818,13 @@ class Facade:
             if task is not None and task.status != TaskStatus.IN_PROGRESS:
                 task = self.update_task(task_id, TaskUpdate(status=TaskStatus.IN_PROGRESS)) or task
 
-        self._notify_safely(
-            lambda: messages.session_started(entry, task_title=task.title if task is not None else None)
-        )
+        # A replayed start (ADR-060 S5) does not fire a late
+        # "session started": the user started the session hours
+        # ago, and the notification would arrive after the fact.
+        if not replay:
+            self._notify_safely(
+                lambda: messages.session_started(entry, task_title=task.title if task is not None else None)
+            )
 
         return entry
 

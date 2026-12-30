@@ -485,6 +485,7 @@ class RecurrencePreviewOut(BaseModel):
 
 
 class TaskCreateIn(BaseModel):
+    uid: str | None = None
     title: str
     description: str | None = None
     status: Status = Status.NEEDS_ACTION
@@ -968,6 +969,9 @@ class FocusSessionStartIn(BaseModel):
     category: TimeLogCategory | None = Field(None, description="Session category.")
     task_id: str | None = Field(None, description="Aligned task uid, if any.")
     description: str | None = Field(None, description="Session notes.")
+    uid: str | None = Field(None, description="Client-supplied uid. Get-or-create (ADR-060 S1).")
+    start: UtcDateTime | None = Field(None, description="Client-supplied start (ADR-060 S2).")
+    replay: bool = Field(False, description="A replayed offline write (ADR-060 S5).")
 
 
 class FocusSessionLodgeIn(BaseModel):

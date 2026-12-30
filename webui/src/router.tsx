@@ -2,7 +2,7 @@ import { redirect, type LoaderFunctionArgs } from "react-router-dom";
 import { createBrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
-import { ApiError, apiFetch } from "./api/client";
+import { ApiError, apiFetch, NetworkError } from "./api/client";
 import { queryKeys } from "./api/keys";
 import type { SessionUser, UserConfigDocument } from "./api/types";
 import { queryClient } from "./query-client";
@@ -76,6 +76,12 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
       const next = safeInternalPath(`${url.pathname}${url.search}`, "/");
       throw redirect(`/login?next=${encodeURIComponent(next)}`);
     }
+    // A network failure is not a negative answer (ADR-060 D7): the
+    // session may well exist, the network is just down. Let the
+    // navigation through and render the persisted task list.
+    if (error instanceof NetworkError) {
+      return { username: "" };
+    }
     throw error;
   }
 
@@ -83,6 +89,11 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
     const error = configResult.reason;
     if (error instanceof ApiError && error.status === 401) {
       throw redirect("/login");
+    }
+    // As with the session: a dead network lets the navigation
+    // through. The onboarding decision is unknown, not refused.
+    if (error instanceof NetworkError) {
+      return { username: sessionResult.value.username };
     }
     throw error;
   }

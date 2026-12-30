@@ -106,8 +106,13 @@ class TaskCreate(BaseModel):
     this model: the recurrence layer builds the occurrences of a
     series itself, with deterministic UIDs and their own occurrence
     metadata.
+
+    ``uid`` is the client-supplied identity (ADR-060 S1). When it
+    is set, the create is get-or-create: an existing task under
+    that UID is returned unchanged instead of a second task.
     """
 
+    uid: str | None = None
     title: str
     description: str | None = None
     hard_deadline: datetime | None = None

@@ -78,10 +78,18 @@ def create_time_log_entry(facade: CalDAVFacade, data: TimeLogEntryCreate) -> Tim
     ``completed_at`` is taken from ``data`` (defaulting to None for
     active sessions) so retrospective-log callers can submit a
     session that is already finished.
+
+    A client-supplied ``uid`` (ADR-060 S1) makes the create
+    get-or-create: an existing entry under that UID is returned
+    unchanged, so a replayed start does not duplicate the session.
     """
+    if data.uid is not None:
+        existing = get_time_log_entry(facade, data.uid)
+        if existing is not None:
+            return existing
     now = now_utc()
     entry = TimeLogEntry(
-        uid=new_uid("l"),
+        uid=data.uid or new_uid("l"),
         label=data.label,
         start=data.start,
         due=data.due,
@@ -208,11 +216,7 @@ def list_time_log(
                     continue
             return pairs
 
-        entries = list(
-            cached_list_per_item(
-                facade, facade.TIME_LOG_COLLECTION, _fetch, _load_item, seed=_seed
-            )
-        )
+        entries = list(cached_list_per_item(facade, facade.TIME_LOG_COLLECTION, _fetch, _load_item, seed=_seed))
     else:
         entries = _fetch()
 

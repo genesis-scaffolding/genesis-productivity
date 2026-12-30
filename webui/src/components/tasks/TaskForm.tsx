@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, apiFetch } from "@/api/client";
-import { useCreateTask, useUpdateTask } from "@/api/mutations";
+import { isQueuedWrite, useCreateTask, useUpdateTask } from "@/api/mutations";
 import { useProjects, useTaskTags } from "@/api/queries";
 import type {
   ProjectOut,
@@ -166,6 +166,24 @@ export function TaskForm({
   );
   const [duration, setDuration] = useState(task?.duration_minutes ?? 30);
   const [recurrent, setRecurrent] = useState(Boolean(task?.recurrence));
+  // Offline creates are plain tasks only (ADR-060): the
+  // recurrence path materializes a series server-side, and a
+  // queued create must not carry one. The option is disabled
+  // while the browser reports itself offline; the branch is
+  // still the fetch outcome, this is only the form hint.
+  const [browserOffline, setBrowserOffline] = useState(
+    typeof navigator !== "undefined" && "onLine" in navigator ? !navigator.onLine : false,
+  );
+  useEffect(() => {
+    const onOffline = () => setBrowserOffline(true);
+    const onOnline = () => setBrowserOffline(false);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>(task?.recurrence?.frequency ?? "monthly");
   const [interval, setInterval] = useState(task?.recurrence?.interval ?? 1);
   const [anchor, setAnchor] = useState<RecurrenceAnchor>(task?.recurrence?.anchor ?? "assigned_date");
@@ -242,12 +260,26 @@ export function TaskForm({
     try {
       if (task) {
         const updated = await updateTask.mutateAsync({ uid: task.uid, body: body as never });
-        toast.push(`Saved: ${updated.title}`, "success");
-        onSaved?.(updated);
+        if (isQueuedWrite(updated)) {
+          // Queued, not saved: the optimistic row stands and the
+          // replay lands the write. `onSaved` is not called: the
+          // caller would navigate as if the task were saved.
+          toast.push("Queued: the change will sync when you are back online", "info");
+        } else {
+          toast.push(`Saved: ${updated.title}`, "success");
+          onSaved?.(updated);
+        }
       } else {
         const created = await createTask.mutateAsync(body as never);
-        toast.push(`Created: ${created.title}`, "success");
-        onSaved?.(created);
+        if (isQueuedWrite(created)) {
+          // Queued, not created: the task does not exist
+          // server-side yet, so `onSaved` is not called. The row
+          // appears on the replay, which invalidates the lists.
+          toast.push(`Queued: ${title.trim()}`, "info");
+        } else {
+          toast.push(`Created: ${created.title}`, "success");
+          onSaved?.(created);
+        }
       }
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "The task was not saved.";
@@ -399,6 +431,7 @@ export function TaskForm({
             <Checkbox
               id="task-form-recurrent"
               checked={recurrent}
+              disabled={browserOffline}
               onCheckedChange={(checked) => setRecurrent(checked === true)}
             />
             <FieldContent>

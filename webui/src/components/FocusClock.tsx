@@ -1,7 +1,7 @@
 import { Play, Square } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
-import { useStopFocusSession } from "@/api/mutations";
+import { isQueuedWrite, useStopFocusSession } from "@/api/mutations";
 import { useRunningSession } from "@/api/queries";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -160,7 +160,13 @@ function FocusPill({ session, seconds, tone, extra, compact, wide }: FocusPillPr
   // done.
   async function handleStop() {
     try {
-      await stop.mutateAsync({ uid: session.uid, body: { category: session.category as TimeLogCategory } });
+      const stopped = await stop.mutateAsync({ uid: session.uid, body: { category: session.category as TimeLogCategory } });
+      // A queued stop is not recorded yet: the session is still
+      // running server-side, so the pill stays and says so.
+      if (isQueuedWrite(stopped)) {
+        toast.push(`Queued: stopping ${session.label} will sync when you are back online.`, "info");
+        return;
+      }
       toast.push(`Stopped: ${session.label}`, "success");
     } catch (error) {
       toast.push(error instanceof Error ? error.message : "The session was not stopped.", "danger");

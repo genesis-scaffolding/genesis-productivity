@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -99,8 +99,8 @@ export function SessionFields({
 }: SessionFieldsProps) {
   return (
     <>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-label`}>Session label</Label>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-label`}>Session label</FieldLabel>
         <Input
           id={`${idPrefix}-label`}
           value={label}
@@ -108,11 +108,11 @@ export function SessionFields({
           autoFocus={autoFocusLabel}
           onChange={(event) => onLabelChange(event.target.value)}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor={`${idPrefix}-mode`}>Mode</Label>
+        <Field className="min-w-0">
+          <FieldLabel htmlFor={`${idPrefix}-mode`}>Mode</FieldLabel>
           <Select value={mode} onValueChange={(value) => onModeChange(value as TimeLogMode)}>
             <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
               <span className="min-w-0 truncate">
@@ -124,10 +124,10 @@ export function SessionFields({
               <SelectItem value="countup">Count up</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </Field>
 
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor={`${idPrefix}-duration`}>Duration (minutes)</Label>
+        <Field className="min-w-0">
+          <FieldLabel htmlFor={`${idPrefix}-duration`}>Duration (minutes)</FieldLabel>
           <Input
             id={`${idPrefix}-duration`}
             type="number"
@@ -137,11 +137,11 @@ export function SessionFields({
             disabled={mode !== "countdown"}
             onChange={(event) => onDurationChange(event.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-category`}>Category</Label>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-category`}>Category</FieldLabel>
         <Select value={category} onValueChange={(value) => onCategoryChange(value as SessionCategoryValue)}>
           <SelectTrigger id={`${idPrefix}-category`} className="w-full">
             <span className="min-w-0 truncate">
@@ -157,8 +157,8 @@ export function SessionFields({
             ))}
           </SelectContent>
         </Select>
-        {categoryNote ? <p className="text-label text-ink-muted">{categoryNote}</p> : null}
-      </div>
+        {categoryNote ? <FieldDescription className="text-label text-ink-muted">{categoryNote}</FieldDescription> : null}
+      </Field>
     </>
   );
 }

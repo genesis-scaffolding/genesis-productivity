@@ -371,6 +371,44 @@ def _day_fragments(entry: TimeLogEntry) -> list[tuple[date, float]]:
     return fragments
 
 
+def hourly_buckets(entries: list[TimeLogEntry], day: date) -> list[tuple[int, dict[TimeLogCategory, float]]]:
+    """The 24 hourly buckets of a local day: minutes per category per hour.
+
+    Non-sleep sessions are split at the local hour boundaries, with
+    the same duration rule as the day rows (``due - start``, ADR-014).
+    Sleep is the exception: the whole session is attributed to the
+    end day, so it appears whole in the bucket of the hour it ends
+    in, and in no other hour. The returned list always has 24
+    entries, hours 0 to 23, each a mapping of every category to its
+    minutes (zero included), so the chart can draw the empty hours.
+    """
+    buckets: list[dict[TimeLogCategory, float]] = [dict.fromkeys(TimeLogCategory, 0.0) for _ in range(24)]
+    for entry in entries:
+        if entry.start is None or entry.due is None:
+            continue
+        duration = _duration_seconds(entry)
+        if duration <= 0:
+            continue
+        start_local = to_local(entry.start)
+        end_local = to_local(entry.due)
+        if entry.category == TimeLogCategory.SLEEP:
+            if end_local.date() != day:
+                continue
+            buckets[end_local.hour][entry.category] += duration / 60.0
+            continue
+        cursor = start_local
+        while cursor < end_local:
+            hour = cursor.hour
+            hour_start = datetime.combine(cursor.date(), time(hour, 0), tzinfo=cursor.tzinfo)
+            hour_end = hour_start + timedelta(hours=1)
+            frag_start = max(cursor, hour_start)
+            frag_end = min(end_local, hour_end)
+            if frag_end > frag_start and frag_start.date() == day:
+                buckets[hour][entry.category] += (frag_end - frag_start).total_seconds() / 60.0
+            cursor = hour_end
+    return [(hour, buckets[hour]) for hour in range(24)]
+
+
 def _work_window_split(entry: TimeLogEntry, day: date) -> tuple[float, float]:
     """Split one work session's overlap with ``day`` into (on, off) seconds.
 

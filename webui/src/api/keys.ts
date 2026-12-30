@@ -80,7 +80,10 @@ export const queryKeys = {
   },
   statistics: {
     all: ["statistics"] as const,
-    period: (period: string) => ["statistics", period] as const,
+    // The period and the anchors, so a week and a month are separate
+    // cache entries and a refetch of one never serves another.
+    window: (period: string, week: string | null, month: string | null) =>
+      ["statistics", period, week, month] as const,
   },
   events: {
     all: ["events"] as const,

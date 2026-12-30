@@ -17,10 +17,14 @@ from genesis.stats import (
     Period,
     RecentSession,
     Rollup,
+    Window,
+    bounds_for,
     compute_rollup,
     count_completed_tasks,
     duration_seconds,
     period_bounds,
+    previous_window,
+    window_for,
 )
 
 # ---------------------------------------------------------------------------
@@ -94,6 +98,82 @@ def test_period_bounds_all_time_is_open_ended() -> None:
     bounds = period_bounds(Period.ALL_TIME, date(2026, 9, 9))
     assert bounds.start == datetime(1970, 1, 1, tzinfo=UTC)
     assert bounds.end is None
+
+
+def test_window_for_today_is_the_single_day() -> None:
+    assert window_for(Period.TODAY, date(2026, 9, 9)) == Window(
+        kind="day", start=date(2026, 9, 9), end=date(2026, 9, 9)
+    )
+
+
+def test_window_for_week_without_anchor_is_the_current_week() -> None:
+    # Wed 2026-09-09 -> Mon 2026-09-07 to Sun 2026-09-13.
+    assert window_for(Period.THIS_WEEK, date(2026, 9, 9)) == Window(
+        kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13)
+    )
+
+
+def test_window_for_week_anchor_moves_to_its_monday() -> None:
+    # A Sunday anchor still names the week that started the Monday before.
+    assert window_for(Period.THIS_WEEK, date(2026, 9, 9), week=date(2026, 9, 13)) == Window(
+        kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13)
+    )
+    assert window_for(Period.THIS_WEEK, date(2026, 9, 9), week=date(2026, 9, 7)) == Window(
+        kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13)
+    )
+
+
+def test_window_for_month_without_anchor_is_the_current_month() -> None:
+    assert window_for(Period.THIS_MONTH, date(2026, 9, 9)) == Window(
+        kind="month", start=date(2026, 9, 1), end=date(2026, 9, 30)
+    )
+
+
+def test_window_for_month_anchor_is_the_calendar_month() -> None:
+    assert window_for(Period.THIS_MONTH, date(2026, 9, 9), month=(2026, 12)) == Window(
+        kind="month", start=date(2026, 12, 1), end=date(2026, 12, 31)
+    )
+    assert window_for(Period.THIS_MONTH, date(2026, 9, 9), month=(2027, 2)) == Window(
+        kind="month", start=date(2027, 2, 1), end=date(2027, 2, 28)
+    )
+
+
+def test_window_for_ignores_anchors_of_other_kinds() -> None:
+    assert window_for(Period.THIS_WEEK, date(2026, 9, 9), month=(2026, 12)) == Window(
+        kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13)
+    )
+    assert window_for(Period.THIS_MONTH, date(2026, 9, 9), week=date(2026, 9, 7)) == Window(
+        kind="month", start=date(2026, 9, 1), end=date(2026, 9, 30)
+    )
+
+
+def test_window_for_last_30_days_is_a_span() -> None:
+    assert window_for(Period.LAST_30_DAYS, date(2026, 9, 9)) == Window(
+        kind="span", start=date(2026, 8, 11), end=date(2026, 9, 9)
+    )
+
+
+def test_previous_window_steps_back_one_window() -> None:
+    assert previous_window(Window(kind="day", start=date(2026, 9, 9), end=date(2026, 9, 9))) == Window(
+        kind="day", start=date(2026, 9, 8), end=date(2026, 9, 8)
+    )
+    assert previous_window(Window(kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13))) == Window(
+        kind="week", start=date(2026, 8, 31), end=date(2026, 9, 6)
+    )
+    assert previous_window(Window(kind="month", start=date(2026, 1, 1), end=date(2026, 1, 31))) == Window(
+        kind="month", start=date(2025, 12, 1), end=date(2025, 12, 31)
+    )
+    assert previous_window(Window(kind="month", start=date(2026, 3, 1), end=date(2026, 3, 31))) == Window(
+        kind="month", start=date(2026, 2, 1), end=date(2026, 2, 28)
+    )
+
+
+def test_bounds_for_covers_the_whole_window() -> None:
+    # Mon 2026-09-07 to Sun 2026-09-13: local midnight of the Monday to
+    # local midnight of the next Monday.
+    bounds = bounds_for(Window(kind="week", start=date(2026, 9, 7), end=date(2026, 9, 13)))
+    assert bounds.start == datetime(2026, 9, 7, tzinfo=UTC)
+    assert bounds.end == datetime(2026, 9, 14, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------

@@ -45,7 +45,7 @@ const BREAK_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["break", "play", "fami
 export function Focus() {
   const [searchParams, setSearchParams] = useSearchParams();
   const running = useRunningSession();
-  const today = useStatistics("today");
+  const today = useStatistics({ period: "today" });
   // The strip counts the completed sessions, so it follows a session
   // that ends on the server (the scheduler stopping a countdown, or a
   // stop from another device). The running-session poll is the signal.

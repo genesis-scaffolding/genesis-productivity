@@ -121,15 +121,23 @@ export function Journal() {
   const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
   const [localCreating, setLocalCreating] = useState<NewEntry | null>(null);
+  // The menu is the only thing that reads the period answers, so
+  // the four queries fetch on menu open, not on mount. A linkable
+  // parameter (`?new`, `?period`) asks for one period directly, so
+  // that one fetches without waiting for the menu.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const newParam = searchParams.get("new");
+  const periodParam = searchParams.get("period");
+  const periodEnabled = menuOpen || newParam !== null || periodParam !== null;
 
   // The period query, one per menu item that owns a period. Each
   // answers the entry that owns the current period, so the menu can
   // open it when it exists and write it when it does not (the rule
   // the Today row had before it became a menu).
-  const dailyPeriod = useJournalPeriod("daily");
-  const weeklyPeriod = useJournalPeriod("weekly");
-  const monthlyPeriod = useJournalPeriod("monthly");
-  const yearlyPeriod = useJournalPeriod("yearly");
+  const dailyPeriod = useJournalPeriod("daily", undefined, { enabled: periodEnabled });
+  const weeklyPeriod = useJournalPeriod("weekly", undefined, { enabled: periodEnabled });
+  const monthlyPeriod = useJournalPeriod("monthly", undefined, { enabled: periodEnabled });
+  const yearlyPeriod = useJournalPeriod("yearly", undefined, { enabled: periodEnabled });
 
   // The create dialog's open state is linkable: the `?new` parameter
   // asks for a new entry of that type, the way `?start` opens the
@@ -139,7 +147,6 @@ export function Journal() {
   // The parameter is removed when the dialog closes, so the browser
   // back button closes the dialog and a later visit does not find it
   // open.
-  const newParam = searchParams.get("new");
   const newType = NEW_ENTRY_TYPES.find((type) => type === newParam) ?? null;
   const periods: Record<string, ReturnType<typeof useJournalPeriod>> = {
     daily: dailyPeriod,
@@ -201,7 +208,6 @@ export function Journal() {
   // so the back button does not land on a page that would navigate
   // again; for the create target, it is removed when the dialog
   // closes, the rule the `?new` parameter already follows.
-  const periodParam = searchParams.get("period");
   const periodType = PERIOD_PARAM_TYPES.find((type) => type === periodParam) ?? null;
   const periodQuery = periodType === null ? undefined : periods[periodType];
   const periodFetched = periodQuery?.isFetched ?? false;
@@ -361,6 +367,7 @@ export function Journal() {
             label="New entry"
             icon={<Plus aria-hidden="true" className="size-4" />}
             items={newEntryItems}
+            onOpenChange={setMenuOpen}
           />
         }
       />

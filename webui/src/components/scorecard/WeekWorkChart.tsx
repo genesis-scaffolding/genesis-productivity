@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 
-import type { ScorecardWeekDay } from "@/api/types";
+
 import { formatMinutes } from "@/lib/format";
 import {
   axisTicksFor,
@@ -22,15 +22,21 @@ import {
 } from "@/lib/scorecard";
 
 /**
- * The work week chart: one bar per work day, Monday to Friday.
+ * The week chart: one bar per day of the window, Monday to Sunday.
  *
  * The floor and the target are drawn as reference lines, so the bars
  * are read against the design's bands, not against each other. Today's
  * bar is solid, the earlier days are lighter. The chart is the view of
- * the API's `week_days`: the browser draws the days it is given, it
- * does not count.
+ * the window's days: the browser draws the days it is given, it does
+ * not count. The weekend is on the chart (D3) but not in the readings.
  */
-export function WeekWorkChart({ weekDays, today }: { weekDays: ScorecardWeekDay[]; today: string }) {
+export function WeekWorkChart({
+  weekDays,
+  today,
+}: {
+  weekDays: ReadonlyArray<{ day: string; work_minutes: number }>;
+  today: string;
+}) {
   const data = weekDays.map((d) => ({ ...d, isToday: d.day === today }));
   // The top of the axis: the higher of the good band and the tallest bar,
   // rounded up to a whole hour so the quarter ticks read as hours too.

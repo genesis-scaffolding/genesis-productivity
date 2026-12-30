@@ -54,10 +54,18 @@ const WAFFLE_ORDER: ReadonlyArray<TimeLogCategory> = [
  */
 export function CompositionChart({
   minutesByCategory,
+  windowHours = 30 * 24,
+  exclude = [],
 }: {
   minutesByCategory: Record<string, number>;
+  /** The length of the window, for the coverage caption. */
+  windowHours?: number;
+  /** The categories the window's waffle leaves out (sleep on Today). */
+  exclude?: ReadonlyArray<string>;
 }) {
-  const data = WAFFLE_ORDER.filter((cat) => (minutesByCategory[cat] ?? 0) > 0).map((cat) => ({
+  const data = WAFFLE_ORDER.filter(
+    (cat) => !exclude.includes(cat) && (minutesByCategory[cat] ?? 0) > 0,
+  ).map((cat) => ({
     category: cat as TimeLogCategory,
     minutes: minutesByCategory[cat] ?? 0,
   }));
@@ -85,7 +93,6 @@ export function CompositionChart({
   });
 
   // The coverage: the logged hours over the hours in the window.
-  const windowHours = 30 * 24;
   const loggedHours = total / 60;
   const coverage = Math.round((loggedHours / windowHours) * 100);
 

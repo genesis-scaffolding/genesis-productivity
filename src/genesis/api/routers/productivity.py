@@ -55,13 +55,17 @@ from ...stats import (
     Period as StatsPeriod,
 )
 from ...stats import (
+    bounds_for,
     compute_scorecard,
+    compute_window,
     days_for_window,
     duration_seconds,
     earliest_activity_day,
     fetch_collections,
-    period_bounds,
+    window_for,
 )
+from ...stats.scorecard import ScorecardBucket
+from ...stats.store import hourly_buckets
 from ...tz import to_local
 from ..auth import current_subject
 from ..facades import _facade as _shared_facade
@@ -132,15 +136,15 @@ from ..schemas import (
     RecurrenceSeriesUpdateIn,
     RecurrenceSeriesUpdateOut,
     RecurrenceTemplateOut,
+    ScorecardBucketOut,
     ScorecardCycleOut,
     ScorecardDayOut,
-    ScorecardLifeBalanceOut,
-    ScorecardMonthOut,
     ScorecardOut,
     ScorecardRollingOut,
     ScorecardSleepNightOut,
-    ScorecardWeekDayOut,
     ScorecardWeekOut,
+    ScorecardWindowDayOut,
+    ScorecardWindowOut,
     SeriesFutureOccurrenceOut,
     StatisticsOut,
     StatisticsPeriod,
@@ -2091,6 +2095,8 @@ def infer_session_category(
 def get_statistics(
     subject: Annotated[str, Depends(current_subject)],
     period: Annotated[StatisticsPeriod, Query()] = StatisticsPeriod.THIS_WEEK,
+    week: Annotated[date | None, Query()] = None,
+    month: Annotated[str | None, Query()] = None,
     top_n: Annotated[int, Query(ge=1, le=100)] = 10,
     recent_limit: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> StatisticsOut:
@@ -2102,6 +2108,13 @@ def get_statistics(
     ``this-week`` to match the UI. ``top_n`` and ``recent_limit``
     override the default 10/20 caps for the by-task and
     recent-sessions lists.
+
+    The scorecard carries the now part (today, the current work week,
+    the streak, the trailing seven nights) and the window the page
+    asked for: ``week`` anchors a ``this-week`` window to any day of
+    it (moved to its Monday), ``month`` anchors a ``this-month``
+    window as ``YYYY-MM``. Without an anchor the current week or the
+    current month is used, so the old links keep working.
     """
     facade = _facade(subject)
     # The sessions and the tasks, etag-cached: the day rows and the
@@ -2112,10 +2125,14 @@ def get_statistics(
     all_task_titles = {t.uid: t.title for t in tasks}
     today = date.today()
 
+    month_anchor = _parse_month_anchor(month)
+    stats_period = StatsPeriod(period.value)
+    window = window_for(stats_period, today, week=week, month=month_anchor)
+    bounds = bounds_for(window)
+
     # ---- Day rows: KPIs, daily, by-category, tasks, cycle time, scorecard
-    bounds = period_bounds(StatsPeriod(period.value), today)
     # The day-row window is [first_day, last_day] inclusive. Fixed periods
-    # take the period's local span; all-time is bound by the data span
+    # take the window's local span; all-time is bound by the data span
     # (earliest session day to today), matching the old rollup and keeping
     # the read from iterating back to the epoch.
     last_day = to_local(bounds.end).date() - timedelta(days=1) if bounds.end is not None else today
@@ -2148,6 +2165,31 @@ def get_statistics(
         tasks=tasks,
     )
     scorecard = compute_scorecard(scorecard_rows, today=today)
+
+    # The window's readings read the day rows of the window (and of the
+    # previous window, for the delta). The hourly accumulation buckets
+    # are the one reading the day-row cache does not hold: they are
+    # split from the completed time log this request already fetched.
+    window_rows = days_for_window(
+        facade.configs.paths.data,
+        facade.caldav,
+        window.start - timedelta(days=31),
+        window.end + timedelta(days=1),
+        entries=completed,
+        tasks=tasks,
+    )
+    buckets = None
+    if window.kind == "day":
+        buckets = [
+            ScorecardBucket(
+                day=window.start,
+                hour=hour,
+                minutes_by_category={cat.value: round(minutes, 1) for cat, minutes in hour_minutes.items()},
+            )
+            for hour, hour_minutes in hourly_buckets(completed, window.start)
+        ]
+    window_reading = compute_window(window_rows, window, today=today, buckets=buckets)
+    window_out = _window_out(window_reading)
 
     # ---- by-task and recent: session-shaped, computed from the window's
     # session list (the day rows carry no per-session labels or titles).
@@ -2223,8 +2265,8 @@ def get_statistics(
         ),
         tasks_completed=sum(r.tasks_completed for r in rows.values()),
         tasks_created=sum(r.tasks_created for r in rows.values()),
-        cycle_time_median_minutes=scorecard.cycle_time.median_minutes,
-        cycle_time_p85_minutes=scorecard.cycle_time.p85_minutes,
+        cycle_time_median_minutes=window_reading.cycle_time.median_minutes,
+        cycle_time_p85_minutes=window_reading.cycle_time.p85_minutes,
         daily=[
             DailyPointOut(
                 day=d,
@@ -2241,15 +2283,70 @@ def get_statistics(
         scorecard=ScorecardOut(
             as_of=scorecard.as_of,
             day=ScorecardDayOut(**scorecard.day.__dict__),
-            week=ScorecardWeekOut(**scorecard.week.__dict__),
-            month=ScorecardMonthOut(**scorecard.month.__dict__),
+            current_week=ScorecardWeekOut(**scorecard.current_week.__dict__),
             rolling=ScorecardRollingOut(**scorecard.rolling.__dict__),
-            cycle_time=ScorecardCycleOut(**scorecard.cycle_time.__dict__),
-            life_balance=ScorecardLifeBalanceOut(**scorecard.life_balance.__dict__),
-            minutes_by_category={k: round(v / 60.0, 1) for k, v in scorecard.minutes_by_category.items()},
-            week_days=[ScorecardWeekDayOut(**wd.__dict__) for wd in scorecard.week_days],
             sleep_nights=[ScorecardSleepNightOut(**sn.__dict__) for sn in scorecard.sleep_nights],
+            window=window_out,
         ),
+    )
+
+
+def _parse_month_anchor(month: str | None) -> tuple[int, int] | None:
+    """Parse a ``YYYY-MM`` month anchor, or ``None`` when absent.
+
+    A malformed value is a 422, not a fallback: a month the caller
+    typed is a request the page should not silently reinterpret.
+    """
+    if month is None:
+        return None
+    match = re.fullmatch(r"(\d{4})-(\d{2})", month)
+    if not match:
+        raise HTTPException(status_code=422, detail="month must be YYYY-MM")
+    year, month_number = int(match.group(1)), int(match.group(2))
+    if not 1 <= month_number <= 12:
+        raise HTTPException(status_code=422, detail="month must be YYYY-MM")
+    return (year, month_number)
+
+
+def _window_out(window) -> ScorecardWindowOut:
+    """Serialise a :class:`ScorecardWindow` to its wire model."""
+    return ScorecardWindowOut(
+        kind=window.kind,
+        start=window.start,
+        end=window.end,
+        work_minutes=window.work_minutes,
+        work_level=window.work_level,
+        work_minutes_per_work_day=window.work_minutes_per_work_day,
+        active_days=window.active_days,
+        active_days_level=window.active_days_level,
+        floor_days=window.floor_days,
+        floor_days_level=window.floor_days_level,
+        gym_days=window.gym_days,
+        gym_days_level=window.gym_days_level,
+        learning_days=window.learning_days,
+        learning_days_level=window.learning_days_level,
+        late_start_days=window.late_start_days,
+        median_start_lag_minutes=window.median_start_lag_minutes,
+        tasks_completed=window.tasks_completed,
+        tasks_completed_level=window.tasks_completed_level,
+        family_minutes=window.family_minutes,
+        family_level=window.family_level,
+        delta_minutes=window.delta_minutes,
+        minutes_by_category=window.minutes_by_category,
+        work_minutes_total=window.work_minutes_total,
+        non_work_minutes_total=window.non_work_minutes_total,
+        work_to_life_ratio=window.work_to_life_ratio,
+        cycle_time=ScorecardCycleOut(**window.cycle_time.__dict__),
+        days=[ScorecardWindowDayOut(**d.__dict__) for d in window.days],
+        nights=[ScorecardSleepNightOut(**n.__dict__) for n in window.nights],
+        buckets=[
+            ScorecardBucketOut(
+                day=b.day,
+                hour=b.hour,
+                minutes_by_category=b.minutes_by_category,
+            )
+            for b in window.buckets
+        ],
     )
 
 

@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { useUpdateTimeLogEntry } from "@/api/mutations";
 import type { RecentSession, TimeLogCategory, TimeLogEntryUpdateBody } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -26,6 +28,12 @@ import { useToast } from "@/providers/toast-provider";
 export interface RecentSessionsTableProps {
   /** The recent sessions of the period. */
   sessions: RecentSession[];
+  /**
+   * The rows per page. Unset means no pagination: every row is
+   * shown, as the Today and Week tabs show their lists. The month
+   * tab sets it, because a month of sessions is a long table.
+   */
+  pageSize?: number;
 }
 
 /**
@@ -43,9 +51,24 @@ export interface RecentSessionsTableProps {
  * convention (ADR-038): an absent key is not patched, so a change of
  * the type never touches the duration and the other way round.
  */
-export function RecentSessionsTable({ sessions }: RecentSessionsTableProps) {
+export function RecentSessionsTable({ sessions, pageSize }: RecentSessionsTableProps) {
   const update = useUpdateTimeLogEntry();
   const toast = useToast();
+  const [page, setPage] = useState(1);
+  // A new list (another month, another tab) starts on its first
+  // page: the reset happens during render, on the list's identity.
+  const [listForPage, setListForPage] = useState(sessions);
+  if (listForPage !== sessions) {
+    setListForPage(sessions);
+    setPage(1);
+  }
+
+  const paged = pageSize !== undefined;
+  const pageCount = paged ? Math.max(1, Math.ceil(sessions.length / pageSize)) : 1;
+  const currentPage = Math.min(page, pageCount);
+  const visible = paged
+    ? sessions.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    : sessions;
 
   function patch(uid: string, body: TimeLogEntryUpdateBody, message: string) {
     update.mutate(
@@ -60,22 +83,53 @@ export function RecentSessionsTable({ sessions }: RecentSessionsTableProps) {
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Started</TableHead>
-          <TableHead>Label</TableHead>
-          <TableHead>Task</TableHead>
-          <TableHead>Type</TableHead>
-          <TableHead className="text-right">Duration (min)</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {sessions.map((row) => (
-          <RecentSessionRow key={row.uid} session={row} onPatch={patch} />
-        ))}
-      </TableBody>
-    </Table>
+    <div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Started</TableHead>
+            <TableHead>Label</TableHead>
+            <TableHead>Task</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead className="text-right">Duration (min)</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((row) => (
+            <RecentSessionRow key={row.uid} session={row} onPatch={patch} />
+          ))}
+        </TableBody>
+      </Table>
+      {paged ? (
+        <div className="flex items-center justify-between gap-2 p-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={currentPage <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            aria-label="The previous page of sessions"
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            Previous
+          </Button>
+          <p className="text-body text-ink-muted" aria-live="polite">
+            Page {currentPage} of {pageCount}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={currentPage >= pageCount}
+            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+            aria-label="The next page of sessions"
+          >
+            Next
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

@@ -51,7 +51,7 @@ vendored layer. It goes in `webui/src/components/`. `DataTable` and
 
 The forms and the lists are built on the vendored components, so the
 app does not draw its own version of what shadcn already draws.
-ADR-055 decides it.
+ADR-059 decides it.
 
 | Surface | The vendored component |
 |---|---|

@@ -1,10 +1,10 @@
-# Plan for adr-055: the forms are built from the shadcn Field components, and the list card is the shadcn Item
+# Plan for adr-059: the forms are built from the shadcn Field components, and the list card is the shadcn Item
 
 Task: t-3mp789-shadcn-audit. Repo: `genesis-productivity`, worktree
 branch `se/t-3mp789-shadcn-audit`, synced with `origin/master` at
 `3023b71` (fast-forward, no conflicts).
 
-ADR: `docs/adr/adr-055-shadcn-field-and-item-components.md`
+ADR: `docs/adr/adr-059-shadcn-field-and-item-components.md`
 (Proposed).
 
 Status: plan only. Nothing is implemented on this branch yet.
@@ -418,8 +418,8 @@ exception names it.
 
 - `docs/webui-shadcn.md`
 - `docs/webui-frontend-conventions.md`
-- `docs/adr/adr-055-shadcn-field-and-item-components.md` (this ADR)
-- `docs/plans/adr-055-shadcn-field-and-item-components.md` (this plan)
+- `docs/adr/adr-059-shadcn-field-and-item-components.md` (this ADR)
+- `docs/plans/adr-059-shadcn-field-and-item-components.md` (this plan)
 
 ### Not touched
 
@@ -599,6 +599,11 @@ What the implementation changed against the plan:
   `origin/master`, which brought ADR-052 (the phone's quick add tray)
   with it. The repo's rule is that an ADR number is never reused, so
   the ADR and this plan are 055.
+- **The ADR number moved from 055 to 059.** The rework merged
+  `origin/master` at `25a2a93` (PR #52), which had taken 055
+  (quick-action string field), 056, 057 and 058. The repo's rule is
+  that an ADR number is never reused, so the ADR and this plan are
+  059; the 11 commits that first landed them keep their messages.
 - **The search box's `InputGroup` landed in phase 4**, not with the
   `Field` in phase 1. The plan's phase 1 said "at the same time" and
   its file list puts the file in phase 4; the file list won, so each

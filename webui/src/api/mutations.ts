@@ -875,9 +875,18 @@ export function useStopFocusSession() {
         // as 409 "Session already completed", is not queueable:
         // the server answered, and the answer is the outcome.
         if (!(error instanceof NetworkError)) throw error;
+        // The stop carries the real stop moment, stamped at
+        // queue time: replayed later, the server would
+        // otherwise stamp the reconnect time, and a session
+        // stopped early would record the full target instead.
+        // A caller-supplied completed_at is kept verbatim.
         const item = await queueWrite({
           kind: "stop_session",
-          payload: { uid, ...(body ?? {}) },
+          payload: {
+            uid,
+            ...(body ?? {}),
+            completed_at: body?.completed_at ?? new Date().toISOString(),
+          },
           client_uid: null,
           depends_on: [],
           created_at: Date.now(),

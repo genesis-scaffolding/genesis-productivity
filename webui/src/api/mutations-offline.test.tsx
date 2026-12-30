@@ -177,7 +177,61 @@ describe("the offline branch of useStopFocusSession", () => {
       expect(enqueueSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "stop_session",
-          payload: { uid: "l-1" },
+          payload: expect.objectContaining({ uid: "l-1" }),
+        }),
+      );
+    });
+  });
+
+  it("stamps completed_at at queue time when the caller did not supply one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useStopFocusSession(), { wrapper: wrapper(client) });
+
+    const before = Date.now();
+    await expect(
+      result.current.mutateAsync({ uid: "l-1", body: { category: "work" } }),
+    ).resolves.toBeDefined();
+    const after = Date.now();
+    await waitFor(() => {
+      expect(enqueueSpy).toHaveBeenCalled();
+    });
+    const payload = enqueueSpy.mock.calls.at(-1)?.[0]?.payload as
+      | { completed_at?: string; category?: string }
+      | undefined;
+    expect(payload?.category).toBe("work");
+    expect(typeof payload?.completed_at).toBe("string");
+    const stamped = Date.parse(payload?.completed_at ?? "");
+    expect(Number.isNaN(stamped)).toBe(false);
+    expect(stamped).toBeGreaterThanOrEqual(before - 5_000);
+    expect(stamped).toBeLessThanOrEqual(after + 5_000);
+  });
+
+  it("keeps a caller-supplied completed_at verbatim", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useStopFocusSession(), { wrapper: wrapper(client) });
+
+    await expect(
+      result.current.mutateAsync({
+        uid: "l-1",
+        body: { category: "work", completed_at: "2026-01-02T03:04:05.000Z" },
+      }),
+    ).resolves.toBeDefined();
+    await waitFor(() => {
+      expect(enqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "stop_session",
+          payload: expect.objectContaining({
+            uid: "l-1",
+            completed_at: "2026-01-02T03:04:05.000Z",
+          }),
         }),
       );
     });

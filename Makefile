@@ -1,4 +1,4 @@
-.PHONY: help install install-dev lint format format-check test typecheck run-cli run-ui api api-dev serve webui-install webui-build webui-dev webui-typecheck webui-lint webui-test test-webui check dev prod clean
+.PHONY: help install install-dev lint format format-check test typecheck run-ui api api-dev serve webui-install webui-build webui-dev webui-typecheck webui-lint webui-test test-webui check dev prod clean
 
 # -----------------------------------------------------------------------------
 # Meta
@@ -53,9 +53,6 @@ test-integration:  ## Run integration tests only
 # -----------------------------------------------------------------------------
 # Run
 # -----------------------------------------------------------------------------
-
-run-cli:  ## Run the CLI app
-	uv run genesis
 
 ui:  ## Start the Streamlit UI for the default user
 	uv run streamlit run src/genesis/ui/asgi_app.py --server.address $${GENESIS_UI_HOST:-0.0.0.0} --server.port $${GENESIS_UI_PORT:-3000} --server.headless true

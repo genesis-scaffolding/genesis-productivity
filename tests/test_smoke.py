@@ -131,12 +131,10 @@ class TestSmoke:
 
     def test_imports_work(self) -> None:
         """Verify all packages can be imported."""
-        from genesis.cli import app as cli_app
         from genesis.core import facade
         from genesis.ui import app as ui_app  # noqa: F401
 
         assert facade.Facade is not None
-        assert cli_app.app is not None
 
     def test_tests_are_discovered(self) -> None:
         """This test ensures pytest discovers and runs tests."""

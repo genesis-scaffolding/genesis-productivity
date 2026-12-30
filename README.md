@@ -62,8 +62,8 @@ requires, never an improvement. Retiring the surface is a later,
 separate decision, once the SPA has been live for a while.
 
 ```
-make ui            # http://127.0.0.1:3000
-genesis ui --port 9000   # different port
+make ui                        # http://127.0.0.1:3000
+GENESIS_UI_PORT=9000 make ui   # different port
 ```
 
 ### Accounts
@@ -72,14 +72,7 @@ The UI shows a login screen on first visit. Sign in with an existing
 account or use the Create Account tab to add a new one. Each user
 sees only their own data; switching accounts is a logout + sign-in.
 
-Headless account management:
-
-```
-genesis user create alice          # prompts for password
-genesis user list
-genesis user change-password alice
-genesis user delete alice
-```
+Accounts are created from the web UI, in the Create Account tab.
 
 Data scope is per user (see ADR-010, ADR-019).
 
@@ -94,21 +87,15 @@ Settings (see ADR-032).
 
 If you have live data under the legacy ``default`` user
 (``~/.local/share/genesis/default/`` etc.), move it to a named
-account before first login:
+account before first login. The procedure is documented in
+ADR-010 and ADR-019.
 
-```
-genesis user migrate-default alice
-genesis user create alice
-```
-
-After the legacy migration, take one extra step to re-home the
-per-user state into the shared Radicale layout
+The migration has two steps. First the legacy data is re-homed under
+the new account (``migrate-default``). Then the per-user state is
+moved into the shared Radicale layout
 (``~/.local/share/genesis/radicale/``, ``.../journals/``, and
-``.../api_secret.key``) so one Radicale serves every account:
-
-```
-genesis user migrate-shared alice
-```
+``.../api_secret.key``) so one Radicale serves every account
+(``migrate-shared``).
 
 Run ``migrate-shared`` once per user. After all users are
 migrated, restart Radicale so it picks up the merged htpasswd
@@ -187,10 +174,6 @@ browser tab is closed.
 - ``make ui`` alone (Streamlit only) is enough for the
   scheduler — the daemon thread lives in the Streamlit worker
   process.
-- ``genesis scheduler start`` runs the scheduler in the
-  foreground for headless / systemd deployments. ``Ctrl+C`` to
-  stop.
-
 See ADR-029 for the design.
 
 ### Where the notifications go
@@ -217,7 +200,6 @@ topic on the Settings page to pin it. See ADR-027 and ADR-035.
 - **caldav**: Tasks, projects, calendar via CalDAV
 - **carddav**: Contacts via CardDAV
 - **journal**: Markdown journal entries
-- **cli**: Command-line interface (Typer)
 - **ui**: The legacy Streamlit surface (frozen and deprecated)
 - **webui**: The Vite + React SPA (the surface)
 

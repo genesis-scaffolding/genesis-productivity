@@ -15,8 +15,10 @@
  * the lengths, so a surface that shows the list shows the lengths
  * the account configured.
  *
- * The icons are not here. They are decoration, they are drawn with
- * `aria-hidden`, and each surface draws its own.
+ * The icons are not here. They are names in the session types'
+ * catalogue (`lib/session-types.ts`), which owns the built-in types'
+ * icon names too, so the surfaces draw by name and the duplication
+ * ADR-052 admits to disappears (ADR-056).
  */
 import type { TimeLogCategory, TimeLogMode } from "@/lib/focus";
 

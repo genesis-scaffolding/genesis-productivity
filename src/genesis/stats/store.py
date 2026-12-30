@@ -46,6 +46,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import zoneinfo
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -240,6 +241,51 @@ def load_rows(data_dir: Path, start: date, end: date) -> dict[date, DayRow]:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Collection fetch cache
+# ---------------------------------------------------------------------------
+#
+# The completed time log and the full task list are fetched on every
+# statistics request. The day-row cache above is already keyed on the
+# collection etags, so a cache of the two lists keyed the same way
+# serves the same freshness guarantee: a hit is only valid while
+# ``snapshot_etag`` is unchanged. The etags come from a depth-0
+# PROPFIND, which is orders of magnitude cheaper than a full REPORT
+# plus parse of every file. The cache is process-local and keyed by
+# the caldav facade object; the API caches one facade per subject
+# (``genesis.api.facades``), so one entry per subject is the steady
+# state. When the etags are unavailable (``snapshot_etag`` returns
+# ``""``), the cache is bypassed entirely: the fetch always happens.
+
+_collection_cache: dict[object, tuple[str, list[TimeLogEntry], list[Task]]] = {}
+_collection_cache_lock = threading.Lock()
+
+
+def fetch_collections(caldav: CaldavSource) -> tuple[list[TimeLogEntry], list[Task]]:
+    """Return ``(completed time log, full task list)`` for ``caldav``.
+
+    The result is cached per caldav object while ``snapshot_etag``
+    is unchanged, so repeated reads against unchanged collections
+    pay two PROPFINDs instead of two REPORTs plus a full parse.
+    A caller that mutates a collection through the same facade sees
+    the new data: the write changes the collection etag, which
+    invalidates the entry on the next call. The returned lists are
+    the cached objects; callers must not mutate them.
+    """
+    current = snapshot_etag(caldav)
+    if current:
+        with _collection_cache_lock:
+            hit = _collection_cache.get(caldav)
+            if hit is not None and hit[0] == current:
+                return hit[1], hit[2]
+    entries = caldav.list_time_log()
+    tasks = caldav.list_tasks()
+    if current:
+        with _collection_cache_lock:
+            _collection_cache[caldav] = (current, entries, tasks)
+    return entries, tasks
+
+
 def _collection_etag(caldav: object, name: str) -> str | None:
     """Return the ``{DAV:}getetag`` of the named collection, or ``None``.
 
@@ -323,6 +369,44 @@ def _day_fragments(entry: TimeLogEntry) -> list[tuple[date, float]]:
             fragments.append((day, (frag_end - frag_start).total_seconds()))
         cursor = next_midnight
     return fragments
+
+
+def hourly_buckets(entries: list[TimeLogEntry], day: date) -> list[tuple[int, dict[TimeLogCategory, float]]]:
+    """The 24 hourly buckets of a local day: minutes per category per hour.
+
+    Non-sleep sessions are split at the local hour boundaries, with
+    the same duration rule as the day rows (``due - start``, ADR-014).
+    Sleep is the exception: the whole session is attributed to the
+    end day, so it appears whole in the bucket of the hour it ends
+    in, and in no other hour. The returned list always has 24
+    entries, hours 0 to 23, each a mapping of every category to its
+    minutes (zero included), so the chart can draw the empty hours.
+    """
+    buckets: list[dict[TimeLogCategory, float]] = [dict.fromkeys(TimeLogCategory, 0.0) for _ in range(24)]
+    for entry in entries:
+        if entry.start is None or entry.due is None:
+            continue
+        duration = _duration_seconds(entry)
+        if duration <= 0:
+            continue
+        start_local = to_local(entry.start)
+        end_local = to_local(entry.due)
+        if entry.category == TimeLogCategory.SLEEP:
+            if end_local.date() != day:
+                continue
+            buckets[end_local.hour][entry.category] += duration / 60.0
+            continue
+        cursor = start_local
+        while cursor < end_local:
+            hour = cursor.hour
+            hour_start = datetime.combine(cursor.date(), time(hour, 0), tzinfo=cursor.tzinfo)
+            hour_end = hour_start + timedelta(hours=1)
+            frag_start = max(cursor, hour_start)
+            frag_end = min(end_local, hour_end)
+            if frag_end > frag_start and frag_start.date() == day:
+                buckets[hour][entry.category] += (frag_end - frag_start).total_seconds() / 60.0
+            cursor = hour_end
+    return [(hour, buckets[hour]) for hour in range(24)]
 
 
 def _work_window_split(entry: TimeLogEntry, day: date) -> tuple[float, float]:

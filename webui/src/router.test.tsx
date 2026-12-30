@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoaderFunctionArgs } from "react-router-dom";
 
-import { guardLoader } from "./router";
+import { queryKeys } from "./api/keys";
+import { queryClient } from "./query-client";
+import { guardLoader, guardShouldRevalidate } from "./router";
 
 /**
  * The route guard.
@@ -47,6 +49,8 @@ function configDocument(completed: boolean): unknown {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  queryClient.clear();
 });
 
 describe("the route guard", () => {
@@ -92,6 +96,31 @@ describe("the route guard", () => {
     await expect(guardLoader(loaderArgs("http://localhost/tasks"))).resolves.toEqual({
       username: "alice",
     });
+  });
+
+  it("revalidates when the cached session answer goes stale", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    queryClient.setQueryData(queryKeys.session.current, { username: "alice" });
+
+    expect(guardShouldRevalidate()).toBe(false);
+
+    vi.setSystemTime(1_000_000 + 29_999);
+    expect(guardShouldRevalidate()).toBe(false);
+
+    vi.setSystemTime(1_000_000 + 30_000);
+    expect(guardShouldRevalidate()).toBe(true);
+  });
+
+  it("revalidates when the cached session answer is invalidated", async () => {
+    queryClient.setQueryData(queryKeys.session.current, { username: "alice" });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.session.all });
+
+    expect(guardShouldRevalidate()).toBe(true);
+  });
+
+  it("revalidates when there is no cached session answer", () => {
+    expect(guardShouldRevalidate()).toBe(true);
   });
 
   it("asks the API under the version prefix", async () => {

@@ -236,3 +236,45 @@ export function formatLongDate(value: string): string {
   const date = fromIsoDate(value);
   return date === null ? "—" : longDateFormat.format(date);
 }
+
+/** The name of a month, in full, in the browser's locale. */
+const monthLongFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
+/**
+ * Parse a month (`YYYY-MM`) into the first day of that month, as a
+ * local midnight. A malformed value is `null`, not a guess.
+ */
+function fromMonthIso(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return null;
+  return new Date(year, month - 1, 1);
+}
+
+/** The month of the browser, `YYYY-MM`. */
+export function currentMonthIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The first day of the month `YYYY-MM`, `YYYY-MM-DD`, or `null`. */
+export function monthStartIso(value: string): string | null {
+  const date = fromMonthIso(value);
+  return date === null ? null : toIsoDate(date);
+}
+
+/** Add months to a `YYYY-MM` month. A malformed value is returned as-is. */
+export function addMonthsIso(value: string, months: number): string {
+  const date = fromMonthIso(value);
+  if (date === null) return value;
+  date.setMonth(date.getMonth() + months);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The caption of a month: "December 2026", in the browser's locale. */
+export function monthCaption(value: string): string {
+  const date = fromMonthIso(value);
+  return date === null ? "" : monthLongFormat.format(date);
+}

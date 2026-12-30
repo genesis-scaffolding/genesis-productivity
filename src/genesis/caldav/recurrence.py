@@ -1066,23 +1066,12 @@ class CalDAVRecurrenceStore(RecurrenceStore):
 
         One collection scan, grouped in memory. Asking the server for
         one series at a time costs one full scan per series, which is
-        what made the series list quadratic (ADR-036).
+        what made the series list quadratic (ADR-036). The scan is
+        the unfiltered task listing, so it reuses the facade's
+        etag-keyed listing cache instead of scanning again.
         """
-        from caldav.lib.error import NotFoundError
-
-        searcher = self._tasks_calendar().searcher(todo=True, include_completed=True)
         grouped: dict[str, list[Task]] = {}
-        for obj in searcher.search():
-            try:
-                component = obj.icalendar_component
-            except NotFoundError:
-                continue
-            if component.name != "VTODO":
-                continue
-            try:
-                task = task_from_ical(component)
-            except Exception:
-                continue
+        for task in self._facade.list_tasks():
             if not task.recurrence_series_uid:
                 continue
             grouped.setdefault(task.recurrence_series_uid, []).append(task)

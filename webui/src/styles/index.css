@@ -215,6 +215,20 @@
     height: 100%;
   }
 
+  /* Scrollbars are hidden, scrolling is kept.
+     The app's own scrollers (the strip, the content column, the
+     table's strip) hide their scrollbar: the gesture still scrolls,
+     the bar does not show. This is a deliberate app-wide choice;
+     the class is opt-in so a future surface can opt out. */
+  .scrollbar-hidden {
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* legacy Edge and IE */
+  }
+
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none; /* Chrome, Safari, new Edge */
+  }
+
   /* The document never scrolls.
      The app frame is the app: it is sized to the visible area and it
      does not move, so the document is locked. Only the content

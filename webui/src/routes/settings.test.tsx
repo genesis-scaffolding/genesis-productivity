@@ -191,6 +191,19 @@ const DOCUMENT = {
       clearable: true,
       readonly: false,
     },
+    {
+      path: "quick_actions.items",
+      section: "quick_actions",
+      key: "items",
+      label: "Quick action items",
+      type: "string",
+      value: "add-task,work",
+      stored: "add-task,work",
+      source: "yaml",
+      env_var: null,
+      clearable: true,
+      readonly: false,
+    },
   ],
 };
 
@@ -319,11 +332,14 @@ describe("the settings page", () => {
     expect(screen.getByLabelText("Short break")).toBeInTheDocument();
     expect(screen.getByLabelText("Long break")).toBeInTheDocument();
 
-    // The durations are the first card of the tab.
+    // The durations are the first card of the tab, and the session
+    // types the second (ADR-056): the durations, the types, then
+    // the focus's own groups.
     const titles = Array.from(
       document.querySelectorAll('[data-slot="card-title"]'),
     ).map((node) => node.textContent);
     expect(titles[0]).toBe("Session durations");
+    expect(titles[1]).toBe("Session types");
   });
 
   it("keeps the durations out of the other focus groups", async () => {
@@ -352,6 +368,30 @@ describe("the settings page", () => {
       );
       expect(patched?.body).toEqual({ focus: { pomodoro_minutes: 40 } });
     });
+  });
+
+  /**
+   * The quick actions on their own tab.
+   *
+   * The tray's list is the account's own (ADR-055), so the tab owns
+   * the section and the tab is not on any other tab. The tab shows
+   * the menu as the tray shows it: the two cards, the chosen list
+   * and the available actions.
+   */
+  it("shows the quick actions on the quick actions tab", async () => {
+    renderSettings("/settings?tab=quick-actions");
+
+    expect(await screen.findByText("In the quick menu")).toBeInTheDocument();
+    expect(screen.getByText("Available actions")).toBeInTheDocument();
+    // The other tabs' settings are not here.
+    expect(screen.queryByText("ntfy server URL")).not.toBeInTheDocument();
+  });
+
+  it("keeps the quick actions off the other tabs", async () => {
+    renderSettings("/settings?tab=general");
+
+    expect(await screen.findByText("Appearance")).toBeInTheDocument();
+    expect(screen.queryByText("In the quick menu")).not.toBeInTheDocument();
   });
 
   it("shows the setup state on the setup tab", async () => {
@@ -393,5 +433,16 @@ describe("the settings page", () => {
     await user.click(await screen.findByRole("tab", { name: "General" }));
 
     expect(screen.getByTestId("query").textContent).toBe("");
+  });
+
+  it("keeps the mobile tab strip horizontal-only and hides its scrollbar", async () => {
+    renderSettings();
+
+    const list = (await screen.findByRole("tablist")) as HTMLElement;
+    const strip = list.parentElement as HTMLElement;
+
+    expect(strip.className).toContain("overflow-x-auto");
+    expect(strip.className).toContain("overflow-y-hidden");
+    expect(strip.className).toContain("scrollbar-hidden");
   });
 });

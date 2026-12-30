@@ -63,8 +63,12 @@ function durationField(path: string, value: number) {
 }
 
 function stubFetch(fields: unknown[] = []) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    // The stub records the call so a test can assert what the
+    // dialog asked the API for: the session start, and the absence
+    // of any write to the configuration document.
+    void init;
     if (url.startsWith("/api/v1/productivity/tasks")) {
       return jsonResponse({ items: [LONG_TASK], total: 1, offset: 0, limit: 50 });
     }
@@ -215,5 +219,40 @@ describe("the start dialog", () => {
     await waitFor(() => {
       expect(duration).toHaveValue(25);
     });
+  });
+
+  /**
+   * The focus page does not write the configuration document
+   * (ADR-056).
+   *
+   * The start dialog's one job is starting a session. The session
+   * types are defined in the Focus settings tab, and the start
+   * dialog never patches the document: no "save as a session type"
+   * switch, no write of any kind.
+   */
+  it("starts a session and writes nothing to the configuration document", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch();
+
+    renderDialog();
+
+    await user.type(await screen.findByLabelText("Session label"), "Deep work");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => {
+      const started = fetchMock.mock.calls.find(
+        ([input, init]) =>
+          String(input).endsWith("/productivity/time_log") && init?.method === "POST",
+      );
+      expect(started).toBeDefined();
+    });
+
+    // No patch of the configuration document: the only request the
+    // dialog makes is the session start (and the task list and the
+    // category inference it reads).
+    const patched = fetchMock.mock.calls.filter(
+      ([input, init]) => String(input).includes("user-config") && init?.method === "PATCH",
+    );
+    expect(patched).toHaveLength(0);
   });
 });

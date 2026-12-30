@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, StickyNote } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -19,7 +19,7 @@ import {
 import { journalFiltersFromSearchParams, pageFromSearchParams, pageToOffset } from "@/lib/filters";
 import { todayIsoDate } from "@/lib/format";
 import { GROUP_NONE, groupFromSearchParams, groupToSearchParams } from "@/lib/grouping";
-import { journalTypeLabel, type PeriodicJournalType } from "@/lib/journal";
+import { journalPeriodTarget, journalTypeLabel, type PeriodicJournalType } from "@/lib/journal";
 import { DEFAULT_LIMIT, sortFromSearchParams, sortToSearchParams, type SortSpec } from "@/lib/query-params";
 import { DIALOG_BOUND } from "@/components/dialog-bounds";
 import { viewChoiceFromSearchParams, viewChoiceToSearchParams, type ViewChoice } from "@/lib/view-mode";
@@ -62,6 +62,32 @@ const DEFAULT_GROUP = "type";
 const DEFAULT_SORT: SortSpec[] = [{ field: "date", direction: "desc" }];
 
 /**
+ * The types the `?new` parameter accepts.
+ *
+ * The free form entry and the four entries that own a period. A
+ * value that is not one of them opens nothing: the parameter is a
+ * link, and a hand edited link must not break the page.
+ */
+const NEW_ENTRY_TYPES = ["misc", "daily", "weekly", "monthly", "yearly"] as const;
+
+/**
+ * The types the `?period` parameter accepts.
+ *
+ * The four period kinds of the quick action menu (ADR-057): the
+ * entry that owns the period opens when there is one, and the
+ * create dialog opens for that type and date when there is not.
+ * The briefing is not one of them: the menu does not offer it, and
+ * a hand edited link must not break the page.
+ */
+const PERIOD_PARAM_TYPES = ["daily", "weekly", "monthly", "yearly"] as const;
+
+/** One entry to write: its type and its date. */
+interface NewEntry {
+  type: PeriodicJournalType | "misc";
+  date: string;
+}
+
+/**
  * The journal page.
  */
 export function Journal() {
@@ -94,38 +120,141 @@ export function Journal() {
 
   const effectiveSort = hasSort ? sort : DEFAULT_SORT;
 
-  const [creating, setCreating] = useState<{ type: PeriodicJournalType | "misc"; date: string } | null>(null);
+  const [localCreating, setLocalCreating] = useState<NewEntry | null>(null);
+  // The menu is the only thing that reads the period answers, so
+  // the four queries fetch on menu open, not on mount. A linkable
+  // parameter (`?new`, `?period`) asks for one period directly, so
+  // that one fetches without waiting for the menu.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const newParam = searchParams.get("new");
+  const periodParam = searchParams.get("period");
+  const periodEnabled = menuOpen || newParam !== null || periodParam !== null;
 
   // The period query, one per menu item that owns a period. Each
   // answers the entry that owns the current period, so the menu can
   // open it when it exists and write it when it does not (the rule
   // the Today row had before it became a menu).
-  const dailyPeriod = useJournalPeriod("daily");
-  const weeklyPeriod = useJournalPeriod("weekly");
-  const monthlyPeriod = useJournalPeriod("monthly");
-  const yearlyPeriod = useJournalPeriod("yearly");
+  const dailyPeriod = useJournalPeriod("daily", undefined, { enabled: periodEnabled });
+  const weeklyPeriod = useJournalPeriod("weekly", undefined, { enabled: periodEnabled });
+  const monthlyPeriod = useJournalPeriod("monthly", undefined, { enabled: periodEnabled });
+  const yearlyPeriod = useJournalPeriod("yearly", undefined, { enabled: periodEnabled });
+
+  // The create dialog's open state is linkable: the `?new` parameter
+  // asks for a new entry of that type, the way `?start` opens the
+  // focus page's start dialog (ADR-055). The phone's quick add tray
+  // points at it.
+  //
+  // The parameter is removed when the dialog closes, so the browser
+  // back button closes the dialog and a later visit does not find it
+  // open.
+  const newType = NEW_ENTRY_TYPES.find((type) => type === newParam) ?? null;
+  const periods: Record<string, ReturnType<typeof useJournalPeriod>> = {
+    daily: dailyPeriod,
+    weekly: weeklyPeriod,
+    monthly: monthlyPeriod,
+    yearly: yearlyPeriod,
+  };
+  // The entry the parameter asks for. A free form entry is dated
+  // today; a period entry is dated by the period rule, which is the
+  // API's. While the period has not answered, the parameter asks for
+  // nothing yet: the dialog does not open on a date the browser
+  // guessed. The `?period` parameter below resolves the same answer
+  // with the one resolver and navigates or opens the dialog.
+  const paramPeriod = newType === null || newType === "misc" ? undefined : periods[newType];
+  const paramCreating: NewEntry | null = newType
+    ? newType === "misc"
+      ? { type: "misc", date: todayIsoDate() }
+      : paramPeriod?.isFetched
+        ? { type: newType, date: paramPeriod.data?.date ?? todayIsoDate() }
+        : null
+    : null;
+  function closeCreating() {
+    setLocalCreating(null);
+    if (!searchParams.has("new") && !searchParams.has("period")) return;
+    const params = new URLSearchParams(searchParams);
+    params.delete("new");
+    params.delete("period");
+    setSearchParams(params, { replace: true });
+  }
 
   // One menu item for a period entry: open it when it owns the
-  // period, write it when it does not.
+  // period, write it when it does not. The resolution is the one
+  // pure resolver of `lib/journal.ts`, the same one the `?period`
+  // parameter uses, so the two cannot disagree (plan round 3,
+  // section 6.3).
   function periodItem(type: PeriodicJournalType, period: ReturnType<typeof useJournalPeriod>): MenuButtonItem {
-    const entry = period.data?.entry;
     return {
       id: type,
       label: `${journalTypeLabel(type)} Journal`,
       onSelect: () => {
-        if (entry) {
-          navigate(`/journal/${encodeURIComponent(entry.uid)}`);
+        const target = journalPeriodTarget(type, period.data, todayIsoDate());
+        if (target.kind === "open") {
+          navigate(`/journal/${encodeURIComponent(target.uid)}`);
         } else {
-          setCreating({ type, date: period.data?.date ?? todayIsoDate() });
+          setLocalCreating({ type: target.type, date: target.date });
         }
       },
     };
   }
 
+  // The period parameter: the four period kinds of the quick action
+  // menu (ADR-057). The period's answer is server state, so the
+  // page waits for it, the way the `?new` parameter waits for the
+  // period's date. Then the one resolver says what happens: the
+  // entry that owns the period opens when there is one, and the
+  // create dialog opens for that type and date when there is not.
+  //
+  // The parameter is removed with a replace before the navigation,
+  // so the back button does not land on a page that would navigate
+  // again; for the create target, it is removed when the dialog
+  // closes, the rule the `?new` parameter already follows.
+  const periodType = PERIOD_PARAM_TYPES.find((type) => type === periodParam) ?? null;
+  const periodQuery = periodType === null ? undefined : periods[periodType];
+  const periodFetched = periodQuery?.isFetched ?? false;
+  const periodAnswer = periodQuery?.data;
+  // The resolved target, derived: the parameter is the question, the
+  // period's answer is the fact, and the resolver is the one answer.
+  // No state is set from it; the dialog opens because the parameter
+  // says so, and the navigation is the one effect below.
+  const periodTarget =
+    periodType !== null && periodFetched
+      ? journalPeriodTarget(periodType, periodAnswer, todayIsoDate())
+      : null;
+  const periodCreating: NewEntry | null =
+    periodTarget !== null && periodTarget.kind === "create"
+      ? { type: periodTarget.type, date: periodTarget.date }
+      : null;
+  // The dialog is open when the page's own menu opened it, when the
+  // `?new` parameter asks for it, or when the `?period` parameter
+  // resolved to a create.
+  const creating = localCreating ?? periodCreating ?? paramCreating;
+
+  // The open target navigates: the parameter is removed with a
+  // replace first, so the back button does not land on a page that
+  // would navigate again. The effect is the boundary between the
+  // link and the router; the dialog above needs no effect, because
+  // its open state is the parameter's own.
+  const handledPeriod = useRef<string | null>(null);
+  useEffect(() => {
+    if (periodTarget === null || periodTarget.kind !== "open") {
+      // The parameter is gone, was never there, the period has not
+      // answered, or the answer is a create: the next visit with the
+      // same value acts on it again.
+      handledPeriod.current = null;
+      return;
+    }
+    if (handledPeriod.current === periodParam) return;
+    handledPeriod.current = periodParam;
+    const params = new URLSearchParams(searchParams);
+    params.delete("period");
+    setSearchParams(params, { replace: true });
+    navigate(`/journal/${encodeURIComponent(periodTarget.uid)}`);
+  }, [periodTarget, periodParam, searchParams, setSearchParams, navigate]);
+
   // The new entry menu: a note is a free entry (the misc type),
   // each period entry opens or writes the current period.
   const newEntryItems: MenuButtonItem[] = [
-    { id: "note", label: "Note", icon: <StickyNote aria-hidden="true" className="size-4" />, onSelect: () => setCreating({ type: "misc", date: todayIsoDate() }) },
+    { id: "note", label: "Note", icon: <StickyNote aria-hidden="true" className="size-4" />, onSelect: () => setLocalCreating({ type: "misc", date: todayIsoDate() }) },
     periodItem("daily", dailyPeriod),
     periodItem("weekly", weeklyPeriod),
     periodItem("monthly", monthlyPeriod),
@@ -238,6 +367,7 @@ export function Journal() {
             label="New entry"
             icon={<Plus aria-hidden="true" className="size-4" />}
             items={newEntryItems}
+            onOpenChange={setMenuOpen}
           />
         }
       />
@@ -270,7 +400,7 @@ export function Journal() {
             title="No journal entries yet"
             description="Write your first entry. A daily entry is a good default."
             action={
-              <Button type="button" onClick={() => setCreating({ type: "daily", date: todayIsoDate() })}>
+              <Button type="button" onClick={() => setLocalCreating({ type: "daily", date: todayIsoDate() })}>
                 <Plus aria-hidden="true" className="size-4" />
                 New entry
               </Button>
@@ -282,7 +412,7 @@ export function Journal() {
       <Dialog
         open={creating !== null}
         onOpenChange={(open) => {
-          if (!open) setCreating(null);
+          if (!open) closeCreating();
         }}
       >
         <DialogContent className={cn(DIALOG_BOUND, "max-w-3xl")}>
@@ -297,10 +427,10 @@ export function Journal() {
               defaultType={creating.type}
               defaultDate={creating.date}
               onSaved={(entry) => {
-                setCreating(null);
+                closeCreating();
                 navigate(`/journal/${encodeURIComponent(entry.uid)}`);
               }}
-              onCancel={() => setCreating(null)}
+              onCancel={() => closeCreating()}
             />
           ) : null}
         </DialogContent>

@@ -351,6 +351,15 @@ export interface DataTableProps<T> {
   caption?: string;
   /** A refused edit. The caller shows it. */
   onEditError?: (message: string) => void;
+  /**
+   * The list has a pager.
+   *
+   * A settings section has one page: "6 of 6 / Page 1 of 1" is noise
+   * there, so the section says `pager={false}` and the pager is not
+   * drawn. The default is `true`: every list that has a pager keeps
+   * it.
+   */
+  pager?: boolean;
 }
 
 const ALIGNMENT: Record<NonNullable<Column<unknown>["align"]>, string> = {
@@ -407,9 +416,14 @@ const CELL_WRAP = "whitespace-normal break-words";
  * The hover colour is the tint composited over the canvas: the row
  * is painted with a half-transparent tint, and a pinned cell with the
  * same half-transparent tint lets the column under it show through.
+ *
+ * transition-colors makes the pinned cell ease over the same 150ms
+ * as the row: without it the row's background fades in while the
+ * pinned cells snap, and the two halves of one row land at
+ * different times.
  */
 const CELL_STICKY =
-  "bg-canvas group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
+  "bg-canvas transition-colors group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-muted";
 
 /**
  * The classes of the table's selection checkbox.
@@ -574,6 +588,7 @@ export function DataTable<T>({
   view = "table",
   cardsPerRow = 2,
   groupBy,
+  pager = true,
 }: DataTableProps<T>) {
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -1298,16 +1313,20 @@ export function DataTable<T>({
         )
       ) : null}
 
-      {/* The pager. */}
-      <TablePagination
-        page={page}
-        pageSize={pageSize}
-        total={total}
-        shown={displayRows.length}
-        loading={loading}
-        onPageChange={onPageChange}
-        onLoadMore={handleLoadMore}
-      />
+      {/* The pager. A list that has none (a settings section) draws
+          no pager: there is one page, and a pager that says "Page 1
+          of 1" is noise. */}
+      {pager ? (
+        <TablePagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          shown={displayRows.length}
+          loading={loading}
+          onPageChange={onPageChange}
+          onLoadMore={handleLoadMore}
+        />
+      ) : null}
     </div>
   );
 }

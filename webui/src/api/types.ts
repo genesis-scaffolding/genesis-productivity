@@ -809,23 +809,6 @@ export interface ScorecardWeek {
   week_over_week_delta: number;
 }
 
-/** The current calendar month's readings. */
-export interface ScorecardMonth {
-  work_minutes: number;
-  work_level: ScorecardLevel;
-  work_minutes_per_work_day: number;
-  active_days: number;
-  floor_days: number;
-  gym_days: number;
-  learning_days: number;
-  late_start_days: number;
-  median_start_lag_minutes: number;
-  tasks_completed: number;
-  month_over_month_delta: number;
-  family_minutes: number;
-  family_level: ScorecardLevel;
-}
-
 /** The unbounded / trailing lookback aggregates. */
 export interface ScorecardRolling {
   streak: number;
@@ -834,7 +817,7 @@ export interface ScorecardRolling {
   volatility_30d: number;
 }
 
-/** The effectiveness axis: cycle time over the trailing 30 days. */
+/** The effectiveness axis: cycle time over the window. */
 export interface ScorecardCycle {
   completed: number;
   median_minutes: number;
@@ -842,40 +825,85 @@ export interface ScorecardCycle {
   level: ScorecardLevel;
 }
 
-/** The life-balance composition over the trailing 30 days. */
-export interface ScorecardLifeBalance {
-  work_minutes: number;
-  non_work_minutes: number;
-  work_to_life_ratio: number;
-}
-
-/** One work day of the current week (Mon-Fri), for the week chart. */
-export interface ScorecardWeekDay {
-  day: string;
-  work_minutes: number;
-}
-
-/** One night of the trailing seven, for the sleep chart. */
+/** One night, for the sleep chart. */
 export interface ScorecardSleepNight {
   night: string;
   minutes: number;
 }
 
-/** The scorecard: the life-system metrics over the full data span. */
+/** One calendar day of a window, with each achievement levelled. */
+export interface ScorecardWindowDay {
+  day: string;
+  work_minutes: number;
+  work_level: ScorecardLevel;
+  sleep_minutes: number;
+  sleep_level: ScorecardLevel;
+  workout_minutes: number;
+  workout_level: ScorecardLevel;
+  learning_minutes: number;
+  learning_level: ScorecardLevel;
+  family_minutes: number;
+  tasks_completed: number;
+  tasks_level: ScorecardLevel;
+}
+
+/** One point of the accumulation chart: the minutes per category. */
+export interface ScorecardBucket {
+  day: string;
+  /** The hour of the day for a day window, null for a day bucket. */
+  hour: number | null;
+  minutes_by_category: Record<string, number>;
+}
+
+/** The readings of one window: a day, a week, a month, or a span. */
+export interface ScorecardWindow {
+  kind: "day" | "week" | "month" | "span";
+  start: string;
+  end: string;
+  work_minutes: number;
+  work_level: ScorecardLevel;
+  work_minutes_per_work_day: number;
+  active_days: number;
+  active_days_level: ScorecardLevel;
+  floor_days: number;
+  floor_days_level: ScorecardLevel;
+  gym_days: number;
+  gym_days_level: ScorecardLevel;
+  learning_days: number;
+  learning_days_level: ScorecardLevel;
+  late_start_days: number;
+  median_start_lag_minutes: number;
+  tasks_completed: number;
+  tasks_completed_level: ScorecardLevel;
+  family_minutes: number;
+  family_level: ScorecardLevel;
+  /** Per-work-day minutes against the previous window. */
+  delta_minutes: number;
+  /** Category composition over the window, in minutes. */
+  minutes_by_category: Record<string, number>;
+  work_minutes_total: number;
+  non_work_minutes_total: number;
+  work_to_life_ratio: number;
+  cycle_time: ScorecardCycle;
+  days: ScorecardWindowDay[];
+  nights: ScorecardSleepNight[];
+  buckets: ScorecardBucket[];
+}
+
+/**
+ * The scorecard: the now part (today, the current work week, the
+ * streak, the trailing seven nights) plus the window the page asked
+ * for. The two parts are separate, so a figure is never read from
+ * the wrong one.
+ */
 export interface Scorecard {
   as_of: string;
   day: ScorecardDay;
-  week: ScorecardWeek;
-  month: ScorecardMonth;
+  current_week: ScorecardWeek;
   rolling: ScorecardRolling;
-  cycle_time: ScorecardCycle;
-  life_balance: ScorecardLifeBalance;
-  /** Category composition over the trailing 30 days, in minutes. */
-  minutes_by_category: Record<string, number>;
-  /** The current work week, Monday to Friday. */
-  week_days: ScorecardWeekDay[];
   /** The trailing seven nights, oldest first. */
   sleep_nights: ScorecardSleepNight[];
+  window: ScorecardWindow;
 }
 
 /**

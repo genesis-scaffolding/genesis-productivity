@@ -111,13 +111,18 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const [category, setCategory] = useState<SessionCategoryValue>(AUTO_CATEGORY);
 
   // The open tasks are the alignment targets: a closed task is not
-  // useful to align a new session to.
-  const tasks = useTaskList({
-    limit: 50,
-    offset: 0,
-    sort: [{ field: "assigned_date", direction: "asc" }],
-    status: ["needs-action", "in-progress"],
-  });
+  // useful to align a new session to. The fetch waits for the
+  // dialog to open: mounted on the focus page, this must not ask
+  // for the list on every visit.
+  const tasks = useTaskList(
+    {
+      limit: 50,
+      offset: 0,
+      sort: [{ field: "assigned_date", direction: "asc" }],
+      status: ["needs-action", "in-progress"],
+    },
+    { enabled: open },
+  );
 
   const openTasks = useMemo(() => tasks.data?.items ?? [], [tasks.data]);
 
@@ -125,7 +130,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   // own, because it may be a closed task: the alignment targets of
   // the dropdown are the open ones, but the caller's task is always
   // a valid target.
-  const preset = useTask(taskId ?? undefined);
+  const preset = useTask(open ? (taskId ?? undefined) : undefined);
   const presetTask = preset.data ?? null;
 
   const taskOptions = useMemo(() => {
@@ -146,11 +151,24 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   const mutate = infer.mutate;
 
   // The inferred category follows the label and the aligned task. It
-  // is a suggestion: the user can always pick another one.
+  // is a suggestion: the user can always pick another one. Each
+  // request carries an abort signal, so the next label supersedes
+  // the request still in flight instead of waiting for it.
   const trimmedLabel = (debouncedLabel ?? "").trim();
   useEffect(() => {
-    if (trimmedLabel === "") return;
-    mutate({ label: trimmedLabel, task_id: task === NO_TASK ? null : task });
+    if (trimmedLabel === "") return undefined;
+    const controller = new AbortController();
+    mutate(
+      { body: { label: trimmedLabel, task_id: task === NO_TASK ? null : task }, signal: controller.signal },
+      {
+        onError: (error) => {
+          // An aborted request is the previous label's, not a
+          // failure the user should see.
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        },
+      },
+    );
+    return () => controller.abort();
     // `mutate` is stable, so the inference runs when the label or the
     // task changes and not on every render.
   }, [trimmedLabel, task, mutate]);
@@ -158,7 +176,7 @@ export function FocusStartDialog({ open, onOpenChange, taskId = null, onStarted 
   // The answer is only used when it is the answer of the current
   // label: a slow request must not show a stale category.
   const inferred: TimeLogCategory | null =
-    infer.data && infer.variables?.label === trimmedLabel ? infer.data.category : null;
+    infer.data && infer.variables?.body.label === trimmedLabel ? infer.data.category : null;
 
   const resolved: TimeLogCategory =
     category === AUTO_CATEGORY ? (inferred ?? FALLBACK_CATEGORY) : (category as TimeLogCategory);

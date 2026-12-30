@@ -146,12 +146,21 @@ describe("the journal page", () => {
     });
   });
 
-  it("asks the API for the four periods the new entry menu offers", async () => {
+  it("asks the API for the four periods when the new entry menu opens, not on mount", async () => {
+    const user = userEvent.setup();
     const calls = stubFetch();
     renderJournal();
 
+    // The list itself loads, but the periods wait for the menu.
     await waitFor(() => {
-      expect(calls.filter((url) => url.includes("/journals/period")).length).toBe(4);
+      expect(calls.some((url) => url.includes("/journals?"))).toBe(true);
+    });
+    expect(calls.filter((url) => url.includes("/journals/period"))).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: /New entry/ }));
+
+    await waitFor(() => {
+      expect(calls.filter((url) => url.includes("/journals/period"))).toHaveLength(4);
     });
     const types = calls
       .filter((url) => url.includes("/journals/period"))

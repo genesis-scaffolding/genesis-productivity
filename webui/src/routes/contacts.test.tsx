@@ -245,4 +245,28 @@ describe("the contacts page", () => {
       expect(screen.getByText("No contacts yet")).toBeInTheDocument();
     });
   });
+
+  /**
+   * The create dialog's open state is linkable: the `?new` parameter
+   * asks for a new contact, the way the journal page's `?new` asks
+   * for a new entry (ADR-055, ADR-057). The phone's quick add tray
+   * points at it.
+   */
+  it("opens the create dialog from the link", async () => {
+    stubFetch();
+    renderContacts("/contacts?new=1");
+
+    expect(await screen.findByRole("dialog", { name: "New contact" })).toBeInTheDocument();
+  });
+
+  it("closes the dialog and drops the link", async () => {
+    stubFetch();
+    renderContacts("/contacts?new=1");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "New contact" })).not.toBeInTheDocument();
+    });
+  });
 });

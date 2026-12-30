@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from ..category.enums import TimeLogCategory
+from .facade import Window, previous_window
 from .store import DayRow
 
 # ---------------------------------------------------------------------------
@@ -143,25 +144,6 @@ class ScorecardWeek:
 
 
 @dataclass(frozen=True)
-class ScorecardMonth:
-    """The current calendar month's readings."""
-
-    work_minutes: float
-    work_level: str
-    work_minutes_per_work_day: float
-    active_days: int
-    floor_days: int
-    gym_days: int
-    learning_days: int
-    late_start_days: int
-    median_start_lag_minutes: float
-    tasks_completed: int
-    month_over_month_delta: float
-    family_minutes: float
-    family_level: str
-
-
-@dataclass(frozen=True)
 class ScorecardRolling:
     """The unbounded / trailing lookback aggregates."""
 
@@ -182,23 +164,6 @@ class ScorecardCycle:
 
 
 @dataclass(frozen=True)
-class ScorecardLifeBalance:
-    """The life-balance composition over the period."""
-
-    work_minutes: float
-    non_work_minutes: float
-    work_to_life_ratio: float
-
-
-@dataclass(frozen=True)
-class ScorecardWeekDay:
-    """One work day of the current week (Mon-Fri), for the week chart."""
-
-    day: date
-    work_minutes: float
-
-
-@dataclass(frozen=True)
 class ScorecardSleepNight:
     """One night of the trailing seven, for the sleep chart.
 
@@ -210,20 +175,92 @@ class ScorecardSleepNight:
 
 
 @dataclass(frozen=True)
+class ScorecardWindowDay:
+    """One calendar day of a window, with each achievement levelled."""
+
+    day: date
+    work_minutes: float
+    work_level: str
+    sleep_minutes: float
+    sleep_level: str
+    workout_minutes: float
+    workout_level: str
+    learning_minutes: float
+    learning_level: str
+    family_minutes: float
+    tasks_completed: int
+    tasks_level: str
+
+
+@dataclass(frozen=True)
+class ScorecardBucket:
+    """One point of the accumulation chart: the minutes per category.
+
+    ``hour`` is the hour of the day for a day window, or ``None`` for
+    a day bucket of a week or month window. Minutes are the raw
+    minutes of the bucket; the chart computes the running total.
+    """
+
+    day: date
+    hour: int | None
+    minutes_by_category: dict[str, float]
+
+
+@dataclass(frozen=True)
+class ScorecardWindow:
+    """The readings of one window: a day, a week, a month, or a span.
+
+    The work readings count Monday to Friday as the work days (the
+    metrics design), while ``days`` lists every calendar day of the
+    window, so the charts show the weekend. The composition, the
+    family minutes and the cycle time cover every calendar day.
+    """
+
+    kind: str
+    start: date
+    end: date
+    work_minutes: float
+    work_level: str
+    work_minutes_per_work_day: float
+    active_days: int
+    active_days_level: str
+    floor_days: int
+    floor_days_level: str
+    gym_days: int
+    gym_days_level: str
+    learning_days: int
+    learning_days_level: str
+    late_start_days: int
+    median_start_lag_minutes: float
+    tasks_completed: int
+    tasks_completed_level: str
+    family_minutes: float
+    family_level: str
+    delta_minutes: float
+    #: Category composition over the window, in minutes.
+    minutes_by_category: dict[str, float]
+    work_minutes_total: float
+    non_work_minutes_total: float
+    work_to_life_ratio: float
+    cycle_time: ScorecardCycle
+    days: list[ScorecardWindowDay] = field(default_factory=list)
+    #: The window's nights, one per calendar day, oldest first.
+    nights: list[ScorecardSleepNight] = field(default_factory=list)
+    buckets: list[ScorecardBucket] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class Scorecard:
-    """The full scorecard for today."""
+    """The now part of the scorecard: today, the current work week, and the streak.
+
+    The window the page asked for is a separate :class:`ScorecardWindow`
+    (:func:`compute_window`), so the two parts cannot be confused.
+    """
 
     as_of: date
     day: ScorecardDay
-    week: ScorecardWeek
-    month: ScorecardMonth
+    current_week: ScorecardWeek
     rolling: ScorecardRolling
-    cycle_time: ScorecardCycle
-    life_balance: ScorecardLifeBalance
-    #: Category composition over the trailing 30 days (seconds).
-    minutes_by_category: dict[str, float] = field(default_factory=dict)
-    #: The current work week, Monday to Friday, for the week chart.
-    week_days: list[ScorecardWeekDay] = field(default_factory=list)
     #: The trailing seven nights (oldest first), for the sleep chart.
     sleep_nights: list[ScorecardSleepNight] = field(default_factory=list)
 
@@ -279,7 +316,7 @@ def _start_lag_minutes(row: DayRow) -> float | None:
 
 
 def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
-    """Compute the scorecard from a map of local day -> :class:`DayRow`.
+    """Compute the now part of the scorecard from a map of local day -> :class:`DayRow`.
 
     ``rows`` should span the full rolled range (earliest row to today). A
     missing day is treated as a zero day (no work, no sleep), which is the
@@ -305,35 +342,17 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
         tasks_completed_level=_tasks_completed_level(d.tasks_completed),
     )
 
-    # ---- Week ----------------------------------------------------------
-    week = _week_reading(rows, _week_start(today), today)
+    # ---- The current work week -----------------------------------------
+    current_week = _week_reading(rows, _week_start(today), today)
     # week-over-week needs the previous work week.
     prev_week_start = _week_start(today) - timedelta(days=7)
     prev_week_end = _week_start(today) - timedelta(days=1)
-    week = _with_delta(week, _week_reading(rows, prev_week_start, prev_week_end))
-
-    # ---- Month ---------------------------------------------------------
-    month = _month_reading(rows, today.replace(day=1), today)
-    prev_month_end = today.replace(day=1) - timedelta(days=1)
-    prev_month_start = prev_month_end.replace(day=1)
-    month = _with_month_delta(month, _month_reading(rows, prev_month_start, prev_month_end))
+    current_week = _with_delta(current_week, _week_reading(rows, prev_week_start, prev_week_end))
 
     # ---- Rolling / streak ---------------------------------------------
     rolling = _rolling_reading(rows, today)
 
-    # ---- Cycle time (trailing 30) --------------------------------------
-    cycle = _cycle_reading(rows, today)
-
-    # ---- Life balance (trailing 30) ------------------------------------
-    life = _life_balance_reading(rows, today)
-    composition = _composition(rows, today)
-
-    # ---- Charts: the week and the trailing seven nights -----------------
-    week_start = _week_start(today)
-    week_days = [
-        ScorecardWeekDay(day=d, work_minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "work") / 60.0))
-        for d in _work_days_in_range(week_start, week_start + timedelta(days=4))
-    ]
+    # ---- The trailing seven nights -------------------------------------
     sleep_nights = [
         ScorecardSleepNight(night=d, minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "sleep") / 60.0))
         for d in _days_between(today - timedelta(days=6), today)
@@ -342,14 +361,191 @@ def compute_scorecard(rows: dict[date, DayRow], *, today: date) -> Scorecard:
     return Scorecard(
         as_of=today,
         day=day,
-        week=week,
-        month=month,
+        current_week=current_week,
         rolling=rolling,
-        cycle_time=cycle,
-        life_balance=life,
-        minutes_by_category=composition,
-        week_days=week_days,
         sleep_nights=sleep_nights,
+    )
+
+
+def compute_window(
+    rows: dict[date, DayRow],
+    window: Window,
+    *,
+    today: date | None = None,
+    buckets: list[ScorecardBucket] | None = None,
+) -> ScorecardWindow:
+    """Compute the readings of one :class:`Window` from the day rows.
+
+    The work readings count Monday to Friday as the work days (the
+    metrics design), while ``days``, ``nights``, the composition, the
+    family minutes and the cycle time cover every calendar day of the
+    window. The delta is per work day against the previous window of
+    the same kind. ``buckets`` carries the accumulation points the
+    caller computed from the time log (24 hourly buckets for a day
+    window, one per day otherwise); when omitted the window's day
+    rows are bucketed by day.
+
+    ``today`` caps the work-day divisor at the elapsed work days, so
+    the current month reads as it did before (per work day so far),
+    while a past month divides by all of its work days.
+    """
+    all_days = _days_between(window.start, window.end)
+    work_days = [d for d in all_days if _work_day(d) and (today is None or d <= today)]
+
+    work_minutes = _work_minutes_in(rows, work_days)
+    active = _active_days_in(rows, work_days)
+    floor = _floor_days_in(rows, work_days)
+    gym = _cat_days_in(rows, work_days, "workout")
+    learning = _cat_days_in(rows, work_days, "learning")
+    late = _late_start_days_in(rows, work_days)
+    lags = _start_lags_in(rows, work_days)
+    n_work = len(work_days) or 1
+    per_work_day = work_minutes / 60.0 / n_work
+    work_level = _window_work_level(window, per_work_day, work_minutes / 60.0)
+
+    family = sum(_cat_seconds(rows.get(d) or _zero_row(d), "family") for d in all_days)
+    family_floor = FAMILY_FLOOR_MINUTES * len(all_days) / 30.0 if window.kind != "month" else FAMILY_FLOOR_MINUTES
+    tasks = _completed_in(rows, work_days)
+
+    composition = _composition_for_days(rows, all_days)
+    work_total = sum(v for k, v in composition.items() if k == "work")
+    total = sum(composition.values())
+    non_work = total - work_total
+
+    previous = previous_window(window)
+    previous_per_work_day = _window_per_work_day(rows, previous, today)
+
+    days = [_window_day(rows, d) for d in all_days]
+    nights = [
+        ScorecardSleepNight(night=d, minutes=_minute(_cat_seconds(rows.get(d) or _zero_row(d), "sleep") / 60.0))
+        for d in all_days
+    ]
+
+    return ScorecardWindow(
+        kind=window.kind,
+        start=window.start,
+        end=window.end,
+        work_minutes=_minute(work_minutes / 60.0),
+        work_level=work_level,
+        work_minutes_per_work_day=_minute(per_work_day),
+        active_days=active,
+        active_days_level=_band_int(active, 2, 5),
+        floor_days=floor,
+        floor_days_level=_band_int(floor, 1, 5),
+        gym_days=gym,
+        gym_days_level=_band_int(gym, 1, 3),
+        learning_days=learning,
+        learning_days_level=_band_int(learning, 1, 3),
+        late_start_days=late,
+        median_start_lag_minutes=_minute(statistics.median(lags)) if lags else 0.0,
+        tasks_completed=tasks,
+        tasks_completed_level=_tasks_completed_level(tasks),
+        family_minutes=_minute(family / 60.0),
+        family_level="met" if family / 60.0 >= family_floor else "missed",
+        delta_minutes=_minute(per_work_day - previous_per_work_day),
+        minutes_by_category=composition,
+        work_minutes_total=_minute(work_total),
+        non_work_minutes_total=_minute(non_work),
+        work_to_life_ratio=round(work_total / non_work, 3) if non_work else 0.0,
+        cycle_time=_cycle_reading_for_days(rows, all_days),
+        days=days,
+        nights=nights,
+        buckets=buckets if buckets is not None else _day_buckets(rows, all_days),
+    )
+
+
+def _window_work_level(window: Window, per_work_day: float, work_minutes: float) -> str:
+    """The level of a window's work minutes.
+
+    A week is read against the weekly bands (the total), a day or a
+    month against the daily bands (the per-work-day normalisation).
+    """
+    if window.kind == "week":
+        return _band_maximise(work_minutes, WEEKLY_FLOOR_MINUTES, WEEKLY_TARGET_MINUTES)
+    return _band_maximise(per_work_day, DAILY_FLOOR_MINUTES, DAILY_TARGET_MINUTES)
+
+
+def _window_per_work_day(rows: dict[date, DayRow], window: Window, today: date | None = None) -> float:
+    work_days = [d for d in _days_between(window.start, window.end) if _work_day(d) and (today is None or d <= today)]
+    if not work_days:
+        return 0.0
+    return _work_minutes_in(rows, work_days) / 60.0 / len(work_days)
+
+
+def _window_day(rows: dict[date, DayRow], day: date) -> ScorecardWindowDay:
+    row = rows.get(day) or _zero_row(day)
+    work = _cat_seconds(row, "work") / 60.0
+    sleep = _cat_seconds(row, "sleep") / 60.0
+    workout = _cat_seconds(row, "workout") / 60.0
+    learning = _cat_seconds(row, "learning") / 60.0
+    return ScorecardWindowDay(
+        day=day,
+        work_minutes=_minute(work),
+        work_level=_band_maximise(work, DAILY_FLOOR_MINUTES, DAILY_TARGET_MINUTES),
+        sleep_minutes=_minute(sleep),
+        sleep_level=_sleep_level(sleep),
+        workout_minutes=_minute(workout),
+        workout_level=_met_level(workout),
+        learning_minutes=_minute(learning),
+        learning_level=_met_level(learning),
+        family_minutes=_minute(_cat_seconds(row, "family") / 60.0),
+        tasks_completed=row.tasks_completed,
+        tasks_level=_tasks_completed_level(row.tasks_completed),
+    )
+
+
+def _met_level(minutes: float) -> str:
+    """A binary achievement: a day with minutes of the category is met."""
+    return "met" if minutes > 0 else "none"
+
+
+def _day_buckets(rows: dict[date, DayRow], days: list[date]) -> list[ScorecardBucket]:
+    """One bucket per day, from the day rows (the day-window hours come
+    from the hourly split in :mod:`genesis.stats.store`)."""
+    buckets = []
+    for d in days:
+        row = rows.get(d) or _zero_row(d)
+        buckets.append(
+            ScorecardBucket(
+                day=d,
+                hour=None,
+                minutes_by_category={
+                    getattr(k, "value", str(k)): _minute(v / 60.0) for k, v in row.minutes_by_category.items()
+                },
+            )
+        )
+    return buckets
+
+
+def _composition_for_days(rows: dict[date, DayRow], days: list[date]) -> dict[str, float]:
+    total: dict[str, float] = {}
+    for d in days:
+        row = rows.get(d)
+        if row is None:
+            continue
+        for k, v in row.minutes_by_category.items():
+            key = getattr(k, "value", str(k))
+            total[key] = total.get(key, 0.0) + _minute(float(v) / 60.0)
+    return total
+
+
+def _cycle_reading_for_days(rows: dict[date, DayRow], days: list[date]) -> ScorecardCycle:
+    all_cycle: list[int] = []
+    completed = 0
+    for d in days:
+        row = rows.get(d)
+        if row is None:
+            continue
+        completed += row.tasks_completed
+        all_cycle.extend(row.cycle_time_seconds_of_completed_tasks)
+    all_cycle.sort()
+    median_min = (statistics.median(all_cycle) / 60.0) if all_cycle else 0.0
+    p85 = _percentile(all_cycle, 0.85) / 60.0 if all_cycle else 0.0
+    return ScorecardCycle(
+        completed=completed,
+        median_minutes=_minute(median_min),
+        p85_minutes=_minute(p85),
+        level=_cycle_level(median_min),
     )
 
 
@@ -474,43 +670,6 @@ def _with_delta(week: ScorecardWeek, prev: ScorecardWeek) -> ScorecardWeek:
     return _replace(week, week_over_week_delta=_minute(delta))
 
 
-def _month_reading(rows: dict[date, DayRow], start: date, end: date) -> ScorecardMonth:
-    work_days = _work_days_in_range(start, end)
-    work_minutes = _work_minutes_in(rows, work_days)
-    active = _active_days_in(rows, work_days)
-    floor = _floor_days_in(rows, work_days)
-    gym = _cat_days_in(rows, work_days, "workout")
-    learning = _cat_days_in(rows, work_days, "learning")
-    late = _late_start_days_in(rows, work_days)
-    lags = _start_lags_in(rows, work_days)
-    n_work = len(work_days) or 1
-    per_work_day = work_minutes / 60.0 / n_work
-    family = sum(_cat_seconds(rows.get(d) or _zero_row(d), "family") for d in _days_between(start, end))
-    median_lag = statistics.median(lags) if lags else 0.0
-    return ScorecardMonth(
-        work_minutes=_minute(work_minutes / 60.0),
-        # A month is read against the daily bands, normalised per work
-        # day (the metrics design's month normalisation rule).
-        work_level=_band_maximise(per_work_day, DAILY_FLOOR_MINUTES, DAILY_TARGET_MINUTES),
-        work_minutes_per_work_day=_minute(per_work_day),
-        active_days=active,
-        floor_days=floor,
-        gym_days=gym,
-        learning_days=learning,
-        late_start_days=late,
-        median_start_lag_minutes=_minute(median_lag),
-        tasks_completed=_completed_in(rows, work_days),
-        month_over_month_delta=0.0,
-        family_minutes=_minute(family / 60.0),
-        family_level="met" if family / 60.0 >= FAMILY_FLOOR_MINUTES else "missed",
-    )
-
-
-def _with_month_delta(month: ScorecardMonth, prev: ScorecardMonth) -> ScorecardMonth:
-    delta = month.work_minutes_per_work_day - prev.work_minutes_per_work_day
-    return _replace(month, month_over_month_delta=_minute(delta))
-
-
 def _rolling_reading(rows: dict[date, DayRow], today: date) -> ScorecardRolling:
     # Streak: consecutive work days (Mon-Fri) at the floor, ending today,
     # skipping weekends and stopping at the first work day below the floor.
@@ -553,28 +712,6 @@ def _rolling_reading(rows: dict[date, DayRow], today: date) -> ScorecardRolling:
     )
 
 
-def _cycle_reading(rows: dict[date, DayRow], today: date) -> ScorecardCycle:
-    days = _days_between(today - timedelta(days=29), today)
-    all_cycle: list[int] = []
-    completed = 0
-    for d in days:
-        row = rows.get(d)
-        if row is None:
-            continue
-        completed += row.tasks_completed
-        all_cycle.extend(row.cycle_time_seconds_of_completed_tasks)
-    all_cycle.sort()
-    median_min = (statistics.median(all_cycle) / 60.0) if all_cycle else 0.0
-    p85 = _percentile(all_cycle, 0.85) / 60.0 if all_cycle else 0.0
-    level = _cycle_level(median_min)
-    return ScorecardCycle(
-        completed=completed,
-        median_minutes=_minute(median_min),
-        p85_minutes=_minute(p85),
-        level=level,
-    )
-
-
 def _cycle_level(median_minutes: float) -> str:
     days = median_minutes / (60.0 * 24.0)
     if days <= 3:
@@ -594,38 +731,6 @@ def _percentile(sorted_values: list[int], q: float) -> float:
     hi = min(lo + 1, len(sorted_values) - 1)
     frac = rank - lo
     return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * frac
-
-
-def _life_balance_reading(rows: dict[date, DayRow], today: date) -> ScorecardLifeBalance:
-    days = _days_between(today - timedelta(days=29), today)
-    work = sum(_cat_seconds(rows.get(d) or _zero_row(d), "work") for d in days)
-    total = 0.0
-    for d in days:
-        row = rows.get(d)
-        if row is None:
-            continue
-        for _k, v in row.minutes_by_category.items():
-            total += float(v)
-    non_work = total - work
-    ratio = (work / non_work) if non_work else 0.0
-    return ScorecardLifeBalance(
-        work_minutes=_minute(work / 60.0),
-        non_work_minutes=_minute(non_work / 60.0),
-        work_to_life_ratio=round(ratio, 3),
-    )
-
-
-def _composition(rows: dict[date, DayRow], today: date) -> dict[str, float]:
-    days = _days_between(today - timedelta(days=29), today)
-    total: dict[str, float] = {}
-    for d in days:
-        row = rows.get(d)
-        if row is None:
-            continue
-        for k, v in row.minutes_by_category.items():
-            key = getattr(k, "value", str(k))
-            total[key] = total.get(key, 0.0) + float(v)
-    return total
 
 
 def _replace(instance, **changes):

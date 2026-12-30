@@ -296,4 +296,30 @@ describe("the projects page", () => {
     await userEvent.click(screen.getByRole("button", { name: /Viewing options/ }));
     expect(screen.getByRole("button", { name: "Status" })).toBeInTheDocument();
   });
+
+  /**
+   * The create dialog's open state is linkable: the `?new` parameter
+   * asks for a new project, the way the journal page's `?new` asks
+   * for a new entry (ADR-055, ADR-057). The phone's quick add tray
+   * points at it.
+   */
+  it("opens the create dialog from the link", async () => {
+    stubFetch();
+    renderProjects("/projects?new=1");
+
+    expect(await screen.findByRole("dialog", { name: "New project" })).toBeInTheDocument();
+  });
+
+  it("closes the dialog and drops the link", async () => {
+    stubFetch();
+    renderProjects("/projects?new=1");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "New project" })).not.toBeInTheDocument();
+    });
+    // The parameter is gone: the URL says so.
+    expect(screen.getByText(/\/projects\?/)).not.toHaveTextContent("new=1");
+  });
 });

@@ -18,7 +18,14 @@
  */
 
 /** The id of a settings tab. */
-export type SettingsTabId = "general" | "notifications" | "focus" | "tasks" | "setup" | "data";
+export type SettingsTabId =
+  | "general"
+  | "notifications"
+  | "focus"
+  | "tasks"
+  | "quick-actions"
+  | "setup"
+  | "data";
 
 /** One tab of the settings page. */
 export interface SettingsTab {
@@ -39,8 +46,9 @@ export interface SettingsTab {
 export const SETTINGS_TABS: ReadonlyArray<SettingsTab> = [
   { id: "general", label: "General", sections: ["game"] },
   { id: "notifications", label: "Notifications", sections: ["ntfy"] },
-  { id: "focus", label: "Focus", sections: ["focus"] },
+  { id: "focus", label: "Focus", sections: ["focus", "session_types"] },
   { id: "tasks", label: "Tasks", sections: ["recurrence"] },
+  { id: "quick-actions", label: "Quick actions", sections: ["quick_actions"] },
   { id: "setup", label: "Setup", sections: ["onboarding"] },
   { id: "data", label: "Data", sections: [] },
 ];

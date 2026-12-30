@@ -56,3 +56,55 @@ export function journalTypeLabel(type: string | null | undefined): string {
 export function isJournalEntryType(value: string): value is JournalEntryType {
   return (JOURNAL_ENTRY_TYPES as readonly string[]).includes(value);
 }
+
+/**
+ * What a period points at: the entry that owns it, or the entry to write.
+ *
+ * The rule is the journals page's "New entry" drop-down, ported
+ * into one resolver so the drop-down and the `?period=` parameter
+ * cannot disagree (plan round 3, section 6.3): an entry in the
+ * answer means "open it"; no entry means "write one, on the date
+ * the answer names".
+ */
+export type JournalPeriodTarget =
+  | { kind: "open"; uid: string }
+  | { kind: "create"; type: PeriodicJournalType; date: string };
+
+/**
+ * The minimal shape of the period's answer the resolver reads.
+ *
+ * The leaf declares its own shape, the way
+ * `lib/focus-quick-starts.ts` declares `ConfigFieldValue`: the
+ * page passes the query's answer, and the resolver stays pure.
+ * The entry's uid is optional because a hand-typed answer, or a
+ * malformed one, may hold an entry without it; the resolver treats
+ * it as no entry.
+ */
+export interface JournalPeriodAnswer {
+  /** The date the period's anchor names, when the answer landed. */
+  date?: string;
+  /** The entry that owns the period, when there is one. */
+  entry?: { uid?: string } | null;
+}
+
+/**
+ * Resolve a period's answer into a target.
+ *
+ * An entry in the answer means "open it". No entry means "write
+ * one, on the date the answer names", and an answer that has not
+ * landed names today: the reader asked for the entry of the
+ * current period, and the browser's today is the best the page has
+ * before the answer arrives.
+ */
+export function journalPeriodTarget(
+  type: PeriodicJournalType,
+  period: JournalPeriodAnswer | undefined,
+  today: string,
+): JournalPeriodTarget {
+  const entry = period?.entry;
+  if (entry && typeof entry.uid === "string" && entry.uid !== "") {
+    return { kind: "open", uid: entry.uid };
+  }
+  const date = period?.date ?? today;
+  return { kind: "create", type, date };
+}

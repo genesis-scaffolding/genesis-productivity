@@ -78,12 +78,28 @@ export interface ListTableProps<T> {
   emptyState?: ReactNode;
   /** The list's caption, for the screen reader. */
   caption?: string;
+  /**
+   * The least container width that keeps the list a table in auto
+   * mode. Absent, the table's own minimum width decides, so the
+   * cards appear as soon as the table would scroll. A list whose
+   * columns are deliberately generous passes a lower threshold so
+   * the table scrolls inside its frame instead of swapping to
+   * cards.
+   */
+  cardMinWidth?: number;
   /** The row density. */
   density?: "comfortable" | "compact";
   /** A refused edit. The caller shows it. */
   onEditError?: (message: string) => void;
   /** The room the list needs under it, for a bar fixed to the bottom. */
   bottomRoom?: string;
+  /**
+   * The list has a pager.
+   *
+   * A settings section has one page, so it says `pager={false}` and
+   * the pager is not drawn. The default is `true`.
+   */
+  pager?: boolean;
 }
 
 /**
@@ -115,6 +131,8 @@ export function ListTable<T>({
   density = "comfortable",
   onEditError,
   bottomRoom = "",
+  pager = true,
+  cardMinWidth,
 }: ListTableProps<T>) {
   // The sort and the group are the list's state: the controls report
   // a change, and the table draws the rows the state says.
@@ -135,6 +153,7 @@ export function ListTable<T>({
 
   const { mode, containerRef } = useViewMode({
     choice: viewChoice,
+    cardMinWidth,
     minWidth: tableMinWidth(columns, selectable) ?? 0,
   });
 
@@ -191,6 +210,7 @@ export function ListTable<T>({
         caption={caption}
         emptyState={emptyState}
         onEditError={onEditError}
+        pager={pager}
       />
     </div>
   );

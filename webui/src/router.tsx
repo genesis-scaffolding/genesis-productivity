@@ -3,7 +3,9 @@ import { createBrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
 import { ApiError, apiFetch } from "./api/client";
+import { queryKeys } from "./api/keys";
 import type { SessionUser, UserConfigDocument } from "./api/types";
+import { queryClient } from "./query-client";
 import { safeInternalPath } from "@/lib/navigation";
 import { Calendar } from "./routes/calendar";
 import { Character } from "./routes/character";
@@ -56,10 +58,16 @@ import { Tasks } from "./routes/tasks";
  * rule.
  */
 export async function guardLoader({ request }: LoaderFunctionArgs) {
-  let session: SessionUser;
-  try {
-    session = await apiFetch<SessionUser>("/auth/me");
-  } catch (error) {
+  // The two questions are asked in parallel: the config is only
+  // needed when a session exists, but running it concurrently costs
+  // nothing extra, and a 401 from either redirects to the login.
+  const [sessionResult, configResult] = await Promise.allSettled([
+    apiFetch<SessionUser>("/auth/me"),
+    apiFetch<UserConfigDocument>("/user-config"),
+  ]);
+
+  if (sessionResult.status === "rejected") {
+    const error = sessionResult.reason;
     if (error instanceof ApiError && error.status === 401) {
       const url = new URL(request.url);
       // The path the user was heading for, if it is a path of this
@@ -71,15 +79,22 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
     throw error;
   }
 
-  let config: UserConfigDocument;
-  try {
-    config = await apiFetch<UserConfigDocument>("/user-config");
-  } catch (error) {
+  if (configResult.status === "rejected") {
+    const error = configResult.reason;
     if (error instanceof ApiError && error.status === 401) {
       throw redirect("/login");
     }
     throw error;
   }
+
+  const session = sessionResult.value;
+  const config = configResult.value;
+
+  // Seed the cache with the answers, so the hooks that read the
+  // same two resources do not fetch them a second time on first
+  // mount: the loader's answers are the hooks' answers.
+  queryClient.setQueryData(queryKeys.session.current, session);
+  queryClient.setQueryData(queryKeys.config.all, config);
 
   const decision = config.fields.find((field) => field.path === "onboarding.completed");
   if (decision && decision.value !== true) {
@@ -89,6 +104,34 @@ export async function guardLoader({ request }: LoaderFunctionArgs) {
   return { username: session.username };
 }
 
+/**
+ * The staleness window of the cached session answer, in
+ * milliseconds. The same window `useSession` uses: the guard
+ * re-checks the server once the answer it seeded is as old as
+ * the one the hooks would refetch.
+ */
+const SESSION_STALE_TIME = 30_000;
+
+/**
+ * Whether a navigation inside the layout should re-run the guard.
+ *
+ * A fresh session answer means the last check is still good, so
+ * the loader is skipped and the navigation stays cheap. A stale,
+ * invalidated, or missing answer means the server may have
+ * expired the cookie since the last check, so the guard runs
+ * again and its 401 redirect still happens on a plain navigation
+ * instead of only on a full page reload. Entering the layout
+ * branch force-runs the loader regardless, so this only gates
+ * child-to-child revalidation.
+ */
+export function guardShouldRevalidate(): boolean {
+  const state = queryClient.getQueryState(queryKeys.session.current);
+  if (!state || state.isInvalidated) {
+    return true;
+  }
+  return Date.now() - state.dataUpdatedAt >= SESSION_STALE_TIME;
+}
+
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
   { path: "/setup", element: <Onboarding /> },
@@ -96,6 +139,16 @@ export const router = createBrowserRouter([
     path: "/",
     element: <App />,
     loader: guardLoader,
+    // The guard answers do not change on a navigation inside the
+    // layout while the cached session answer is still fresh: the
+    // session and the onboarding decision change only through
+    // login, logout and a config patch, which invalidate their
+    // keys themselves. Entering the layout branch runs the loader
+    // (a new route instance), so the guard still runs on every
+    // fresh entry; inside the branch it re-runs once the session
+    // answer goes stale (see guardShouldRevalidate), so a
+    // server-side expiry is caught on the next navigation.
+    shouldRevalidate: () => guardShouldRevalidate(),
     children: [
       { index: true, element: <Dashboard /> },
       { path: "focus", element: <Focus /> },

@@ -30,6 +30,10 @@ export const queryKeys = {
   },
   tasks: {
     all: ["tasks"] as const,
+    // The prefix of every list entry: the invalidation a write
+    // makes when it may have moved a row between pages. It does
+    // not touch the details or the tag vocabulary.
+    listPrefix: ["tasks", "list"] as const,
     list: (query: unknown) => ["tasks", "list", query] as const,
     detail: (uid: string) => ["tasks", "detail", uid] as const,
     // The tags in play (ADR-051). Their own key: the vocabulary is
@@ -39,6 +43,8 @@ export const queryKeys = {
   },
   projects: {
     all: ["projects"] as const,
+    // The prefix of every list entry, like the tasks'.
+    listPrefix: ["projects", "list"] as const,
     list: (query: unknown) => ["projects", "list", query] as const,
     detail: (uid: string) => ["projects", "detail", uid] as const,
     summary: (uid: string) => ["projects", "summary", uid] as const,
@@ -53,31 +59,48 @@ export const queryKeys = {
   },
   journals: {
     all: ["journals"] as const,
+    listPrefix: ["journals", "list"] as const,
     list: (query: unknown) => ["journals", "list", query] as const,
     detail: (uid: string) => ["journals", "detail", uid] as const,
+    periodPrefix: ["journals", "period"] as const,
     period: (type: string, date: string) => ["journals", "period", type, date] as const,
   },
   series: {
     all: ["recurrences"] as const,
+    listPrefix: ["recurrences", "list"] as const,
     list: (query: unknown) => ["recurrences", "list", query] as const,
     detail: (uid: string) => ["recurrences", "detail", uid] as const,
   },
   timeLog: {
     all: ["time-log"] as const,
+    listPrefix: ["time-log", "list"] as const,
     list: (query: unknown) => ["time-log", "list", query] as const,
     detail: (uid: string) => ["time-log", "detail", uid] as const,
     active: ["time-log", "active"] as const,
   },
   statistics: {
     all: ["statistics"] as const,
-    period: (period: string) => ["statistics", period] as const,
+    // The period, the anchors and the recent-session limit, so a
+    // week and a month are separate cache entries and a refetch of
+    // one never serves another. The limit is part of the key: the
+    // month tab's full list must not serve the default list.
+    window: (
+      period: string,
+      week: string | null,
+      month: string | null,
+      recentLimit: number | null = null,
+    ) => ["statistics", period, week, month, recentLimit] as const,
   },
   events: {
     all: ["events"] as const,
-    week: (start: string) => ["events", "week", start] as const,
+    // The full query string of the window: limit, offset, sort,
+    // q, start and end. A start-only key would serve one window's
+    // answer for another.
+    week: (params: string) => ["events", "week", params] as const,
   },
   contacts: {
     all: ["contacts"] as const,
+    listPrefix: ["contacts", "list"] as const,
     list: (query: unknown) => ["contacts", "list", query] as const,
     detail: (uid: string) => ["contacts", "detail", uid] as const,
   },

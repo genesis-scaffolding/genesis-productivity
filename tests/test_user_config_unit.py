@@ -11,6 +11,7 @@ configuration file's only writer.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -97,6 +98,8 @@ def test_the_document_carries_every_field(facade: SettingsFacade) -> None:
         "focus.music_play",
         "focus.background_other",
         "focus.music_other",
+        "quick_actions.items",
+        "session_types.items",
     ]
 
 
@@ -834,6 +837,250 @@ def test_a_stored_focus_duration_that_is_not_a_length_counts_as_unset(
     assert long_break is not None
     assert long_break.value == 15
     assert long_break.source is ConfigSource.DEFAULT
+
+
+# ---------------------------------------------------------------------------
+# The quick action list
+# ---------------------------------------------------------------------------
+
+
+def test_the_quick_action_list_defaults_to_the_apps_own_list(facade: SettingsFacade) -> None:
+    """An account that has said nothing keeps the app's own list."""
+    field = facade.user_config().field("quick_actions.items")
+    assert field is not None
+    assert field.type == "string"
+    assert field.value == ""
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.env_var is None
+    assert field.clearable is True
+
+
+def test_a_stored_quick_action_list_reports_the_yaml_layer(facade: SettingsFacade, config_path: Path) -> None:
+    config_path.write_text(yaml.safe_dump({"quick_actions": {"items": "add-task,work"}}))
+
+    field = facade.user_config().field("quick_actions.items")
+    assert field is not None
+    assert field.value == "add-task,work"
+    assert field.stored == "add-task,work"
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_quick_action_list_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    facade.patch_config({"quick_actions": {"items": "add-task,new-journal"}})
+    assert _raw(config_path)["quick_actions"]["items"] == "add-task,new-journal"
+
+    document = facade.patch_config({"quick_actions": {"items": None}})
+    assert "items" not in _raw(config_path)["quick_actions"]
+    field = document.field("quick_actions.items")
+    assert field is not None
+    # The cleared list falls back to the app's own list.
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_an_empty_quick_action_list_is_an_empty_selection(facade: SettingsFacade, config_path: Path) -> None:
+    """An empty list is a choice: no actions at all."""
+    document = facade.patch_config({"quick_actions": {"items": ""}})
+
+    field = document.field("quick_actions.items")
+    assert field is not None
+    assert field.value == ""
+    assert field.stored == ""
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_quick_action_list_that_is_too_long_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    too_long = ",".join(f"item-{index}" for index in range(8))
+    with pytest.raises(ConfigFieldError, match="at most 7 items"):
+        facade.patch_config({"quick_actions": {"items": too_long}})
+    assert "quick_actions" not in _raw(config_path)
+
+
+def test_a_quick_action_list_with_a_bad_item_is_rejected(facade: SettingsFacade) -> None:
+    for bad in ("add-task,,work", "add-task,work,", "add task", "Add-Task", "add.task", "session:work session:play"):
+        with pytest.raises(ConfigFieldError):
+            facade.patch_config({"quick_actions": {"items": bad}})
+
+
+def test_a_quick_action_token_with_a_colon_is_accepted(facade: SettingsFacade, config_path: Path) -> None:
+    """The token grammar: kind or kind:ref (ADR-057).
+
+    The colon is the one character the pattern widened by: the
+    backend checks the shape of the token, not its meaning.
+    """
+    facade.patch_config({"quick_actions": {"items": "task,journal:daily,session:work,session:custom-reading-books"}})
+    assert _raw(config_path)["quick_actions"]["items"] == (
+        "task,journal:daily,session:work,session:custom-reading-books"
+    )
+
+
+def test_a_quick_action_list_that_is_not_a_string_is_rejected(facade: SettingsFacade) -> None:
+    with pytest.raises(ConfigFieldError, match="must be a string"):
+        facade.patch_config({"quick_actions": {"items": ["add-task"]}})
+
+
+# ---------------------------------------------------------------------------
+# The session types (ADR-056)
+# ---------------------------------------------------------------------------
+
+
+def test_the_session_types_field_defaults_to_unset(facade: SettingsFacade) -> None:
+    """An account that has said nothing holds no types of its own."""
+    field = facade.user_config().field("session_types.items")
+    assert field is not None
+    assert field.type == "string"
+    assert field.value == ""
+    assert field.stored is None
+    assert field.source is ConfigSource.DEFAULT
+    assert field.env_var is None
+    assert field.clearable is True
+
+
+def test_a_valid_session_types_blob_is_stored_and_read_back(facade: SettingsFacade, config_path: Path) -> None:
+    item = {
+        "id": "custom-reading-books",
+        "label": "Reading books",
+        "mode": "countdown",
+        "duration_minutes": 30,
+        "category": "learning",
+        "icon": "book-open",
+    }
+    # The blob arrives with the spacing json.dumps uses; the file
+    # holds the canonical (compact) form.
+    blob = json.dumps([item])
+    canonical = json.dumps([item], separators=(",", ":"))
+    document = facade.patch_config({"session_types": {"items": blob}})
+
+    assert _raw(config_path)["session_types"]["items"] == canonical
+    field = document.field("session_types.items")
+    assert field is not None
+    assert json.loads(str(field.value)) == [item]
+    assert field.source is ConfigSource.YAML
+
+
+def test_an_empty_session_types_list_is_valid(facade: SettingsFacade) -> None:
+    """An empty list is a choice: no types of the account's own yet."""
+    document = facade.patch_config({"session_types": {"items": "[]"}})
+
+    field = document.field("session_types.items")
+    assert field is not None
+    assert field.value == "[]"
+    assert field.stored == "[]"
+    assert field.source is ConfigSource.YAML
+
+
+def test_a_session_types_blob_that_is_not_json_is_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    with pytest.raises(ConfigFieldError, match="JSON array"):
+        facade.patch_config({"session_types": {"items": "not json"}})
+    assert "session_types" not in _raw(config_path)
+
+
+def test_a_session_types_blob_that_is_not_a_list_is_rejected(facade: SettingsFacade) -> None:
+    with pytest.raises(ConfigFieldError, match="JSON array"):
+        facade.patch_config({"session_types": {"items": '{"id": "custom-reading"}'}})
+
+
+def test_a_session_type_with_a_bad_shape_is_rejected(facade: SettingsFacade) -> None:
+    """Every refusal the validator owns, one item at a time."""
+    base = {
+        "id": "custom-reading-books",
+        "label": "Reading books",
+        "mode": "countdown",
+        "duration_minutes": 30,
+        "category": "learning",
+        "icon": "book-open",
+    }
+    bad_items = [
+        # A missing required field.
+        {key: value for key, value in base.items() if key != "label"},
+        # A key outside the six.
+        {**base, "open_ended": False},
+        # A bad mode.
+        {**base, "mode": "timer"},
+        # A count-up carries no duration.
+        {**base, "mode": "countup"},
+        # A duration that is not a positive whole number of minutes.
+        {**base, "duration_minutes": 0},
+        {**base, "duration_minutes": 241},
+        {**base, "duration_minutes": "30"},
+        {**base, "duration_minutes": None},
+        # An unknown category.
+        {**base, "category": "cooking"},
+        # An id outside the shape.
+        {**base, "id": "Reading Books"},
+        # An id that is not the account's own.
+        {**base, "id": "work"},
+        # An icon name outside the shape.
+        {**base, "icon": "Book Open"},
+        # An empty label.
+        {**base, "label": "   "},
+        # A label that is too long.
+        {**base, "label": "x" * 65},
+        # An item that is not an object.
+        "custom-reading-books",
+    ]
+    for item in bad_items:
+        blob = json.dumps([item])
+        with pytest.raises(ConfigFieldError):
+            facade.patch_config({"session_types": {"items": blob}})
+
+
+def test_session_types_with_duplicate_ids_are_rejected(facade: SettingsFacade) -> None:
+    item = {
+        "id": "custom-reading-books",
+        "label": "Reading books",
+        "mode": "countdown",
+        "duration_minutes": 30,
+        "category": "learning",
+        "icon": "book-open",
+    }
+    blob = json.dumps([item, item])
+    with pytest.raises(ConfigFieldError, match="duplicate ids"):
+        facade.patch_config({"session_types": {"items": blob}})
+
+
+def test_more_than_twenty_session_types_are_rejected(facade: SettingsFacade, config_path: Path) -> None:
+    items = [
+        {
+            "id": f"custom-type-{index}",
+            "label": f"Type {index}",
+            "mode": "countdown",
+            "duration_minutes": 10,
+            "category": "personal",
+            "icon": "timer",
+        }
+        for index in range(21)
+    ]
+    with pytest.raises(ConfigFieldError, match="at most 20 types"):
+        facade.patch_config({"session_types": {"items": json.dumps(items)}})
+    assert "session_types" not in _raw(config_path)
+
+
+def test_a_session_types_field_is_set_and_cleared(facade: SettingsFacade, config_path: Path) -> None:
+    item = {
+        "id": "custom-speaking",
+        "label": "Speaking",
+        "mode": "countup",
+        "duration_minutes": None,
+        "category": "personal",
+        "icon": "mic",
+    }
+    canonical = json.dumps([item], separators=(",", ":"))
+    facade.patch_config({"session_types": {"items": json.dumps([item])}})
+    assert _raw(config_path)["session_types"]["items"] == canonical
+
+    document = facade.patch_config({"session_types": {"items": None}})
+    assert "items" not in _raw(config_path)["session_types"]
+    field = document.field("session_types.items")
+    assert field is not None
+    assert field.value == ""
+    assert field.source is ConfigSource.DEFAULT
+
+
+def test_a_session_types_field_that_is_not_a_string_is_rejected(facade: SettingsFacade) -> None:
+    with pytest.raises(ConfigFieldError, match="must be a string"):
+        facade.patch_config({"session_types": {"items": [{"id": "custom-reading"}]}})
 
 
 # ---------------------------------------------------------------------------

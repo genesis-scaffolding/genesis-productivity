@@ -1,4 +1,5 @@
 import { useHealth } from "@/api/queries";
+import { LG_UP, useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { FocusClock, StartFocusButton } from "./FocusClock";
 import { StatusBadge } from "./StatusBadge";
@@ -18,7 +19,11 @@ import { AddTaskButton } from "./tasks/AddTaskButton";
  * carry the rest.
  */
 export function TopBar() {
-  const health = useHealth();
+  // The header is `lg:flex` only: below `lg` it is CSS-hidden and
+  // the badge never renders, so the health poll is gated on the
+  // viewport that shows it.
+  const isDesktop = useMediaQuery(LG_UP);
+  const health = useHealth(isDesktop);
 
   const tone = health.isError ? "danger" : health.isPending ? "neutral" : "success";
   const label = health.isError ? "API unreachable" : health.isPending ? "Checking API" : health.data?.status ?? "unknown";

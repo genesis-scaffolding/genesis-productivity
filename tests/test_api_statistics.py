@@ -351,3 +351,130 @@ def test_statistics_recent_sessions_carry_their_category(
     recent = resp.json()["recent"]
     assert len(recent) == 1
     assert recent[0]["category"] == "workout"
+
+
+# ---------------------------------------------------------------------------
+# The window block and the anchors
+# ---------------------------------------------------------------------------
+
+
+def _monday_of(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def test_statistics_scorecard_has_the_now_part_and_the_window(api_server: TestClient) -> None:
+    token = _login(api_server)
+    resp = api_server.get("/api/v1/productivity/statistics", headers=_auth(token))
+    assert resp.status_code == 200, resp.text
+    scorecard = resp.json()["scorecard"]
+    assert set(scorecard) == {"as_of", "day", "current_week", "rolling", "sleep_nights", "window"}
+    assert len(scorecard["sleep_nights"]) == 7
+    window = scorecard["window"]
+    assert window["kind"] == "week"
+    assert window["start"] == _monday_of(date.today()).isoformat()
+    assert window["end"] == (_monday_of(date.today()) + timedelta(days=6)).isoformat()
+    assert len(window["days"]) == 7
+    assert len(window["nights"]) == 7
+    assert len(window["buckets"]) == 7
+    assert window["buckets"][0]["hour"] is None
+    assert "cycle_time" in window and "minutes_by_category" in window
+    assert "month" not in scorecard and "life_balance" not in scorecard
+
+
+def test_statistics_week_anchor_moves_to_its_monday(api_server: TestClient) -> None:
+    token = _login(api_server)
+    monday = _monday_of(date.today())
+    resp = api_server.get(
+        f"/api/v1/productivity/statistics?period=this-week&week={monday + timedelta(days=3)}",
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    window = resp.json()["scorecard"]["window"]
+    assert window["start"] == monday.isoformat()
+    assert window["end"] == (monday + timedelta(days=6)).isoformat()
+    # The rollup follows the anchored week too.
+    assert resp.json()["daily"][0]["day"] == monday.isoformat()
+
+
+def test_statistics_month_anchor_is_the_calendar_month(api_server: TestClient) -> None:
+    token = _login(api_server)
+    resp = api_server.get(
+        "/api/v1/productivity/statistics?period=this-month&month=2026-12",
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    window = resp.json()["scorecard"]["window"]
+    assert window["kind"] == "month"
+    assert window["start"] == "2026-12-01"
+    assert window["end"] == "2026-12-31"
+    assert len(window["days"]) == 31
+    assert len(window["buckets"]) == 31
+
+
+def test_statistics_rejects_a_malformed_month_anchor(api_server: TestClient) -> None:
+    token = _login(api_server)
+    for month in ("2026-13", "December", "2026/12"):
+        resp = api_server.get(
+            f"/api/v1/productivity/statistics?period=this-month&month={month}",
+            headers=_auth(token),
+        )
+        assert resp.status_code == 422, (month, resp.text)
+
+
+def test_statistics_today_window_has_24_hourly_buckets(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    client, mock = api_server_with_mock
+    token = _login(client)
+    today = date.today()
+    _seed_session(
+        mock,
+        label="Morning work",
+        start=datetime.combine(today, time(10, 0), tzinfo=UTC),
+        duration_minutes=90,
+        category=TimeLogCategory.WORK,
+    )
+    resp = client.get("/api/v1/productivity/statistics?period=today", headers=_auth(token))
+    assert resp.status_code == 200, resp.text
+    window = resp.json()["scorecard"]["window"]
+    assert window["kind"] == "day"
+    assert len(window["buckets"]) == 24
+    assert [bucket["hour"] for bucket in window["buckets"]] == list(range(24))
+    assert window["buckets"][10]["minutes_by_category"]["work"] == 60.0
+    assert window["buckets"][11]["minutes_by_category"]["work"] == 30.0
+    assert window["buckets"][9]["minutes_by_category"]["work"] == 0.0
+
+
+def test_statistics_window_days_carry_the_achievement_levels(
+    api_server_with_mock: tuple[TestClient, MockCalDAVFacade],
+) -> None:
+    client, mock = api_server_with_mock
+    token = _login(client)
+    monday = _monday_of(date.today())
+    _seed_session(
+        mock,
+        label="Deep work",
+        start=datetime.combine(monday, time(9, 0), tzinfo=UTC),
+        duration_minutes=120,
+        category=TimeLogCategory.WORK,
+    )
+    _seed_session(
+        mock,
+        label="Gym",
+        start=datetime.combine(monday, time(18, 0), tzinfo=UTC),
+        duration_minutes=30,
+        category=TimeLogCategory.WORKOUT,
+    )
+    resp = client.get(
+        f"/api/v1/productivity/statistics?period=this-week&week={monday}",
+        headers=_auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    days = resp.json()["scorecard"]["window"]["days"]
+    assert days[0]["day"] == monday.isoformat()
+    assert days[0]["work_minutes"] == 120.0
+    assert days[0]["work_level"] == "floor"
+    assert days[0]["workout_level"] == "met"
+    assert days[0]["learning_level"] == "none"
+    assert days[0]["sleep_level"] == "short"
+    assert days[1]["work_level"] == "missed"

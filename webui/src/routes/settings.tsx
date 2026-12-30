@@ -1,5 +1,4 @@
 import { LogOut, Monitor, Moon, Sun } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
@@ -10,12 +9,14 @@ import { ConfigField } from "@/components/ConfigField";
 import { NotificationPermissions } from "@/components/NotificationPermissions";
 import { PageHeader } from "@/components/PageHeader";
 import { GROUP_ROW, SettingsGroup } from "@/components/settings/SettingsGroup";
+import { QuickActionsTab } from "@/components/settings/QuickActionsTab";
+import { SessionTypesGroup } from "@/components/settings/SessionTypesGroup";
 import { Button } from "@/components/ui/button";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabStrip } from "@/components/TabStrip";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LG_UP, useMediaQuery } from "@/hooks/use-media-query";
-import { cn } from "@/lib/utils";
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_TABS,
@@ -61,6 +62,8 @@ type Group =
   | { kind: "appearance"; title: string; description: string }
   | { kind: "account"; title: string }
   | { kind: "browser"; title: string }
+  | { kind: "quick-actions"; title: string }
+  | { kind: "session-types"; title: string }
   | { kind: "setup"; title: string; description: string }
   | {
       kind: "fields";
@@ -127,6 +130,10 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
       keys: FOCUS_DURATION_KEYS,
     },
     {
+      kind: "session-types",
+      title: "Session types",
+    },
+    {
       kind: "fields",
       title: "Default background",
       description:
@@ -168,6 +175,12 @@ const GROUPS: Record<SettingsTabId, Group[]> = {
       title: "Recurring tasks",
       description: "How many future occurrences of a recurring task are kept.",
       section: "recurrence",
+    },
+  ],
+  "quick-actions": [
+    {
+      kind: "quick-actions",
+      title: "Quick actions",
     },
   ],
   setup: [
@@ -212,7 +225,6 @@ export function Settings() {
 
   const tab = settingsTabFromValue(searchParams.get("tab"));
   const isDesktop = useMediaQuery(LG_UP);
-  const stripRef = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
   const session = useSession();
   const logout = useLogout();
@@ -223,35 +235,6 @@ export function Settings() {
     else params.set("tab", next);
     setSearchParams(params);
   }
-
-  // The strip scrolls sideways on a phone, so the tab the reader is
-  // on has to be in view when the page opens. The strip is measured,
-  // not assumed: the labels are wider once the font has loaded, and
-  // the window may be resized under the page.
-  useEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const list = strip.querySelector<HTMLElement>('[data-slot="tabs-list"]');
-
-    function centerActive() {
-      const active = strip?.querySelector<HTMLElement>('[data-state="active"]');
-      if (!active || !strip) return;
-      const stripBox = strip.getBoundingClientRect();
-      const activeBox = active.getBoundingClientRect();
-      const delta = activeBox.left - stripBox.left - (stripBox.width - activeBox.width) / 2;
-      if (Math.abs(delta) < 1) return;
-      strip.scrollBy({ left: delta });
-    }
-
-    centerActive();
-    // jsdom has no ResizeObserver, and a browser without one does not
-    // need the strip to follow the window.
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(centerActive);
-    observer.observe(strip);
-    if (list) observer.observe(list);
-    return () => observer.disconnect();
-  }, [tab]);
 
   const fields = config.data?.fields ?? [];
 
@@ -302,6 +285,20 @@ export function Settings() {
         // the configuration document: the permission is the
         // browser's, not the server's.
         return <NotificationPermissions key={group.title} />;
+
+      case "quick-actions":
+        // The quick action list of the phone's tray (ADR-055). It is
+        // a list of choices with a cap and an order, so it is not a
+        // row with a Save button: the tab draws the list itself, the
+        // way the data tab draws the backup tools.
+        return <QuickActionsTab key={group.title} />;
+
+      case "session-types":
+        // The session types are their own model (ADR-056): the
+        // definitions live in their own section of the document, and
+        // the section draws the two tables and the add control
+        // itself, the way the quick actions tab draws its list.
+        return <SessionTypesGroup key={group.title} />;
 
       case "account":
         return (
@@ -409,25 +406,7 @@ export function Settings() {
         orientation={isDesktop ? "vertical" : "horizontal"}
         className={isDesktop ? "items-start gap-6" : "flex-col gap-4"}
       >
-        <div
-          ref={stripRef}
-          className={isDesktop ? "sticky top-0 z-10 shrink-0" : "overflow-x-auto"}
-        >
-          <TabsList className={isDesktop ? "flex-col items-stretch gap-1" : "w-max gap-1"}>
-            {SETTINGS_TABS.map((entry) => (
-              <TabsTrigger
-                key={entry.id}
-                value={entry.id}
-                className={cn(
-                  "h-auto flex-none px-3 py-2 text-body text-ink-muted",
-                  isDesktop ? "w-full justify-start" : "shrink-0",
-                )}
-              >
-                {entry.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabStrip tabs={SETTINGS_TABS} value={tab} orientation={isDesktop ? "vertical" : "horizontal"} />
 
         {SETTINGS_TABS.map((entry) => (
           <TabsContent key={entry.id} value={entry.id} className="space-y-6">

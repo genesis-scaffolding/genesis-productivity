@@ -18,7 +18,8 @@ from datetime import date, timedelta
 import pytest
 
 from genesis.category.enums import TimeLogCategory
-from genesis.stats.scorecard import compute_scorecard
+from genesis.stats.facade import Period, window_for
+from genesis.stats.scorecard import compute_scorecard, compute_window
 from genesis.stats.store import DayRow
 
 #: A fixed reference day: a Friday, so the work week has all five work days.
@@ -134,15 +135,15 @@ def test_week_floor_days_and_active_days() -> None:
     rows[TODAY - timedelta(days=3)] = _row(TODAY - timedelta(days=3), minutes=100)
     rows[TODAY] = _row(TODAY, minutes=100)
     sc = compute_scorecard(rows, today=TODAY)
-    assert sc.week.active_days == 3
-    assert sc.week.floor_days == 3
+    assert sc.current_week.active_days == 3
+    assert sc.current_week.floor_days == 3
     # 300 work minutes over the week.
-    assert sc.week.work_minutes == 300.0
+    assert sc.current_week.work_minutes == 300.0
     # Work minutes are summed over the five work days, so 300/5 = 60/day.
-    assert sc.week.work_minutes_per_work_day == 60.0
-    assert sc.week.work_level == "missed"  # 300 < the 500 weekly floor
-    assert sc.week.active_days_level == "partial"
-    assert sc.week.floor_days_level == "partial"
+    assert sc.current_week.work_minutes_per_work_day == 60.0
+    assert sc.current_week.work_level == "missed"  # 300 < the 500 weekly floor
+    assert sc.current_week.active_days_level == "partial"
+    assert sc.current_week.floor_days_level == "partial"
 
 
 def test_week_workoverwork_uses_per_work_day_normalisation() -> None:
@@ -157,8 +158,8 @@ def test_week_workoverwork_uses_per_work_day_normalisation() -> None:
     prev[prev_start] = _row(prev_start, minutes=600)
     rows = {**cur, **prev}
     sc = compute_scorecard(rows, today=TODAY)
-    assert sc.week.work_minutes_per_work_day == 60.0
-    assert sc.week.week_over_week_delta == pytest.approx(-60.0)
+    assert sc.current_week.work_minutes_per_work_day == 60.0
+    assert sc.current_week.week_over_week_delta == pytest.approx(-60.0)
 
 
 def test_week_late_start_days_count_work_days_after_eight() -> None:
@@ -178,20 +179,20 @@ def test_week_late_start_days_count_work_days_after_eight() -> None:
         first_work_session_start="08:00",
     )
     sc = compute_scorecard(rows, today=TODAY)
-    assert sc.week.late_start_days == 1
+    assert sc.current_week.late_start_days == 1
     # The average spans both work days with a session: Friday lag 60, Thursday
     # lag 0 -> 30.
-    assert sc.week.avg_start_lag_minutes == pytest.approx(30.0)
+    assert sc.current_week.avg_start_lag_minutes == pytest.approx(30.0)
 
 
 # ---------------------------------------------------------------------------
-# Month readings
+# The window readings: a day, a week, a month
 # ---------------------------------------------------------------------------
 
 
-def test_month_normalises_by_work_days() -> None:
-    # A full month where every work day logged 100 minutes: per-work-day is
-    # 100 (a "floor" day), regardless of how many work days the month has.
+def test_window_month_normalises_by_work_days() -> None:
+    # A month where every work day logged 100 minutes: per-work-day is 100
+    # (a "floor" day), regardless of how many work days the month has.
     first = TODAY.replace(day=1)
     rows = {}
     cursor = first
@@ -199,33 +200,121 @@ def test_month_normalises_by_work_days() -> None:
         if cursor.weekday() < 5:
             rows[cursor] = _row(cursor, minutes=100)
         cursor += timedelta(days=1)
-    sc = compute_scorecard(rows, today=TODAY)
+    window = compute_window(rows, window_for(Period.THIS_MONTH, TODAY), today=TODAY)
     # 9 work days in 1st-11th Dec 2026 (Mon-Fri; Dec 5-6 are the weekend).
-    work_days = sum(1 for d in rows)
-    assert work_days == 9
-    assert sc.month.work_minutes == pytest.approx(900.0)
-    assert sc.month.work_minutes_per_work_day == pytest.approx(100.0)
-    assert sc.month.work_level == "floor"
-    assert sc.month.floor_days == 9
+    assert len(rows) == 9
+    assert window.work_minutes == pytest.approx(900.0)
+    assert window.work_minutes_per_work_day == pytest.approx(100.0)
+    assert window.work_level == "floor"
+    assert window.floor_days == 9
+    # The days list every calendar day of the month, work days or not.
+    assert len(window.days) == 31
+    assert window.days[0].day == date(2026, 12, 1)
+    assert window.days[-1].day == date(2026, 12, 31)
 
 
-def test_month_family_floor() -> None:
+def test_window_month_family_floor_is_120() -> None:
     # 120 family minutes over the month meets the floor; 60 does not.
-    row = _row(TODAY, minutes=0, cat=TimeLogCategory.FAMILY)
     row = DayRow(
         day=TODAY,
         minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 120 * 60.0},
     )
-    sc = compute_scorecard(_single(row), today=TODAY)
-    assert sc.month.family_minutes == pytest.approx(120.0)
-    assert sc.month.family_level == "met"
+    window = compute_window(_single(row), window_for(Period.THIS_MONTH, TODAY))
+    assert window.family_minutes == pytest.approx(120.0)
+    assert window.family_level == "met"
 
     row2 = DayRow(
         day=TODAY,
         minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 60 * 60.0},
     )
-    sc2 = compute_scorecard(_single(row2), today=TODAY)
-    assert sc2.month.family_level == "missed"
+    assert compute_window(_single(row2), window_for(Period.THIS_MONTH, TODAY)).family_level == "missed"
+
+
+def test_window_week_family_floor_scales_by_length() -> None:
+    # A week floor is the month's 120 scaled by 7 / 30: 28 minutes.
+    row = DayRow(
+        day=TODAY,
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 28 * 60.0},
+    )
+    assert compute_window(_single(row), window_for(Period.THIS_WEEK, TODAY)).family_level == "met"
+    row2 = DayRow(
+        day=TODAY,
+        minutes_by_category=dict.fromkeys(TimeLogCategory, 0.0) | {TimeLogCategory.FAMILY: 27 * 60.0},
+    )
+    assert compute_window(_single(row2), window_for(Period.THIS_WEEK, TODAY)).family_level == "missed"
+
+
+def test_window_week_keeps_the_weekend_on_the_chart_but_not_in_the_readings() -> None:
+    # Saturday and Sunday work minutes appear in the days list (the chart
+    # shows them) but not in the week's work minutes (D3).
+    rows = _range_rows(TODAY - timedelta(days=4), TODAY + timedelta(days=2), minutes=0)
+    rows[TODAY] = _row(TODAY, minutes=100)  # Friday
+    rows[TODAY + timedelta(days=1)] = _row(TODAY + timedelta(days=1), minutes=300)  # Saturday
+    rows[TODAY + timedelta(days=2)] = _row(TODAY + timedelta(days=2), minutes=300)  # Sunday
+    window = compute_window(rows, window_for(Period.THIS_WEEK, TODAY))
+    assert window.work_minutes == pytest.approx(100.0)
+    assert window.work_minutes_per_work_day == pytest.approx(20.0)
+    assert len(window.days) == 7
+    assert window.days[-1].work_minutes == pytest.approx(300.0)
+    assert window.days[-1].work_level == "good"
+    assert len(window.nights) == 7
+
+
+def test_window_week_delta_is_per_work_day_against_the_previous_week() -> None:
+    # This week: 300 work minutes over 5 work days (60/day). The previous
+    # week: 600 (120/day). The delta is -60, not the raw -300.
+    cur = _range_rows(TODAY - timedelta(days=4), TODAY)
+    cur[TODAY - timedelta(days=4)] = _row(TODAY - timedelta(days=4), minutes=300)
+    prev_start = TODAY - timedelta(days=11)
+    prev = _range_rows(prev_start, prev_start + timedelta(days=6))
+    prev[prev_start] = _row(prev_start, minutes=600)
+    window = compute_window({**cur, **prev}, window_for(Period.THIS_WEEK, TODAY))
+    assert window.work_minutes_per_work_day == 60.0
+    assert window.delta_minutes == pytest.approx(-60.0)
+
+
+def test_window_day_readings_and_per_day_levels() -> None:
+    mbc = dict.fromkeys(TimeLogCategory, 0.0) | {
+        TimeLogCategory.WORK: 250 * 60.0,
+        TimeLogCategory.SLEEP: 460 * 60.0,
+        TimeLogCategory.WORKOUT: 30 * 60.0,
+        TimeLogCategory.LEARNING: 20 * 60.0,
+        TimeLogCategory.FAMILY: 10 * 60.0,
+    }
+    row = DayRow(day=TODAY, minutes_by_category=mbc, tasks_completed=3)
+    window = compute_window(_single(row), window_for(Period.TODAY, TODAY))
+    assert window.kind == "day"
+    assert window.work_minutes == pytest.approx(250.0)
+    assert window.work_level == "floor"
+    assert window.tasks_completed == 3
+    assert window.tasks_completed_level == "good"
+    day = window.days[0]
+    assert day.work_level == "floor"
+    assert day.sleep_level == "good"
+    assert day.workout_level == "met"
+    assert day.learning_level == "met"
+    assert day.family_minutes == pytest.approx(10.0)
+    assert day.tasks_level == "good"
+    assert window.minutes_by_category["work"] == pytest.approx(250.0)
+    assert window.work_minutes_total == pytest.approx(250.0)
+    assert window.non_work_minutes_total == pytest.approx(520.0)
+    assert window.work_to_life_ratio == pytest.approx(250.0 / 520.0, abs=0.01)
+    # The default buckets are one per day, from the day rows.
+    assert len(window.buckets) == 1
+    assert window.buckets[0].hour is None
+    assert window.buckets[0].minutes_by_category["work"] == pytest.approx(250.0)
+
+
+def test_window_day_levels_are_none_when_nothing_is_logged() -> None:
+    window = compute_window({}, window_for(Period.TODAY, TODAY))
+    day = window.days[0]
+    assert day.work_level == "missed"
+    assert day.sleep_level == "short"
+    assert day.workout_level == "none"
+    assert day.learning_level == "none"
+    assert day.tasks_level == "none"
+    assert window.work_minutes == 0.0
+    assert window.family_level == "missed"
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +386,7 @@ def test_rolling_7_uses_the_trailing_seven_days() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Cycle time over the trailing 30 days
+# Cycle time and the composition over a window
 # ---------------------------------------------------------------------------
 
 
@@ -309,52 +398,56 @@ def _cycle_row(day: date, completed: int, cycles: list[int]) -> DayRow:
     )
 
 
-def test_cycle_time_median_and_p85() -> None:
-    # Two completions over the trailing 30: 60s and 300s.
+def test_window_cycle_time_median_and_p85() -> None:
+    # Two completions over the window: 60s and 300s.
     rows = {
         TODAY - timedelta(days=1): _cycle_row(TODAY - timedelta(days=1), 1, [60]),
         TODAY: _cycle_row(TODAY, 1, [300]),
     }
-    sc = compute_scorecard(rows, today=TODAY)
-    assert sc.cycle_time.completed == 2
-    assert sc.cycle_time.median_minutes == pytest.approx(3.0)  # median of [60,300] = 180s
+    window = compute_window(rows, window_for(Period.THIS_MONTH, TODAY))
+    assert window.cycle_time.completed == 2
+    assert window.cycle_time.median_minutes == pytest.approx(3.0)  # median of [60,300] = 180s
     # p85 of [60,300] at rank 0.85 -> 60 + (300-60)*0.85 = 264s -> 4.4 min.
-    assert sc.cycle_time.p85_minutes == pytest.approx(4.4)
-    assert sc.cycle_time.level == "fast"
+    assert window.cycle_time.p85_minutes == pytest.approx(4.4)
+    assert window.cycle_time.level == "fast"
 
 
-def test_cycle_time_level_slow_when_median_exceeds_seven_days() -> None:
+def test_window_cycle_time_level_slow_when_median_exceeds_seven_days() -> None:
     # One completion 5 days after creation, and one 20 days after: the median
     # is 12.5 days > 7 -> "slow". 12.5 days = 18000 minutes.
     rows = {TODAY: _cycle_row(TODAY, 2, [5 * 86400, 20 * 86400])}
-    sc = compute_scorecard(rows, today=TODAY)
-    assert sc.cycle_time.median_minutes == pytest.approx(12.5 * 1440.0)
-    assert sc.cycle_time.level == "slow"
+    window = compute_window(rows, window_for(Period.THIS_MONTH, TODAY))
+    assert window.cycle_time.median_minutes == pytest.approx(12.5 * 1440.0)
+    assert window.cycle_time.level == "slow"
 
 
-def test_cycle_time_empty_when_no_completions() -> None:
+def test_window_cycle_time_empty_when_no_completions() -> None:
     rows = _range_rows(TODAY - timedelta(days=29), TODAY)
-    sc = compute_scorecard(rows, today=TODAY)
-    assert sc.cycle_time.completed == 0
-    assert sc.cycle_time.median_minutes == 0.0
-    assert sc.cycle_time.p85_minutes == 0.0
+    window = compute_window(rows, window_for(Period.THIS_MONTH, TODAY))
+    assert window.cycle_time.completed == 0
+    assert window.cycle_time.median_minutes == 0.0
+    assert window.cycle_time.p85_minutes == 0.0
 
 
-# ---------------------------------------------------------------------------
-# Life balance and the zero-day rule
-# ---------------------------------------------------------------------------
-
-
-def test_life_balance_ratio_is_work_over_non_work() -> None:
-    # 50 work minutes and 50 play minutes over the trailing 30: ratio 1.0.
+def test_window_composition_ratio_is_work_over_non_work() -> None:
+    # 50 work minutes and 50 play minutes over the window: ratio 1.0.
     work = _row(TODAY, minutes=50, cat=TimeLogCategory.WORK)
     mbc = dict(work.minutes_by_category)
     mbc[TimeLogCategory.PLAY] = 50 * 60.0
     rows = _single(DayRow(day=TODAY, minutes_by_category=mbc))
-    sc = compute_scorecard(rows, today=TODAY)
-    assert sc.life_balance.work_minutes == pytest.approx(50.0)
-    assert sc.life_balance.non_work_minutes == pytest.approx(50.0)
-    assert sc.life_balance.work_to_life_ratio == pytest.approx(1.0)
+    window = compute_window(rows, window_for(Period.TODAY, TODAY))
+    assert window.work_minutes_total == pytest.approx(50.0)
+    assert window.non_work_minutes_total == pytest.approx(50.0)
+    assert window.work_to_life_ratio == pytest.approx(1.0)
+
+
+def test_window_before_any_activity_is_empty_not_an_error() -> None:
+    # A month with no rows at all: zero readings, not an error.
+    window = compute_window({}, window_for(Period.THIS_MONTH, date(2020, 1, 15)))
+    assert window.work_minutes == 0.0
+    assert len(window.days) == 31
+    assert all(day.work_level == "missed" for day in window.days)
+    assert window.cycle_time.completed == 0
 
 
 def test_a_missing_day_reads_as_zero_not_an_error() -> None:

@@ -1092,22 +1092,6 @@ class ScorecardWeekOut(BaseModel):
     week_over_week_delta: float
 
 
-class ScorecardMonthOut(BaseModel):
-    work_minutes: float
-    work_level: str
-    work_minutes_per_work_day: float
-    active_days: int
-    floor_days: int
-    gym_days: int
-    learning_days: int
-    late_start_days: int
-    median_start_lag_minutes: float
-    tasks_completed: int
-    month_over_month_delta: float
-    family_minutes: float
-    family_level: str
-
-
 class ScorecardRollingOut(BaseModel):
     streak: int
     rolling_7_mean: float
@@ -1122,33 +1106,71 @@ class ScorecardCycleOut(BaseModel):
     level: str
 
 
-class ScorecardLifeBalanceOut(BaseModel):
-    work_minutes: float
-    non_work_minutes: float
-    work_to_life_ratio: float
-
-
-class ScorecardWeekDayOut(BaseModel):
-    day: date
-    work_minutes: float
-
-
 class ScorecardSleepNightOut(BaseModel):
     night: date
     minutes: float
 
 
+class ScorecardWindowDayOut(BaseModel):
+    day: date
+    work_minutes: float
+    work_level: str
+    sleep_minutes: float
+    sleep_level: str
+    workout_minutes: float
+    workout_level: str
+    learning_minutes: float
+    learning_level: str
+    family_minutes: float
+    tasks_completed: int
+    tasks_level: str
+
+
+class ScorecardBucketOut(BaseModel):
+    day: date
+    hour: int | None = None
+    minutes_by_category: dict[str, float]
+
+
+class ScorecardWindowOut(BaseModel):
+    kind: str
+    start: date
+    end: date
+    work_minutes: float
+    work_level: str
+    work_minutes_per_work_day: float
+    active_days: int
+    active_days_level: str
+    floor_days: int
+    floor_days_level: str
+    gym_days: int
+    gym_days_level: str
+    learning_days: int
+    learning_days_level: str
+    late_start_days: int
+    median_start_lag_minutes: float
+    tasks_completed: int
+    tasks_completed_level: str
+    family_minutes: float
+    family_level: str
+    delta_minutes: float
+    minutes_by_category: dict[str, float]
+    work_minutes_total: float
+    non_work_minutes_total: float
+    work_to_life_ratio: float
+    cycle_time: ScorecardCycleOut
+    days: list[ScorecardWindowDayOut]
+    nights: list[ScorecardSleepNightOut]
+    buckets: list[ScorecardBucketOut]
+
+
 class ScorecardOut(BaseModel):
     as_of: date
     day: ScorecardDayOut
-    week: ScorecardWeekOut
-    month: ScorecardMonthOut
+    current_week: ScorecardWeekOut
     rolling: ScorecardRollingOut
-    cycle_time: ScorecardCycleOut
-    life_balance: ScorecardLifeBalanceOut
-    minutes_by_category: dict[str, float]
-    week_days: list[ScorecardWeekDayOut]
     sleep_nights: list[ScorecardSleepNightOut]
+    window: ScorecardWindowOut
 
 
 class StatisticsOut(BaseModel):
@@ -1615,3 +1637,5 @@ class UserConfigPatch(BaseModel):
     game: dict[str, Any] | None = None
     onboarding: dict[str, Any] | None = None
     focus: dict[str, Any] | None = None
+    quick_actions: dict[str, Any] | None = None
+    session_types: dict[str, Any] | None = None

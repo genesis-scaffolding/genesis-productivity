@@ -1549,3 +1549,706 @@ class TestActivityEventOrdering:
         assert event.occurred_at > event.created
         # The saved component carries the moment at full precision.
         assert str(saved[0]["x-occurred-at"]).startswith(event.occurred_at.strftime("%Y-%m-%dT%H:%M:%S"))
+
+
+# =============================================================================
+# Etag-keyed listing cache (round 2)
+# =============================================================================
+
+
+class _EtagCalendar:
+    """A calendar stub that answers get_properties with a mutable etag."""
+
+    def __init__(self, etag: str, components: list) -> None:
+        self.etag = etag
+        self.components = components
+        self.search_calls = 0
+
+    def get_properties(self, props):
+        return {"{DAV:}getetag": self.etag}
+
+    def searcher(self, **kwargs):
+        searcher = MagicMock()
+        searcher.add_property_filter = MagicMock()
+
+        def _search():
+            self.search_calls += 1
+            objs = []
+            for comp in self.components:
+                obj = MagicMock()
+                type(obj).icalendar_component = PropertyMock(return_value=comp)
+                objs.append(obj)
+            return objs
+
+        searcher.search = _search
+        return searcher
+
+
+class _FakeResponse:
+    def __init__(self, status: int, raw: str = "") -> None:
+        self.status = status
+        self.raw = raw
+
+
+class _FakePropfindResult:
+    def __init__(self, href: str, etag: str | None) -> None:
+        self.href = href
+        self.properties = {"{DAV:}getetag": etag} if etag else {}
+
+
+class _FakePropfindResponse:
+    def __init__(self, results: list) -> None:
+        self._results = results
+
+    def parse_propfind(self) -> list:
+        return self._results
+
+
+class _PerItemCalendar:
+    """A calendar stub with a mutable collection etag and per-item etags.
+
+    ``get_properties`` answers the depth-0 probe from ``self.etag`` and
+    the depth-1 probe from ``self.etags`` (uid -> etag), exactly like
+    Radicale. ``client.request`` serves one direct href GET per item.
+    """
+
+    def __init__(self, etag: str, components: list) -> None:
+        self.etag = etag
+        self.components = components
+        self.etags = {str(comp.get("uid")): '"e1"' for comp in components}
+        self.search_calls = 0
+        self.get_calls = 0
+        self.depth1_calls = 0
+        self.depth1_broken = False
+        self.url = "http://127.0.0.1:5240/user/tasks/"
+        self.client = self
+
+    def get_properties(self, props, depth=0, parse_response_xml=True):
+        if depth == 1:
+            self.depth1_calls += 1
+            if self.depth1_broken:
+                raise RuntimeError("depth-1 unavailable")
+            # parse_propfind normalises hrefs to path-only form, as
+            # the real library does.
+            results = [
+                _FakePropfindResult("/user/tasks/", self.etag),
+                *[
+                    _FakePropfindResult(f"/user/tasks/{uid}.ics", self.etags[uid])
+                    for uid in self.etags
+                    if any(str(comp.get("uid")) == uid for comp in self.components)
+                ],
+            ]
+            return _FakePropfindResponse(results)
+        return {"{DAV:}getetag": self.etag}
+
+    def request(self, href, method="GET", *args, **kwargs):
+        self.get_calls += 1
+        uid = href.rsplit("/", 1)[-1].removesuffix(".ics")
+        for comp in self.components:
+            if str(comp.get("uid")) == uid:
+                from icalendar import Calendar
+
+                cal = Calendar()
+                cal.add_component(comp)
+                return _FakeResponse(200, cal.to_ical().decode())
+        return _FakeResponse(404)
+
+    def searcher(self, **kwargs):
+        searcher = MagicMock()
+        searcher.add_property_filter = MagicMock()
+
+        def _search():
+            self.search_calls += 1
+            objs = []
+            for comp in self.components:
+                obj = MagicMock()
+                type(obj).icalendar_component = PropertyMock(return_value=comp)
+                # The seed closure keys on str(obj.url); the real
+                # library hands back absolute URLs under the
+                # collection URL, exactly as the depth-1 probe
+                # resolves them.
+                obj.url = f"http://127.0.0.1:5240/user/tasks/{str(comp.get('uid'))}.ics"
+                objs.append(obj)
+            return objs
+
+        searcher.search = _search
+        return searcher
+
+
+def _todo(uid: str, summary: str) -> Component:
+    from icalendar import Todo
+
+    todo = Todo()
+    todo.add("uid", uid)
+    todo.add("summary", summary)
+    todo.add("status", "needs-action")
+    return todo
+
+
+def _vevent(uid: str) -> Component:
+    from icalendar import Event
+
+    ev = Event()
+    ev.add("uid", uid)
+    ev.add("dtstart", datetime(2026, 9, 7, 9, 0, tzinfo=UTC))
+    ev.add("x-stat-id", "discipline")
+    ev.add("x-delta", 10)
+    ev.add("x-kind", "gain")
+    ev.add("x-idempotency-key", "")
+    return ev
+
+
+def _project_todo(
+    uid: str,
+    summary: str,
+    status: str = "needs-action",
+    tags: str | None = None,
+    backlog: str | None = None,
+) -> Component:
+    from icalendar import Todo
+
+    todo = Todo()
+    todo.add("uid", uid)
+    todo.add("summary", summary)
+    todo.add("status", status)
+    if tags:
+        todo.add("x-tags", tags)
+    if backlog:
+        todo.add("x-backlog-type", backlog)
+    return todo
+
+
+def _time_log_todo(uid: str, status: str = "completed", hour: int = 9) -> Component:
+    from icalendar import Todo
+
+    todo = Todo()
+    todo.add("uid", uid)
+    todo.add("summary", f"Session {uid}")
+    todo.add("dtstart", datetime(2026, 9, 7, hour, 0, tzinfo=UTC))
+    todo.add("status", status)
+    todo.add("x-mode", "countup")
+    return todo
+
+
+class TestListingCache:
+    """Unfiltered listings are served from the etag-keyed cache.
+
+    The cache is the round 2 change: the unfiltered REPORT plus parse
+    of a whole collection is paid once, and repeated reads pay only
+    the depth-0 PROPFIND. A changed etag (any write) refetches.
+    """
+
+    def _facade(self, calendar: _EtagCalendar | _PerItemCalendar, collection: str) -> MagicMock:
+        facade = MagicMock()
+        facade._get_calendar = MagicMock(return_value=calendar)
+        facade.TASKS_COLLECTION = "tasks"
+        facade.XP_EVENTS_COLLECTION = "xp_events"
+        facade.TIME_LOG_COLLECTION = "time_log"
+        facade.PROJECTS_COLLECTION = "projects"
+        return facade
+
+    def test_unfiltered_list_tasks_is_cached_while_the_etag_is_stable(self) -> None:
+        calendar = _EtagCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+
+        first = list_tasks(facade)  # type: ignore[arg-type]
+        second = list_tasks(facade)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 1
+        assert [t.uid for t in first] == ["t-1"]
+        assert [t.uid for t in second] == ["t-1"]
+
+    def test_unfiltered_list_tasks_refetches_when_the_etag_changes(self) -> None:
+        calendar = _EtagCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+        assert [t.uid for t in list_tasks(facade)] == ["t-1"]  # type: ignore[arg-type]
+
+        calendar.components = [_todo("t-1", "One"), _todo("t-2", "Two")]
+        calendar.etag = "tk-2"
+        assert [t.uid for t in list_tasks(facade)] == ["t-1", "t-2"]  # type: ignore[arg-type]
+        assert calendar.search_calls == 2
+
+    def test_filtered_list_tasks_bypasses_the_cache(self) -> None:
+        calendar = _EtagCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+
+        list_tasks(facade, status=TaskStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+        list_tasks(facade, status=TaskStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 2
+
+    def test_unfiltered_list_xp_events_is_cached_while_the_etag_is_stable(self) -> None:
+        from genesis.caldav.xp_events import list_xp_events
+
+        calendar = _EtagCalendar("xp-1", [_vevent("x-1")])
+        facade = self._facade(calendar, "xp_events")
+
+        first = list_xp_events(facade)  # type: ignore[arg-type]
+        second = list_xp_events(facade)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 1
+        assert [e.uid for e in first] == ["x-1"]
+        assert [e.uid for e in second] == ["x-1"]
+
+    def test_unfiltered_list_time_log_is_cached_while_the_etag_is_stable(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _EtagCalendar("tl-1", [_time_log_todo("l-1"), _time_log_todo("l-2", "in-progress", hour=10)])
+        facade = self._facade(calendar, "time_log")
+
+        first = list_time_log(facade, scope="all")  # type: ignore[arg-type]
+        second = list_time_log(facade, scope="all")  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 1
+        assert [e.uid for e in first] == ["l-2", "l-1"]  # newest first
+        assert [e.uid for e in second] == ["l-2", "l-1"]
+
+    def test_list_time_log_active_only_filters_the_cached_listing(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _EtagCalendar("tl-1", [_time_log_todo("l-1"), _time_log_todo("l-2", "in-progress", hour=10)])
+        facade = self._facade(calendar, "time_log")
+
+        active = list_time_log(facade, active_only=True, scope="all")  # type: ignore[arg-type]
+        completed = list_time_log(facade)  # type: ignore[arg-type]
+
+        # Both shapes ride the same unfiltered REPORT.
+        assert calendar.search_calls == 1
+        assert [e.uid for e in active] == ["l-2"]
+        assert [e.uid for e in completed] == ["l-1"]
+
+    def test_unfiltered_list_time_log_refetches_when_the_etag_changes(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _EtagCalendar("tl-1", [_time_log_todo("l-1")])
+        facade = self._facade(calendar, "time_log")
+        assert [e.uid for e in list_time_log(facade, scope="all")] == ["l-1"]  # type: ignore[arg-type]
+
+        calendar.components = [_time_log_todo("l-1"), _time_log_todo("l-2", "in-progress", hour=10)]
+        calendar.etag = "tl-2"
+        assert [e.uid for e in list_time_log(facade, active_only=True, scope="all")] == ["l-2"]  # type: ignore[arg-type]
+        assert calendar.search_calls == 2
+
+    def test_filtered_list_time_log_bypasses_the_cache(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _EtagCalendar("tl-1", [_time_log_todo("l-1")])
+        facade = self._facade(calendar, "time_log")
+
+        list_time_log(facade, task_id="t-1")  # type: ignore[arg-type]
+        list_time_log(facade, task_id="t-1")  # type: ignore[arg-type]
+        list_time_log(facade, status=TimeLogStatus.COMPLETED)  # type: ignore[arg-type]
+        list_time_log(facade, status=TimeLogStatus.COMPLETED)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 4
+
+    def test_unfiltered_list_projects_is_cached_while_the_etag_is_stable(self) -> None:
+        calendar = _EtagCalendar("pj-1", [_project_todo("p-1", "Alpha"), _project_todo("p-2", "Beta")])
+        facade = self._facade(calendar, "projects")
+
+        first = list_projects(facade)  # type: ignore[arg-type]
+        second = list_projects(facade)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 1
+        assert [p.uid for p in first] == ["p-1", "p-2"]  # default (name, uid) sort
+        assert [p.uid for p in second] == ["p-1", "p-2"]
+
+    def test_unfiltered_list_projects_refetches_when_the_etag_changes(self) -> None:
+        calendar = _EtagCalendar("pj-1", [_project_todo("p-1", "Alpha")])
+        facade = self._facade(calendar, "projects")
+        assert [p.uid for p in list_projects(facade)] == ["p-1"]  # type: ignore[arg-type]
+
+        calendar.components = [_project_todo("p-1", "Alpha"), _project_todo("p-2", "Beta")]
+        calendar.etag = "pj-2"
+        assert [p.uid for p in list_projects(facade)] == ["p-1", "p-2"]  # type: ignore[arg-type]
+        assert calendar.search_calls == 2
+
+    def test_filtered_list_projects_bypasses_the_cache(self) -> None:
+        calendar = _EtagCalendar(
+            "pj-1",
+            [_project_todo("p-1", "Alpha", tags="se,oss"), _project_todo("p-2", "Beta", backlog="se")],
+        )
+        facade = self._facade(calendar, "projects")
+
+        list_projects(facade, status=ProjectStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+        list_projects(facade, status=ProjectStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+        list_projects(facade, search="Alpha")  # type: ignore[arg-type]
+        list_projects(facade, tag="oss")  # type: ignore[arg-type]
+        list_projects(facade, is_backlog=True)  # type: ignore[arg-type]
+        list_projects(facade, backlog_type="se")  # type: ignore[arg-type]
+
+        # Every filtered shape fetches fresh: six calls, six REPORTs.
+        assert calendar.search_calls == 6
+
+    def test_list_projects_sort_by_runs_on_the_cached_copy(self) -> None:
+        calendar = _EtagCalendar("pj-1", [_project_todo("p-1", "Alpha"), _project_todo("p-2", "Beta")])
+        facade = self._facade(calendar, "projects")
+
+        descending = list_projects(facade, sort_by=["name"], sort_order="desc")  # type: ignore[arg-type]
+        default = list_projects(facade)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 1
+        assert [p.uid for p in descending] == ["p-2", "p-1"]
+        assert [p.uid for p in default] == ["p-1", "p-2"]
+
+    def test_unfiltered_list_tasks_refetches_only_the_changed_item(self) -> None:
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One"), _todo("t-2", "Two")])
+        facade = self._facade(calendar, "tasks")
+
+        first = list_tasks(facade)  # type: ignore[arg-type]
+        assert [t.uid for t in first] == ["t-1", "t-2"]
+        assert calendar.search_calls == 1  # cold fill seeds from one REPORT
+        assert calendar.get_calls == 0  # not one direct GET per item
+
+        # One item changes: its etag moves, the collection etag moves.
+        calendar.components[1] = _todo("t-2", "Two, edited")
+        calendar.etags["t-2"] = '"e2"'
+        calendar.etag = "tk-2"
+        second = list_tasks(facade)  # type: ignore[arg-type]
+
+        assert [t.title for t in second] == ["One", "Two, edited"]
+        assert calendar.get_calls == 1  # only the changed item refetched
+        assert calendar.search_calls == 1  # no second REPORT
+
+    def test_unfiltered_list_tasks_serves_the_per_item_cache_on_a_stable_etag(self) -> None:
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+
+        assert [t.uid for t in list_tasks(facade)] == ["t-1"]  # type: ignore[arg-type]
+        assert [t.uid for t in list_tasks(facade)] == ["t-1"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 0  # cold fill seeded from one REPORT
+        assert calendar.search_calls == 1  # second call: depth-0 probe only
+        assert calendar.depth1_calls == 1
+
+    def test_unfiltered_list_tasks_shows_new_and_drops_deleted_items(self) -> None:
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+        assert [t.uid for t in list_tasks(facade)] == ["t-1"]  # type: ignore[arg-type]
+
+        calendar.components.append(_todo("t-2", "Two"))
+        calendar.etags["t-2"] = '"e2"'
+        calendar.etag = "tk-2"
+        assert [t.uid for t in list_tasks(facade)] == ["t-1", "t-2"]  # type: ignore[arg-type]
+
+        calendar.components = [_todo("t-2", "Two")]
+        calendar.etag = "tk-3"
+        assert [t.uid for t in list_tasks(facade)] == ["t-2"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 1  # t-2 fetched once on appearance; deletion costs no fetch
+
+    def test_unfiltered_list_tasks_falls_back_when_depth1_is_unavailable(self) -> None:
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One")])
+        calendar.depth1_broken = True
+        facade = self._facade(calendar, "tasks")
+
+        assert [t.uid for t in list_tasks(facade)] == ["t-1"]  # type: ignore[arg-type]
+        assert calendar.search_calls == 1  # whole-collection cache path
+        assert calendar.get_calls == 0
+
+    def test_filtered_list_tasks_bypasses_the_per_item_cache(self) -> None:
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One")])
+        facade = self._facade(calendar, "tasks")
+
+        list_tasks(facade, status=TaskStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+        list_tasks(facade, status=TaskStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 2
+        assert calendar.depth1_calls == 0
+        assert calendar.get_calls == 0
+
+    def test_unfiltered_list_xp_events_refetches_only_the_changed_item(self) -> None:
+        from genesis.caldav.xp_events import list_xp_events
+
+        calendar = _PerItemCalendar("xp-1", [_vevent("x-1"), _vevent("x-2")])
+        facade = self._facade(calendar, "xp_events")
+
+        first = list_xp_events(facade)  # type: ignore[arg-type]
+        assert [e.uid for e in first] == ["x-2", "x-1"]  # newest first
+        assert calendar.search_calls == 1  # cold fill seeds from one REPORT
+        assert calendar.get_calls == 0  # not one direct GET per item
+
+        # One item changes: its etag moves, the collection etag moves.
+        changed = _vevent("x-2")
+        del changed["x-delta"]
+        changed.add("x-delta", 20)
+        calendar.components[1] = changed
+        calendar.etags["x-2"] = '"e2"'
+        calendar.etag = "xp-2"
+        second = list_xp_events(facade)  # type: ignore[arg-type]
+
+        assert {e.uid: e.delta for e in second} == {"x-1": 10, "x-2": 20}
+        assert calendar.get_calls == 1  # only the changed item refetched
+        assert calendar.search_calls == 1  # no second REPORT
+
+    def test_unfiltered_list_xp_events_serves_the_per_item_cache_on_a_stable_etag(self) -> None:
+        from genesis.caldav.xp_events import list_xp_events
+
+        calendar = _PerItemCalendar("xp-1", [_vevent("x-1")])
+        facade = self._facade(calendar, "xp_events")
+
+        assert [e.uid for e in list_xp_events(facade)] == ["x-1"]  # type: ignore[arg-type]
+        assert [e.uid for e in list_xp_events(facade)] == ["x-1"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 0  # cold fill seeded from one REPORT
+        assert calendar.search_calls == 1  # second call: depth-0 probe only
+        assert calendar.depth1_calls == 1
+
+    def test_unfiltered_list_xp_events_shows_new_and_drops_deleted_items(self) -> None:
+        from genesis.caldav.xp_events import list_xp_events
+
+        calendar = _PerItemCalendar("xp-1", [_vevent("x-1")])
+        facade = self._facade(calendar, "xp_events")
+        assert [e.uid for e in list_xp_events(facade)] == ["x-1"]  # type: ignore[arg-type]
+
+        calendar.components.append(_vevent("x-2"))
+        calendar.etags["x-2"] = '"e2"'
+        calendar.etag = "xp-2"
+        assert [e.uid for e in list_xp_events(facade)] == ["x-2", "x-1"]  # type: ignore[arg-type]
+
+        calendar.components = [_vevent("x-2")]
+        calendar.etag = "xp-3"
+        assert [e.uid for e in list_xp_events(facade)] == ["x-2"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 1  # x-2 fetched once on appearance; deletion costs no fetch
+
+    def test_filtered_list_xp_events_bypasses_the_per_item_cache(self) -> None:
+        from genesis.caldav.xp_events import list_xp_events
+
+        calendar = _PerItemCalendar("xp-1", [_vevent("x-1")])
+        facade = self._facade(calendar, "xp_events")
+
+        list_xp_events(facade, stat_id="discipline")  # type: ignore[arg-type]
+        list_xp_events(facade, stat_id="discipline")  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 2
+        assert calendar.depth1_calls == 0
+        assert calendar.get_calls == 0
+
+    def test_unfiltered_list_time_log_refetches_only_the_changed_item(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _PerItemCalendar("tl-1", [_time_log_todo("l-1"), _time_log_todo("l-2", "in-progress", hour=10)])
+        facade = self._facade(calendar, "time_log")
+
+        first = list_time_log(facade, scope="all")  # type: ignore[arg-type]
+        assert [e.uid for e in first] == ["l-2", "l-1"]  # newest first
+        assert calendar.search_calls == 1  # cold fill seeds from one REPORT
+        assert calendar.get_calls == 0  # not one direct GET per item
+
+        # One item changes: its etag moves, the collection etag moves.
+        calendar.components[1] = _time_log_todo("l-2", "in-progress", hour=11)
+        calendar.etags["l-2"] = '"e2"'
+        calendar.etag = "tl-2"
+        second = list_time_log(facade, scope="all")  # type: ignore[arg-type]
+
+        assert [e.uid for e in second] == ["l-2", "l-1"]
+        assert second[0].start.hour == 11
+        assert calendar.get_calls == 1  # only the changed item refetched
+        assert calendar.search_calls == 1  # no second REPORT
+
+    def test_unfiltered_list_time_log_serves_the_per_item_cache_on_a_stable_etag(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _PerItemCalendar("tl-1", [_time_log_todo("l-1"), _time_log_todo("l-2", "in-progress", hour=10)])
+        facade = self._facade(calendar, "time_log")
+
+        assert [e.uid for e in list_time_log(facade, scope="all")] == ["l-2", "l-1"]  # type: ignore[arg-type]
+        assert [e.uid for e in list_time_log(facade, active_only=True, scope="all")] == ["l-2"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 0  # cold fill seeded from one REPORT
+        assert calendar.search_calls == 1  # second call: depth-0 probe only
+        assert calendar.depth1_calls == 1
+
+    def test_unfiltered_list_time_log_shows_new_and_drops_deleted_items(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _PerItemCalendar("tl-1", [_time_log_todo("l-1")])
+        facade = self._facade(calendar, "time_log")
+        assert [e.uid for e in list_time_log(facade, scope="all")] == ["l-1"]  # type: ignore[arg-type]
+
+        calendar.components.append(_time_log_todo("l-2", "in-progress", hour=10))
+        calendar.etags["l-2"] = '"e2"'
+        calendar.etag = "tl-2"
+        assert [e.uid for e in list_time_log(facade, scope="all")] == ["l-2", "l-1"]  # type: ignore[arg-type]
+
+        calendar.components = [_time_log_todo("l-2", "in-progress", hour=10)]
+        calendar.etag = "tl-3"
+        assert [e.uid for e in list_time_log(facade, scope="all")] == ["l-2"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 1  # l-2 fetched once on appearance; deletion costs no fetch
+
+    def test_filtered_list_time_log_bypasses_the_per_item_cache(self) -> None:
+        from genesis.caldav.time_log import list_time_log
+
+        calendar = _PerItemCalendar("tl-1", [_time_log_todo("l-1")])
+        facade = self._facade(calendar, "time_log")
+
+        list_time_log(facade, task_id="t-1")  # type: ignore[arg-type]
+        list_time_log(facade, task_id="t-1")  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 2
+        assert calendar.depth1_calls == 0
+        assert calendar.get_calls == 0
+
+    def test_unfiltered_list_projects_refetches_only_the_changed_item(self) -> None:
+        calendar = _PerItemCalendar("pj-1", [_project_todo("p-1", "Alpha"), _project_todo("p-2", "Beta")])
+        facade = self._facade(calendar, "projects")
+
+        first = list_projects(facade)  # type: ignore[arg-type]
+        assert [p.uid for p in first] == ["p-1", "p-2"]
+        assert calendar.search_calls == 1  # cold fill seeds from one REPORT
+        assert calendar.get_calls == 0  # not one direct GET per item
+
+        # One item changes: its etag moves, the collection etag moves.
+        calendar.components[1] = _project_todo("p-2", "Beta, renamed")
+        calendar.etags["p-2"] = '"e2"'
+        calendar.etag = "pj-2"
+        second = list_projects(facade)  # type: ignore[arg-type]
+
+        assert [p.name for p in second] == ["Alpha", "Beta, renamed"]
+        assert calendar.get_calls == 1  # only the changed item refetched
+        assert calendar.search_calls == 1  # no second REPORT
+
+    def test_unfiltered_list_projects_serves_the_per_item_cache_on_a_stable_etag(self) -> None:
+        calendar = _PerItemCalendar("pj-1", [_project_todo("p-1", "Alpha")])
+        facade = self._facade(calendar, "projects")
+
+        assert [p.uid for p in list_projects(facade)] == ["p-1"]  # type: ignore[arg-type]
+        assert [p.uid for p in list_projects(facade)] == ["p-1"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 0  # cold fill seeded from one REPORT
+        assert calendar.search_calls == 1  # second call: depth-0 probe only
+        assert calendar.depth1_calls == 1
+
+    def test_unfiltered_list_projects_shows_new_and_drops_deleted_items(self) -> None:
+        calendar = _PerItemCalendar("pj-1", [_project_todo("p-1", "Alpha")])
+        facade = self._facade(calendar, "projects")
+        assert [p.uid for p in list_projects(facade)] == ["p-1"]  # type: ignore[arg-type]
+
+        calendar.components.append(_project_todo("p-2", "Beta"))
+        calendar.etags["p-2"] = '"e2"'
+        calendar.etag = "pj-2"
+        assert [p.uid for p in list_projects(facade)] == ["p-1", "p-2"]  # type: ignore[arg-type]
+
+        calendar.components = [_project_todo("p-2", "Beta")]
+        calendar.etag = "pj-3"
+        assert [p.uid for p in list_projects(facade)] == ["p-2"]  # type: ignore[arg-type]
+        assert calendar.get_calls == 1  # p-2 fetched once on appearance; deletion costs no fetch
+
+    def test_filtered_list_projects_bypasses_the_per_item_cache(self) -> None:
+        calendar = _PerItemCalendar("pj-1", [_project_todo("p-1", "Alpha")])
+        facade = self._facade(calendar, "projects")
+
+        list_projects(facade, status=ProjectStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+        list_projects(facade, status=ProjectStatus.NEEDS_ACTION)  # type: ignore[arg-type]
+
+        assert calendar.search_calls == 2
+        assert calendar.depth1_calls == 0
+        assert calendar.get_calls == 0
+
+    def test_list_tasks_by_series_groups_the_cached_listing(self) -> None:
+        from genesis.caldav.recurrence import CalDAVRecurrenceStore
+
+        facade = MagicMock()
+        facade.list_tasks = MagicMock(
+            return_value=[
+                Task(uid="t-1", title="One", recurrence_series_uid="r-1", recurrence_index=0),
+                Task(uid="t-2", title="Two", recurrence_series_uid="r-1", recurrence_index=1),
+                Task(uid="t-3", title="Three"),
+            ]
+        )
+        store = CalDAVRecurrenceStore(facade)
+
+        grouped = store.list_tasks_by_series()
+
+        assert sorted(grouped) == ["r-1"]
+        assert [t.uid for t in grouped["r-1"]] == ["t-1", "t-2"]
+        facade.list_tasks.assert_called_once_with()
+
+    def test_cold_fill_seeds_the_per_item_cache_from_one_report(self) -> None:
+        from genesis.caldav.listing_cache import cached_list_per_item
+
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One"), _todo("t-2", "Two")])
+        facade = self._facade(calendar, "tasks")
+        seeded: list[Task] = []
+        load_calls = 0
+
+        def _seed() -> list[tuple[str, Task]]:
+            pairs = []
+            for comp in calendar.components:
+                href = f"http://127.0.0.1:5240/user/tasks/{str(comp.get('uid'))}.ics"
+                pairs.append((href, Task(uid=str(comp.get("uid")), title=str(comp.get("summary")))))
+            seeded.extend(p[1] for p in pairs)
+            return pairs
+
+        def _load_item(href: str) -> Task | None:
+            nonlocal load_calls
+            load_calls += 1
+            return None
+
+        first = cached_list_per_item(facade, "tasks", lambda: [], _load_item, seed=_seed)
+        assert [t.uid for t in first] == ["t-1", "t-2"]
+        assert first == seeded  # the seeded items, in probe href order
+        assert load_calls == 0  # no per-item GETs on a cold fill
+        cache = facade._per_item_caches["tasks"]
+        assert cache["_collection_etag"] == "tk-1"
+        assert {href: etag for href, (etag, _item) in cache["items"].items()} == {
+            "http://127.0.0.1:5240/user/tasks/t-1.ics": '"e1"',
+            "http://127.0.0.1:5240/user/tasks/t-2.ics": '"e1"',
+        }
+
+        # A second call with an unchanged collection etag pays only
+        # the depth-0 probe: no seed, no load_item, no depth-1 probe.
+        second = cached_list_per_item(facade, "tasks", lambda: [], _load_item, seed=_seed)
+        assert [t.uid for t in second] == ["t-1", "t-2"]
+        assert len(seeded) == 2  # _seed not called again
+        assert load_calls == 0
+        assert calendar.depth1_calls == 1
+
+    def test_seed_rejected_when_href_set_differs_from_the_probe(self) -> None:
+        from genesis.caldav.listing_cache import cached_list_per_item
+
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One"), _todo("t-2", "Two")])
+        facade = self._facade(calendar, "tasks")
+        load_calls: list[str] = []
+
+        def _seed() -> list[tuple[str, Task]]:
+            # The REPORT skipped t-2 (unparseable), so the seeded
+            # href set is a strict subset of the probe's.
+            return [
+                (
+                    "http://127.0.0.1:5240/user/tasks/t-1.ics",
+                    Task(uid="t-1", title="One"),
+                )
+            ]
+
+        def _load_item(href: str) -> Task | None:
+            load_calls.append(href)
+            uid = href.rsplit("/", 1)[-1].removesuffix(".ics")
+            return Task(uid=uid, title=f"Loaded {uid}")
+
+        result = cached_list_per_item(facade, "tasks", lambda: [], _load_item, seed=_seed)
+        assert [t.uid for t in result] == ["t-1", "t-2"]  # both members served
+        assert [t.title for t in result] == ["Loaded t-1", "Loaded t-2"]  # per-item GETs, not the seed
+        assert len(load_calls) == 2
+
+    def test_fallback_flag_skips_the_depth1_probe_after_a_failed_member_get(self) -> None:
+        from genesis.caldav.listing_cache import cached_list_per_item
+
+        calendar = _PerItemCalendar("tk-1", [_todo("t-1", "One"), _todo("t-2", "Two")])
+        facade = self._facade(calendar, "tasks")
+        fetch_calls = 0
+
+        def _fetch() -> list[Task]:
+            nonlocal fetch_calls
+            fetch_calls += 1
+            return [Task(uid="t-1", title="One"), Task(uid="t-2", title="Two")]
+
+        def _load_item(href: str) -> Task | None:
+            return None  # every direct GET fails
+
+        first = cached_list_per_item(facade, "tasks", _fetch, _load_item)
+        assert [t.uid for t in first] == ["t-1", "t-2"]  # whole-collection fallback
+        assert fetch_calls == 1
+        assert calendar.depth1_calls == 1
+
+        # Unchanged collection etag: straight to cached_list, no
+        # second depth-1 probe, and the fallback is still fresh.
+        second = cached_list_per_item(facade, "tasks", _fetch, _load_item)
+        assert [t.uid for t in second] == ["t-1", "t-2"]
+        assert calendar.depth1_calls == 1
+        assert fetch_calls == 1  # cached_list hit, no refetch

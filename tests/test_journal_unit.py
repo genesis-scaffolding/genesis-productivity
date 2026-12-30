@@ -228,6 +228,44 @@ class TestJournalFacade:
         assert facade.get_entry(entry.uid) is None
         assert facade.delete_entry(entry.uid) is False
 
+    def test_parse_memo_serves_unchanged_file_and_refetches_on_write(self, tmp_path: Path) -> None:
+        # The parse memo must serve a second read of an unchanged
+        # file and re-parse after a write that bypasses the facade
+        # (an external edit changes the stat fingerprint).
+        facade = JournalFacade(tmp_path)
+        entry = Entry(date=date(2026, 9, 5), content="original\n")
+        facade.save_entry(entry)
+        first = facade.get_entry(entry.uid)
+        assert first is not None  # primes the memo
+        assert first.content == "original\n"
+        (tmp_path / f"{entry.uid}.md").write_text("---\ndate: 2026-09-05\n---\n\nexternal edit\n")
+        second = facade.get_entry(entry.uid)
+        assert second is not None
+        assert second.content == "external edit\n"
+        assert facade.list_entries()[0].content == "external edit\n"
+
+    def test_parse_memo_returns_copies(self, tmp_path: Path) -> None:
+        # Mutating a returned entry must not corrupt the memo:
+        # repair_reference_dates mutates the entry it is handed.
+        facade = JournalFacade(tmp_path)
+        entry = Entry(date=date(2026, 9, 5), content="original\n")
+        facade.save_entry(entry)
+        loaded = facade.get_entry(entry.uid)
+        assert loaded is not None
+        loaded.content = "mutated in memory only\n"
+        reloaded = facade.get_entry(entry.uid)
+        assert reloaded is not None
+        assert reloaded.content == "original\n"
+
+    def test_parse_memo_drops_deleted_entry(self, tmp_path: Path) -> None:
+        facade = JournalFacade(tmp_path)
+        entry = Entry(date=date(2026, 9, 5), content="x")
+        facade.save_entry(entry)
+        assert facade.get_entry(entry.uid) is not None  # primes the memo
+        facade.delete_entry(entry.uid)
+        assert facade.get_entry(entry.uid) is None
+        assert facade.list_entries() == []
+
     def test_legacy_date_filename_is_skipped(self, tmp_path: Path) -> None:
         # A file from the previous model (no uid, named YYYY-MM-DD.md)
         # is silently skipped by list_entries. The user can delete it.

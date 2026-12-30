@@ -88,6 +88,104 @@ def period_bounds(period: Period, today: date) -> PeriodBounds:
     raise ValueError(f"Unknown period: {period}")
 
 
+@dataclass(frozen=True)
+class Window:
+    """A calendar window the statistics page asks for, by local day.
+
+    ``kind`` is ``"day"`` for a single local day, ``"week"`` for a
+    Monday-start week, ``"month"`` for a calendar month, and ``"span"``
+    for any other inclusive ``[start, end]`` range. Unlike
+    :func:`period_bounds`, a window always covers its full span: a week
+    is Monday to Sunday and a month is the 1st to the last day, even
+    when the window runs past today.
+    """
+
+    kind: str
+    start: date
+    end: date
+
+
+def window_for(
+    period: Period,
+    today: date,
+    *,
+    week: date | None = None,
+    month: tuple[int, int] | None = None,
+) -> Window:
+    """Return the :class:`Window` for ``period`` relative to ``today``.
+
+    ``week`` anchors a ``this-week`` window: any day of the week is
+    moved to its Monday. ``month`` is a ``(year, month)`` pair that
+    anchors a ``this-month`` window. An anchor that does not belong to
+    the period is ignored, and a period without an anchor is the
+    current week or the current month, so the old links keep working.
+    """
+    if period == Period.TODAY:
+        return Window(kind="day", start=today, end=today)
+    if period == Period.THIS_WEEK:
+        anchor = week if week is not None else today
+        monday = anchor - timedelta(days=anchor.weekday())
+        return Window(kind="week", start=monday, end=monday + timedelta(days=6))
+    if period == Period.THIS_MONTH:
+        year, month_number = month if month is not None else (today.year, today.month)
+        if not 1 <= month_number <= 12:
+            raise ValueError(f"Unknown month: {month_number}")
+        start = date(year, month_number, 1)
+        if month_number == 12:
+            end = date(year, 12, 31)
+        else:
+            end = date(year, month_number + 1, 1) - timedelta(days=1)
+        return Window(kind="month", start=start, end=end)
+    if period == Period.LAST_30_DAYS:
+        return Window(kind="span", start=today - timedelta(days=29), end=today)
+    if period == Period.ALL_TIME:
+        return Window(kind="span", start=date(1970, 1, 1), end=today)
+    raise ValueError(f"Unknown period: {period}")
+
+
+def previous_window(window: Window) -> Window:
+    """Return the window immediately before ``window``, of the same kind.
+
+    A day steps back one day, a week back seven, a month back one
+    calendar month, and a span back by its own length. The window's
+    readings use it for the delta against the previous window.
+    """
+    if window.kind == "day":
+        return Window(kind="day", start=window.start - timedelta(days=1), end=window.end - timedelta(days=1))
+    if window.kind == "week":
+        return Window(
+            kind="week",
+            start=window.start - timedelta(days=7),
+            end=window.end - timedelta(days=7),
+        )
+    if window.kind == "month":
+        if window.start.month == 1:
+            previous = Window(
+                kind="month", start=date(window.start.year - 1, 12, 1), end=date(window.start.year - 1, 12, 31)
+            )
+        else:
+            previous_start = date(window.start.year, window.start.month - 1, 1)
+            previous = Window(kind="month", start=previous_start, end=window.start - timedelta(days=1))
+        return previous
+    length = (window.end - window.start).days
+    return Window(
+        kind="span", start=window.start - timedelta(days=length + 1), end=window.end - timedelta(days=length + 1)
+    )
+
+
+def bounds_for(window: Window) -> PeriodBounds:
+    """Return the UTC bounds of a :class:`Window`.
+
+    The start is local midnight of ``window.start`` and the end is
+    local midnight of the day after ``window.end``, so an entry on
+    the boundary day is included and the next day is not. This is
+    the one place the local-to-UTC conversion of a window happens.
+    """
+    start = to_utc(_time_combine(window.start, _time.min))
+    end = to_utc(_time_combine(window.end + timedelta(days=1), _time.min))
+    return PeriodBounds(start=start, end=end)
+
+
 def _time_combine(d: date, t: _time) -> datetime:
     return datetime.combine(d, t)
 

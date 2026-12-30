@@ -30,12 +30,16 @@ from .facade import (
     RecentSession,
     Rollup,
     TaskBucket,
+    Window,
+    bounds_for,
     compute_rollup,
     count_completed_tasks,
     duration_seconds,
     period_bounds,
+    previous_window,
+    window_for,
 )
-from .scorecard import Scorecard, compute_scorecard
+from .scorecard import Scorecard, ScorecardWindow, compute_scorecard, compute_window
 from .store import (
     DayRow,
     all_time_start_day,
@@ -54,6 +58,12 @@ from .store import (
 __all__ = [
     "Period",
     "PeriodBounds",
+    "Window",
+    "ScorecardWindow",
+    "bounds_for",
+    "previous_window",
+    "window_for",
+    "compute_window",
     "Kpis",
     "DailyPoint",
     "TaskBucket",

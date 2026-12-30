@@ -1,5 +1,4 @@
 import { LogOut, Monitor, Moon, Sun } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
@@ -14,10 +13,10 @@ import { QuickActionsTab } from "@/components/settings/QuickActionsTab";
 import { SessionTypesGroup } from "@/components/settings/SessionTypesGroup";
 import { Button } from "@/components/ui/button";
 import { PanelSkeleton, TextSkeleton } from "@/components/LoadingStates";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabStrip } from "@/components/TabStrip";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LG_UP, useMediaQuery } from "@/hooks/use-media-query";
-import { cn } from "@/lib/utils";
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_TABS,
@@ -226,7 +225,6 @@ export function Settings() {
 
   const tab = settingsTabFromValue(searchParams.get("tab"));
   const isDesktop = useMediaQuery(LG_UP);
-  const stripRef = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
   const session = useSession();
   const logout = useLogout();
@@ -237,35 +235,6 @@ export function Settings() {
     else params.set("tab", next);
     setSearchParams(params);
   }
-
-  // The strip scrolls sideways on a phone, so the tab the reader is
-  // on has to be in view when the page opens. The strip is measured,
-  // not assumed: the labels are wider once the font has loaded, and
-  // the window may be resized under the page.
-  useEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const list = strip.querySelector<HTMLElement>('[data-slot="tabs-list"]');
-
-    function centerActive() {
-      const active = strip?.querySelector<HTMLElement>('[data-state="active"]');
-      if (!active || !strip) return;
-      const stripBox = strip.getBoundingClientRect();
-      const activeBox = active.getBoundingClientRect();
-      const delta = activeBox.left - stripBox.left - (stripBox.width - activeBox.width) / 2;
-      if (Math.abs(delta) < 1) return;
-      strip.scrollBy({ left: delta });
-    }
-
-    centerActive();
-    // jsdom has no ResizeObserver, and a browser without one does not
-    // need the strip to follow the window.
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(centerActive);
-    observer.observe(strip);
-    if (list) observer.observe(list);
-    return () => observer.disconnect();
-  }, [tab]);
 
   const fields = config.data?.fields ?? [];
 
@@ -437,34 +406,7 @@ export function Settings() {
         orientation={isDesktop ? "vertical" : "horizontal"}
         className={isDesktop ? "items-start gap-6" : "flex-col gap-4"}
       >
-        <div
-          ref={stripRef}
-          // The strip scrolls sideways on a phone. The mobile rule
-          // forces overflow-y to hidden so the strip can never scroll
-          // or chop vertically (CSS computes overflow-y: auto to
-          // auto when overflow-x is auto, so it must be stated), and
-          // hides its scrollbar; horizontal scrolling is kept.
-          className={
-            isDesktop
-              ? "sticky top-0 z-10 shrink-0"
-              : "scrollbar-hidden overflow-x-auto overflow-y-hidden"
-          }
-        >
-          <TabsList className={isDesktop ? "flex-col items-stretch gap-1" : "w-max gap-1"}>
-            {SETTINGS_TABS.map((entry) => (
-              <TabsTrigger
-                key={entry.id}
-                value={entry.id}
-                className={cn(
-                  "h-auto flex-none px-3 py-2 text-body text-ink-muted",
-                  isDesktop ? "w-full justify-start" : "shrink-0",
-                )}
-              >
-                {entry.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabStrip tabs={SETTINGS_TABS} value={tab} orientation={isDesktop ? "vertical" : "horizontal"} />
 
         {SETTINGS_TABS.map((entry) => (
           <TabsContent key={entry.id} value={entry.id} className="space-y-6">

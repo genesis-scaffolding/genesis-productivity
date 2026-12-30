@@ -21,6 +21,7 @@ from genesis.stats.store import (
     backfill,
     days_for_window,
     fetch_collections,
+    hourly_buckets,
     load_row,
     load_rows,
     mark_dirty,
@@ -441,6 +442,76 @@ def test_roll_cycle_times_sorted_and_one_per_completed_task(data_dir: Path) -> N
 # ---------------------------------------------------------------------------
 # Etag snapshot
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# The hourly buckets
+# ---------------------------------------------------------------------------
+
+
+def _hourly_entry(uid: str, start: datetime, due: datetime, *, category: TimeLogCategory) -> TimeLogEntry:
+    return _entry(uid, start, due, category=category)
+
+
+def test_hourly_buckets_split_at_hour_boundaries() -> None:
+    # 09:30-11:15: 30 minutes in hour 9, 60 in hour 10, 15 in hour 11.
+    entry = _hourly_entry(
+        "l-1",
+        _utc(2026, 9, 7, 9, 30),
+        _utc(2026, 9, 7, 11, 15),
+        category=TimeLogCategory.WORK,
+    )
+    buckets = hourly_buckets([entry], date(2026, 9, 7))
+    assert len(buckets) == 24
+    by_hour = dict(buckets)
+    assert by_hour[9][TimeLogCategory.WORK] == pytest.approx(30.0)
+    assert by_hour[10][TimeLogCategory.WORK] == pytest.approx(60.0)
+    assert by_hour[11][TimeLogCategory.WORK] == pytest.approx(15.0)
+    assert by_hour[8][TimeLogCategory.WORK] == 0.0
+    assert by_hour[12][TimeLogCategory.WORK] == 0.0
+
+
+def test_hourly_buckets_keep_other_days_out() -> None:
+    # A session straddling midnight contributes only its same-day hours
+    # to this day's buckets.
+    entry = _hourly_entry(
+        "l-1",
+        _utc(2026, 9, 7, 23, 0),
+        _utc(2026, 9, 8, 1, 0),
+        category=TimeLogCategory.WORK,
+    )
+    by_hour = dict(hourly_buckets([entry], date(2026, 9, 7)))
+    assert by_hour[23][TimeLogCategory.WORK] == pytest.approx(60.0)
+    assert sum(minutes[TimeLogCategory.WORK] for minutes in by_hour.values()) == pytest.approx(60.0)
+    by_hour_next = dict(hourly_buckets([entry], date(2026, 9, 8)))
+    assert by_hour_next[0][TimeLogCategory.WORK] == pytest.approx(60.0)
+
+
+def test_hourly_buckets_put_sleep_whole_on_its_end_hour() -> None:
+    # A sleep session from 22:00 to 06:30 lands whole on hour 6 of the
+    # end day, and on no hour of the start day.
+    entry = _hourly_entry(
+        "l-sleep",
+        _utc(2026, 9, 7, 22, 0),
+        _utc(2026, 9, 8, 6, 30),
+        category=TimeLogCategory.SLEEP,
+    )
+    by_hour = dict(hourly_buckets([entry], date(2026, 9, 8)))
+    assert by_hour[6][TimeLogCategory.SLEEP] == pytest.approx(510.0)
+    assert sum(minutes[TimeLogCategory.SLEEP] for minutes in by_hour.values()) == pytest.approx(510.0)
+    start_day = dict(hourly_buckets([entry], date(2026, 9, 7)))
+    assert all(minutes[TimeLogCategory.SLEEP] == 0.0 for minutes in start_day.values())
+
+
+def test_hourly_buckets_skip_incomplete_and_zero_duration_entries() -> None:
+    entry = _hourly_entry(
+        "l-1",
+        _utc(2026, 9, 7, 10, 0),
+        _utc(2026, 9, 7, 10, 0),
+        category=TimeLogCategory.WORK,
+    )
+    by_hour = dict(hourly_buckets([entry], date(2026, 9, 7)))
+    assert all(minutes[TimeLogCategory.WORK] == 0.0 for minutes in by_hour.values())
 
 
 def test_snapshot_etag_format_and_empty_fallback() -> None:

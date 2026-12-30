@@ -311,7 +311,7 @@ describe("the statistics page", () => {
     expect(screen.getByRole("button", { name: "The previous week" })).toBeInTheDocument();
   });
 
-  it("shows the month tab's heatmap and effectiveness", async () => {
+  it("shows the month tab's heatmap, effectiveness and sessions, not the sleep chart", async () => {
     stubFetch();
 
     renderStatistics("/statistics?tab=month&month=2026-09");
@@ -322,9 +322,41 @@ describe("the statistics page", () => {
     expect(screen.getByText("Achievements")).toBeInTheDocument();
     expect(screen.getByText("Work floor")).toBeInTheDocument();
     expect(screen.getByText("Effectiveness, this month")).toBeInTheDocument();
-    expect(screen.getByText("Sleep, last 7 nights")).toBeInTheDocument();
-    // No sessions list on the month tab (D5).
-    expect(screen.queryByText("Recent sessions")).not.toBeInTheDocument();
+    // The month tab no longer carries the sleep chart; the Week tab
+    // keeps it.
+    expect(screen.queryByText("Sleep, last 7 nights")).not.toBeInTheDocument();
+    // The month's sessions are tabled, paged.
+    expect(screen.getByText("Sessions, this month")).toBeInTheDocument();
+    expect(screen.getByText("Writing")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+  });
+
+  it("asks the API for the whole month's sessions", async () => {
+    const calls = stubFetch();
+
+    renderStatistics("/statistics?tab=month&month=2026-09");
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (url) =>
+            url.includes("period=this-month") &&
+            url.includes("month=2026-09") &&
+            url.includes("recent_limit=200"),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("keeps the default recent list on the other tabs", async () => {
+    const calls = stubFetch();
+
+    renderStatistics("/statistics?tab=week&week=2026-08-31");
+
+    await waitFor(() => {
+      expect(calls.some((url) => url.includes("period=this-week"))).toBe(true);
+    });
+    expect(calls.some((url) => url.includes("recent_limit="))).toBe(false);
   });
 
   it("walks the month with the arrows", async () => {

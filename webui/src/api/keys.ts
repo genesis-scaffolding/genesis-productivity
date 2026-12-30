@@ -80,10 +80,16 @@ export const queryKeys = {
   },
   statistics: {
     all: ["statistics"] as const,
-    // The period and the anchors, so a week and a month are separate
-    // cache entries and a refetch of one never serves another.
-    window: (period: string, week: string | null, month: string | null) =>
-      ["statistics", period, week, month] as const,
+    // The period, the anchors and the recent-session limit, so a
+    // week and a month are separate cache entries and a refetch of
+    // one never serves another. The limit is part of the key: the
+    // month tab's full list must not serve the default list.
+    window: (
+      period: string,
+      week: string | null,
+      month: string | null,
+      recentLimit: number | null = null,
+    ) => ["statistics", period, week, month, recentLimit] as const,
   },
   events: {
     all: ["events"] as const,

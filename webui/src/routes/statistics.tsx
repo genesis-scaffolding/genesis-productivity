@@ -61,6 +61,9 @@ export function Statistics() {
     period: periodForTab(tab),
     week: tab === "week" ? week : null,
     month: tab === "month" ? month : null,
+    // The month tab tables the month's sessions, so it asks for the
+    // API's cap; the other tabs take the default list.
+    recentLimit: tab === "month" ? 200 : undefined,
   });
   // The rollup counts the completed sessions, so it follows a session
   // that ends on the server. The running-session poll is the signal.

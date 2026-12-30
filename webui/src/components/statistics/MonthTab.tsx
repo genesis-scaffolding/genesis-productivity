@@ -1,23 +1,29 @@
 import type { StatisticsOut } from "@/api/types";
+import { EmptyState } from "@/components/EmptyState";
 import { MonthNavigation } from "@/components/MonthNavigation";
+import { RecentSessionsTable } from "@/components/RecentSessionsTable";
 import { AccumulationChart } from "@/components/scorecard/AccumulationChart";
 import { MonthHeatmap } from "@/components/scorecard/MonthHeatmap";
 import { Reading } from "@/components/scorecard/Reading";
-import { SleepTrendChart } from "@/components/scorecard/SleepTrendChart";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatMinutes } from "@/lib/format";
 import { monthCaption } from "@/lib/calendar";
 import { WindowReadings } from "./WindowReadings";
 
+/** The sessions the month tab shows per page. */
+const MONTH_SESSION_PAGE_SIZE = 10;
+
 /**
  * The This month tab: the month on screen (calendar month, with the
  * arrows), the month at a glance, the accumulation line chart over
  * the month's days, the achievement heatmap, the effectiveness of the
- * month, and the sleep trend.
+ * month, and the month's sessions.
  *
- * No bar charts: a month of bars is too many. The sleep trend is the
- * trailing seven nights (D1), because a month of nights is the same
- * problem. There is no sessions list on this tab (D5).
+ * No bar charts: a month of bars is too many. Sleep has no chart
+ * here: the sleep trend is the Week tab's, and the month's sessions
+ * are the sessions the tab shows instead (PR feedback, t-4ye26q).
+ * The sessions table is paged: a month of sessions is a long table,
+ * and the page asks the API for the whole month (recent_limit=200).
  */
 export function MonthTab({
   stats,
@@ -28,7 +34,7 @@ export function MonthTab({
   month: string;
   onMonthChange: (month: string) => void;
 }) {
-  const { scorecard } = stats;
+  const { scorecard, recent } = stats;
   const window = scorecard.window;
   const cycle = window.cycle_time;
 
@@ -90,16 +96,17 @@ export function MonthTab({
         </div>
       </section>
 
-      <section className="space-y-3" aria-label="Sleep trend">
-        <h3 className="text-lead font-semibold text-ink">Sleep</h3>
-        <Card>
-          <CardContent className="space-y-3 p-4">
-            <p className="text-label font-semibold tracking-wide text-ink-muted uppercase">
-              Sleep, last 7 nights
-            </p>
-            <SleepTrendChart nights={scorecard.sleep_nights} />
-          </CardContent>
-        </Card>
+      <section className="space-y-3" aria-label="Sessions, this month">
+        <h3 className="text-lead font-semibold text-ink">Sessions, this month</h3>
+        {recent.length === 0 ? (
+          <EmptyState title="No completed sessions in this month." />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              <RecentSessionsTable sessions={recent} pageSize={MONTH_SESSION_PAGE_SIZE} />
+            </CardContent>
+          </Card>
+        )}
       </section>
     </div>
   );

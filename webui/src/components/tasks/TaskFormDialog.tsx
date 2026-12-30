@@ -51,7 +51,11 @@ export function TaskFormDialog({
   defaultProjectId = null,
   onSaved,
 }: TaskFormDialogProps) {
-  const projectsQuery = useProjects();
+  // The project fetch waits for the dialog to open: mounted
+  // unopened, this must not ask for the projects on every visit.
+  // A caller that passes `projects` still sees its own list; the
+  // fetch is then a cache hit on the shared key.
+  const projectsQuery = useProjects({ enabled: open });
   const allProjects = projects ?? projectsQuery.data?.items ?? [];
   const isRecurrent = Boolean(task?.recurrence);
 

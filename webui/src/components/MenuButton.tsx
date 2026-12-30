@@ -41,6 +41,9 @@ export interface MenuButtonProps {
   align?: "start" | "end";
   /** The button is busy: the menu does not open. */
   disabled?: boolean;
+  /** The menu opened or closed. A caller that reads data for the
+      menu items can fetch on open instead of on mount. */
+  onOpenChange?: (open: boolean) => void;
   /** The button's own styling, for the caller's page. */
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
@@ -70,9 +73,10 @@ export function MenuButton({
   variant = "default",
   size,
   className,
+  onOpenChange,
 }: MenuButtonProps) {
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"

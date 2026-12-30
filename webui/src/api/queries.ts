@@ -44,11 +44,12 @@ export type { HealthResponse } from "./types";
  * can call it before it knows which API version the backend speaks, and
  * the vite dev proxy forwards it unchanged.
  */
-export function useHealth() {
+export function useHealth(enabled = true) {
   return useQuery({
     queryKey: queryKeys.health,
     queryFn: () => apiFetchUnversioned<HealthResponse>("/health"),
     refetchInterval: 30_000,
+    enabled,
     staleTime: 10_000,
   });
 }
@@ -158,7 +159,10 @@ export function useProfileHistory(target: ProfileTarget) {
  * reads them here.
  *
  * The uid is the query key, so a task that is already in the cache is
- * not fetched again.
+ * not fetched again. There is no batch read endpoint: the backend
+ * list has no `uids` filter, so an off-page selection is one
+ * request per uncached uid. That is the accepted shape until the
+ * backend grows a batch read (t-mlt50o F8).
  */
 export function useTasksByIds(uids: string[]) {
   return useQueries({
@@ -179,7 +183,9 @@ export function useTasksByIds(uids: string[]) {
  * cannot see, and it reads them here.
  *
  * The uid is the query key, so a project that is already in the
- * cache is not fetched again.
+ * cache is not fetched again. One request per uncached uid, for
+ * the same reason as the tasks above: no batch read endpoint
+ * exists yet (t-mlt50o F8).
  */
 export function useProjectsByIds(uids: string[]) {
   return useQueries({
@@ -269,6 +275,11 @@ export function patchTaskInCache(client: QueryClient, uid: string, patched: Task
   }
 }
 
+/** The options of a list hook: `enabled` gates the fetch. */
+export interface ListHookOptions {
+  enabled?: boolean;
+}
+
 /** The query of the task list: the filters, the sort and the page. */
 export interface TaskListQuery {
   /** The page size. */
@@ -318,7 +329,7 @@ export interface TaskListQuery {
  * The list is server-driven: the filters, the sort and the page are
  * applied by the API, never in the browser (ADR-038, convention Q).
  */
-export function useTaskList(query: TaskListQuery) {
+export function useTaskList(query: TaskListQuery, options?: ListHookOptions) {
   const params = buildCollectionQuery({
     limit: query.limit,
     offset: query.offset,
@@ -354,7 +365,8 @@ export function useTaskList(query: TaskListQuery) {
   return useQuery({
     queryKey: queryKeys.tasks.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<TaskOut>>(`/productivity/tasks?${params.toString()}`),
-    staleTime: 5_000,
+    enabled: options?.enabled ?? true,
+    staleTime: 15_000,
   });
 }
 
@@ -383,6 +395,7 @@ export function useTask(uid: string | undefined) {
     queryKey: queryKeys.tasks.detail(uid ?? ""),
     queryFn: () => apiFetch<TaskOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -400,6 +413,7 @@ export function useTaskEvents(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/tasks/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -416,14 +430,16 @@ export function useProjectEvents(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ActivityEventListOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/events`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
 /** Every project. The project column and the project filter need them. */
-export function useProjects() {
+export function useProjects(options?: ListHookOptions) {
   return useQuery({
     queryKey: queryKeys.projects.list({ limit: 500 }),
     queryFn: () => apiFetch<CollectionPage<ProjectOut>>("/productivity/projects?limit=500"),
+    enabled: options?.enabled ?? true,
     staleTime: 30_000,
   });
 }
@@ -461,7 +477,7 @@ export function useProjectList(query: ProjectListQuery) {
   return useQuery({
     queryKey: queryKeys.projects.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<ProjectOut>>(`/productivity/projects?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -477,6 +493,7 @@ export function useProjectSummary(uid: string | undefined) {
     queryFn: () =>
       apiFetch<ProjectSummaryOut>(`/productivity/projects/${encodeURIComponent(uid ?? "")}/summary`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -485,7 +502,7 @@ export function useProjectSummary(uid: string | undefined) {
  *
  * The entry is `null` when the period has no entry yet.
  */
-export function useJournalPeriod(type: string, date?: string) {
+export function useJournalPeriod(type: string, date?: string, options?: { enabled?: boolean }) {
   const day = date ?? "";
   return useQuery({
     queryKey: queryKeys.journals.period(type, day),
@@ -496,6 +513,7 @@ export function useJournalPeriod(type: string, date?: string) {
       const query = date ? `?type=${encodeURIComponent(type)}&date=${encodeURIComponent(date)}` : `?type=${encodeURIComponent(type)}`;
       return apiFetch<JournalPeriodOut>(`/productivity/journals/period${query}`);
     },
+    enabled: options?.enabled ?? true,
     staleTime: 30_000,
   });
 }
@@ -538,7 +556,7 @@ export function useJournalList(query: JournalListQuery) {
   return useQuery({
     queryKey: queryKeys.journals.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<JournalEntryOut>>(`/productivity/journals?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -548,6 +566,7 @@ export function useJournal(uid: string | undefined) {
     queryKey: queryKeys.journals.detail(uid ?? ""),
     queryFn: () => apiFetch<JournalEntryOut>(`/productivity/journals/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -560,6 +579,7 @@ export function useJournalsForTask(taskId: string | undefined) {
         `/productivity/journals?task_id=${encodeURIComponent(taskId ?? "")}&limit=50`,
       ),
     enabled: Boolean(taskId),
+    staleTime: 30_000,
   });
 }
 
@@ -608,6 +628,7 @@ export function useRecurrenceSeries(uid: string | undefined) {
     queryKey: queryKeys.series.detail(uid ?? ""),
     queryFn: () => apiFetch<RecurrenceSeriesOut>(`/productivity/recurrences/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }
 
@@ -723,10 +744,13 @@ export function useEventList(query: EventListQuery) {
     },
   });
 
+  // The key names the whole window, like the other lists: two
+  // windows with the same start but a different end, page or sort
+  // must not share one cache entry.
   return useQuery({
-    queryKey: queryKeys.events.week(query.start ?? ""),
+    queryKey: queryKeys.events.week(params.toString()),
     queryFn: () => apiFetch<CollectionPage<EventOut>>(`/productivity/events?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 15_000,
   });
 }
 
@@ -760,7 +784,7 @@ export function useContactList(query: ContactListQuery) {
   return useQuery({
     queryKey: queryKeys.contacts.list(params.toString()),
     queryFn: () => apiFetch<CollectionPage<ContactOut>>(`/productivity/contacts?${params.toString()}`),
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
 }
 
@@ -770,5 +794,6 @@ export function useContact(uid: string | undefined) {
     queryKey: queryKeys.contacts.detail(uid ?? ""),
     queryFn: () => apiFetch<ContactOut>(`/productivity/contacts/${encodeURIComponent(uid ?? "")}`),
     enabled: Boolean(uid),
+    staleTime: 30_000,
   });
 }

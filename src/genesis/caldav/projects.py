@@ -191,8 +191,35 @@ def list_projects(
             except Exception:
                 return None
 
+        def _seed() -> list[tuple[str, Project]]:
+            # One whole-collection REPORT, as _fetch, but keeping
+            # the href of each parsed object so the per-item cache
+            # can be seeded from it on a cold fill instead of one
+            # direct GET per member. Skips unparseable objects
+            # exactly as _fetch does.
+            cal = _get_calendar(facade)
+            searcher = cal.searcher(
+                todo=True,
+                include_completed=True,
+            )
+            pairs: list[tuple[str, Project]] = []
+            for obj in searcher.search():
+                try:
+                    component = obj.icalendar_component
+                except NotFoundError:
+                    continue
+                if component.name != "VTODO":
+                    continue
+                try:
+                    pairs.append((str(obj.url), project_from_ical(component)))
+                except Exception:
+                    continue
+            return pairs
+
         projects = list(
-            cached_list_per_item(facade, facade.PROJECTS_COLLECTION, _fetch, _load_item)
+            cached_list_per_item(
+                facade, facade.PROJECTS_COLLECTION, _fetch, _load_item, seed=_seed
+            )
         )
     else:
         projects = _fetch()

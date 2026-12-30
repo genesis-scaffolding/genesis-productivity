@@ -135,11 +135,33 @@ def _hrefs_to_etags(calendar: Any) -> dict[str, str] | None:
     return hrefs
 
 
+def _fallback[T](
+    facade: Any,
+    collection: str,
+    fetch: Callable[[], list[T]],
+    cache: dict,
+    etag: str,
+) -> list[T]:
+    """Serve via the whole-collection cache after a degraded probe/fetch.
+
+    Records ``etag`` as the degraded one on the per-item cache, so
+    the next call with the same collection etag goes straight to
+    :func:`cached_list` instead of re-running the depth-1 probe
+    that just failed. The flag is cleared when a full successful
+    probe populates the cache. The whole-collection fallback still
+    re-fetches on etag change, so no stale item is ever served.
+    """
+    with _lock:
+        cache["_fallback_etag"] = etag
+    return cached_list(facade, collection, fetch)
+
+
 def cached_list_per_item[T](
     facade: Any,
     collection: str,
     fetch: Callable[[], list[T]],
     load_item: Callable[[str], T | None],
+    seed: Callable[[], list[tuple[str, T]]] | None = None,
 ) -> list[T]:
     """Return the unfiltered listing of ``collection``, per-item etag-keyed.
 
@@ -156,6 +178,17 @@ def cached_list_per_item[T](
     the per-item cache untouched, so a degraded call never poisons
     it. An item is served only while its per-item etag matches, so a
     stale item is never returned.
+
+    On a cold cache (no ``_collection_etag`` and no items) with a
+    ``seed`` given, the cache is seeded from one whole-collection
+    REPORT instead of one direct GET per member: the seed is
+    accepted only when its href set and count exactly match the
+    depth-1 probe's, and the entries are recorded with the probe's
+    etags, so a member whose REPORT fetch raced a write is
+    refetched next time on mismatch, never served stale. A rejected
+    or raising seed falls through to the per-item GET loop, which
+    is correct by construction. Without a ``seed``, a cold cache
+    fills with one direct GET per member, as before.
     """
     try:
         calendar = facade._get_calendar(collection)
@@ -167,12 +200,34 @@ def cached_list_per_item[T](
     cache = _per_item_cache(facade, collection)
     with _lock:
         known = cache.get("_collection_etag")
+        fallback_etag = cache.get("_fallback_etag")
     if known == etag:
         with _lock:
             return [entry[1] for entry in cache["items"].values()]
+    if fallback_etag == etag:
+        # The depth-1 probe (or a member fetch) failed for this
+        # etag on a previous call; the whole-collection cache is
+        # the only path that can serve fresh data, so skip the
+        # doomed probe until the collection etag moves.
+        return cached_list(facade, collection, fetch)
     hrefs = _hrefs_to_etags(calendar)
     if hrefs is None:
-        return cached_list(facade, collection, fetch)
+        return _fallback(facade, collection, fetch, cache, etag)
+    with _lock:
+        cold = seed is not None and known is None and not cache["items"]
+    if cold and seed is not None:
+        try:
+            seeded = seed()
+        except Exception:
+            seeded = None
+        if seeded is not None:
+            by_href = dict(seeded)
+            if len(seeded) == len(hrefs) and set(by_href) == set(hrefs):
+                with _lock:
+                    cache["items"] = {href: (hrefs[href], by_href[href]) for href in hrefs}
+                    cache["_collection_etag"] = etag
+                    cache.pop("_fallback_etag", None)
+                return [by_href[href] for href in hrefs]
     items: dict[str, T] = {}
     for href, member_etag in hrefs.items():
         with _lock:
@@ -183,11 +238,12 @@ def cached_list_per_item[T](
         try:
             item = load_item(href)
         except Exception:
-            return cached_list(facade, collection, fetch)
+            return _fallback(facade, collection, fetch, cache, etag)
         if item is None:
-            return cached_list(facade, collection, fetch)
+            return _fallback(facade, collection, fetch, cache, etag)
         items[href] = item
     with _lock:
         cache["items"] = {href: (hrefs[href], item) for href, item in items.items()}
         cache["_collection_etag"] = etag
+        cache.pop("_fallback_etag", None)
     return list(items.values())

@@ -162,8 +162,35 @@ def list_xp_events(
             except Exception:
                 return None
 
+        def _seed() -> list[tuple[str, XpEvent]]:
+            # One whole-collection REPORT, as _fetch, but keeping
+            # the href of each parsed object so the per-item cache
+            # can be seeded from it on a cold fill instead of one
+            # direct GET per member. Skips unparseable objects
+            # exactly as _fetch does.
+            cal = _get_calendar(facade)
+            try:
+                objects = cal.searcher(event=True).search()
+            except caldav_error.NotFoundError:
+                return []
+            pairs: list[tuple[str, XpEvent]] = []
+            for obj in objects:
+                try:
+                    component = obj.icalendar_component
+                except Exception:
+                    continue
+                if component.name != "VEVENT":
+                    continue
+                try:
+                    pairs.append((str(obj.url), xp_event_from_ical(component)))
+                except Exception:
+                    continue
+            return pairs
+
         events = list(
-            cached_list_per_item(facade, facade.XP_EVENTS_COLLECTION, _fetch, _load_item)
+            cached_list_per_item(
+                facade, facade.XP_EVENTS_COLLECTION, _fetch, _load_item, seed=_seed
+            )
         )
     else:
         events = _fetch()

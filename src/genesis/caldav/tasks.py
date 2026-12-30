@@ -313,8 +313,35 @@ def list_tasks(
             except Exception:
                 return None
 
+        def _seed() -> list[tuple[str, Task]]:
+            # One whole-collection REPORT, as _fetch, but keeping
+            # the href of each parsed object so the per-item cache
+            # can be seeded from it on a cold fill instead of one
+            # direct GET per member. Skips unparseable objects
+            # exactly as _fetch does.
+            cal = _get_tasks_calendar(facade)
+            searcher = cal.searcher(
+                todo=True,
+                include_completed=True,
+            )
+            pairs: list[tuple[str, Task]] = []
+            for obj in searcher.search():
+                try:
+                    component = obj.icalendar_component
+                except NotFoundError:
+                    continue
+                if component.name != "VTODO":
+                    continue
+                try:
+                    pairs.append((str(obj.url), task_from_ical(component)))
+                except Exception:
+                    continue
+            return pairs
+
         tasks = list(
-            cached_list_per_item(facade, facade.TASKS_COLLECTION, _fetch, _load_item)
+            cached_list_per_item(
+                facade, facade.TASKS_COLLECTION, _fetch, _load_item, seed=_seed
+            )
         )
     else:
         tasks = _fetch()

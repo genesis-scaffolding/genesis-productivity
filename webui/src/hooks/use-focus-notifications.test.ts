@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useFocusNotifications } from "./use-focus-notifications";
+import { clearEndedSessions, markEnded, setEndedSessionsStorage } from "@/lib/ended-sessions";
 import type { ActiveSession } from "@/api/types";
 
 /**
@@ -62,6 +63,11 @@ describe("useFocusNotifications", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+    setEndedSessionsStorage({
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
   });
 
   afterEach(() => {
@@ -70,6 +76,7 @@ describe("useFocusNotifications", () => {
     showNotification.mockClear();
     Reflect.deleteProperty(window, "Notification");
     Reflect.deleteProperty(navigator, "serviceWorker");
+    clearEndedSessions();
   });
 
   it("fires the end-of-session notification when a uid leaves the poll", async () => {
@@ -125,5 +132,43 @@ describe("useFocusNotifications", () => {
     await Promise.resolve();
 
     expect(showNotification).not.toHaveBeenCalled();
+  });
+
+  it("does not fire for a uid the client ended itself", async () => {
+    stubNotification("granted");
+    stubServiceWorker();
+
+    const { rerender } = renderHook(({ sessions }) => useFocusNotifications(sessions), {
+      initialProps: { sessions: [session({ start: new Date(NOW).toISOString() })] },
+    });
+    await Promise.resolve();
+
+    // The eager ender marked the session first: the transition is
+    // the client's own end, not a server-side one, and the ender
+    // already notified.
+    markEnded("l-1", NOW);
+    rerender({ sessions: [] });
+    await Promise.resolve();
+
+    expect(showNotification).not.toHaveBeenCalled();
+  });
+
+  it("still fires for a uid the server ended", async () => {
+    stubNotification("granted");
+    stubServiceWorker();
+
+    const { rerender } = renderHook(({ sessions }) => useFocusNotifications(sessions), {
+      initialProps: { sessions: [session({ start: new Date(NOW).toISOString() })] },
+    });
+    await Promise.resolve();
+
+    // No ledger entry: the server ended it, and the poll
+    // transition is the only notification.
+    rerender({ sessions: [] });
+    await Promise.resolve();
+
+    expect(showNotification).toHaveBeenCalledWith("Focus session finished", {
+      body: "Reading",
+    });
   });
 });

@@ -14,7 +14,7 @@ import { ApiError } from "@/api/client";
 import { isQueuedWrite, useStartFocusSession, useStopFocusSession } from "@/api/mutations";
 import { askNotificationPermissionOnce } from "@/components/FocusStartDialog";
 import { SessionTypeIcon } from "@/components/session-types/SessionTypeIcon";
-import { useRunningSession, useUserConfig } from "@/api/queries";
+import { useActiveSessions, useUserConfig } from "@/api/queries";
 import type { ActiveSession, ConfigField } from "@/api/types";
 import { focusDurations } from "@/lib/focus-quick-starts";
 import {
@@ -140,7 +140,7 @@ export function MobileQuickAdd() {
   // The running sessions: the poll the shell already runs. The tray
   // joins that poll instead of asking for a second one, so the mode
   // is as fresh as the clock pill at the top of the frame.
-  const running = useRunningSession();
+  const running = useActiveSessions();
   const sessions = running.data?.sessions ?? [];
   // The lengths of the countdown sessions, from the user's
   // configuration: the tray is the phone's copy of the focus page's

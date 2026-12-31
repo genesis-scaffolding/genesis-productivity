@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryKeys } from "@/api/keys";
 import type { ActiveSession } from "@/api/types";
+import {
+  clearEndedSessions,
+  markEnded,
+  markFailed,
+  setEndedSessionsStorage,
+} from "@/lib/ended-sessions";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import { Focus } from "./focus";
@@ -269,6 +275,18 @@ function urlSearch() {
 }
 
 describe("the focus page", () => {
+  beforeEach(() => {
+    setEndedSessionsStorage({
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+  });
+
+  afterEach(() => {
+    clearEndedSessions();
+  });
+
   it("shows the running sessions the server reports", async () => {
     stubFetch([RUNNING_SESSION]);
 
@@ -286,6 +304,48 @@ describe("the focus page", () => {
 
     await waitFor(() => {
       expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+  });
+
+  it("hides a session the client ended at its due", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    // The eager end marked the session before the poll confirms
+    // it: the card leaves the page, although the server still
+    // lists the session as running.
+    markEnded("l-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+  });
+
+  it("shows a session again when the eager end was refused", async () => {
+    stubFetch([RUNNING_SESSION]);
+
+    renderFocus();
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
+    });
+
+    markEnded("l-1");
+    await waitFor(() => {
+      expect(screen.getByText("No active sessions")).toBeInTheDocument();
+    });
+
+    // The stop was refused: the session is visible again, at 0:00,
+    // and stoppable by hand.
+    markFailed("l-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Reading")).toBeInTheDocument();
     });
   });
 

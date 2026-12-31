@@ -6,6 +6,7 @@ import { MobileBar } from "./components/MobileBar";
 import { MobileFocusPill } from "./components/MobileFocusPill";
 import { MobileNav } from "./components/MobileNav";
 import { FocusNotifications } from "./components/FocusNotifications";
+import { FocusSessionEnder } from "./components/FocusSessionEnder";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { PageContainer } from "./components/PageContainer";
 import { Sidebar } from "./components/Sidebar";
@@ -82,6 +83,11 @@ export function App() {
           hook observes the poll here and the two triggers fire on
           every route. It renders nothing. */}
       <FocusNotifications />
+      {/* The eager end (ADR-061): the shell is where the
+          running-session poll runs, so the detector ticks here and
+          ends a countdown at its due, on every route. It renders
+          nothing. */}
+      <FocusSessionEnder />
     </div>
   );
 }

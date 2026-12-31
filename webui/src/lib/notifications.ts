@@ -12,8 +12,10 @@
  * (t-d4gd9i). Its dedup was only half-durable, so it could re-fire on
  * every reload; the server's ntfy milestones are unaffected.
  *
- * The display itself (the service worker's `showNotification`) lives
- * in the hook; the text mirrors the ntfy builders
+ * The display itself (the service worker's `showNotification`) is
+ * the shared helper below, used by the poll-transition hook and by
+ * the eager ender (ADR-061): one display path, two callers. The
+ * text mirrors the ntfy builders
  * (`src/genesis/notify/messages.py`).
  */
 
@@ -151,4 +153,27 @@ export function sessionFinishedNotification(session: FocusSession): {
   body: string;
 } {
   return { title: "Focus session finished", body: sessionLabel(session) };
+}
+
+/**
+ * Show one notification through the service worker.
+ *
+ * Best-effort: no registration, no permission, no support, no
+ * worker: the app works as it did before, it just shows nothing.
+ *
+ * The eager ender (ADR-061) calls it at the local expiry, the
+ * poll-transition hook calls it when a session the client did not
+ * end leaves the running list. The failures are swallowed here:
+ * the session state is on the server, unaffected.
+ */
+export async function showFocusNotification(body: { title: string; body: string }): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.showNotification(body.title, { body: body.body });
+  } catch {
+    // A notification that fails to display is not an error worth
+    // surfacing.
+  }
 }

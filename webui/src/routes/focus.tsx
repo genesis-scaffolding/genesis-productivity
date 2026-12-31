@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { isQueuedWrite, useStartFocusSession } from "@/api/mutations";
 import {
   useRefreshStatisticsOnSessionEnd,
-  useRunningSession,
+  useActiveSessions,
   useStatistics,
   useUserConfig,
 } from "@/api/queries";
@@ -38,13 +38,15 @@ const BREAK_CATEGORIES: ReadonlyArray<TimeLogCategory> = ["break", "play", "fami
  * Start a session, watch the running sessions tick, and stop or
  * discard them.
  *
- * The page uses the same `useRunningSession` query as the shell, so
+ * The page reads the same running-session query as the shell, so
  * there is one request stream and not two: the poll that feeds the
- * clock in the top bar is the poll that feeds this page.
+ * clock in the top bar is the poll that feeds this page. The list
+ * is the effective one (ADR-061): a session the client ended at
+ * its due is gone from the cards before the poll confirms it.
  */
 export function Focus() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const running = useRunningSession();
+  const running = useActiveSessions();
   const today = useStatistics({ period: "today" });
   // The strip counts the completed sessions, so it follows a session
   // that ends on the server (the scheduler stopping a countdown, or a

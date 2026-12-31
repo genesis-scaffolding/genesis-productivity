@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import { endedSessions, sessionFinishedNotification } from "@/lib/notifications";
+import { endedSessions, sessionFinishedNotification, showFocusNotification } from "@/lib/notifications";
+import { hasEndedSession } from "@/lib/ended-sessions";
 import type { FocusSession } from "@/lib/focus";
 
 /**
@@ -17,6 +18,12 @@ import type { FocusSession } from "@/lib/focus";
  * - the end of a session, when a uid leaves the running list while
  *   the app is open (the countdown hitting zero, stopped by the
  *   server's scheduler, or a stop from any device).
+ *
+ * A session the client ended itself (ADR-061) does not fire here:
+ * the eager ender fires the notification at the local expiry, and
+ * the ledger holds the uid until the poll confirms it, so this
+ * hook skips a uid the ledger has. The poll transition still
+ * fires for the sessions the client did not end.
  *
  * The 30-minute milestone notification was removed on 2026-12-28
  * (t-d4gd9i): its dedup was only half-durable (the client's crossing
@@ -60,25 +67,11 @@ export function useFocusNotifications(sessions: FocusSession[]): void {
       const session = seenLabels.current.get(uid);
       seenLabels.current.delete(uid);
       if (!session) continue;
-      void showNotification(sessionFinishedNotification(session));
+      // The client ended this session itself: the eager ender
+      // already notified, and the ledger holds the uid until the
+      // poll confirms it. Firing here would notify twice.
+      if (hasEndedSession(uid)) continue;
+      void showFocusNotification(sessionFinishedNotification(session));
     }
   }, [uids, stableSessions]);
-}
-
-/**
- * Show one notification through the service worker.
- *
- * Best-effort: no registration, no permission, no support, no
- * worker: the app works as it did before, it just shows nothing.
- */
-async function showNotification(body: { title: string; body: string }): Promise<void> {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    await registration?.showNotification(body.title, { body: body.body });
-  } catch {
-    // A notification that fails to display is not an error worth
-    // surfacing: the session state is on the server, unaffected.
-  }
 }

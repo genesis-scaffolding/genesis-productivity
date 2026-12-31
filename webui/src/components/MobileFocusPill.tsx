@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useRunningSession } from "@/api/queries";
+import { useActiveSessions } from "@/api/queries";
 import type { ActiveSession } from "@/api/types";
 import { useTicker } from "@/hooks/use-ticker";
 import { clockUrgency, formatClock, sessionSeconds, type ClockUrgency } from "@/lib/focus";
@@ -40,7 +40,7 @@ const PILL_FADE_MS = 300;
  * the content column a top inset.
  */
 export function MobileFocusPill() {
-  const running = useRunningSession();
+  const running = useActiveSessions();
   const now = useTicker(1_000);
   const { setFocusPillVisible } = useLayout();
 

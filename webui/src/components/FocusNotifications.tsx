@@ -1,4 +1,4 @@
-import { useRunningSession } from "@/api/queries";
+import { useActiveSessions } from "@/api/queries";
 import { useFocusNotifications } from "@/hooks/use-focus-notifications";
 
 /**
@@ -10,12 +10,12 @@ import { useFocusNotifications } from "@/hooks/use-focus-notifications";
  * 30-minute milestone) from wherever the shell is. The shell runs on
  * every route, so the triggers fire on every route.
  *
- * The poll is joined, not duplicated: `useRunningSession` is the
+ * The poll is joined, not duplicated: `useActiveSessions` is the
  * same query the clock pill and the focus page read, so there is one
  * request stream.
  */
 export function FocusNotifications() {
-  const running = useRunningSession();
+  const running = useActiveSessions();
   useFocusNotifications(running.data?.sessions ?? []);
   return null;
 }

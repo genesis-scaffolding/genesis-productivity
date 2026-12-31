@@ -2,7 +2,7 @@ import { Play, Square } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import { isQueuedWrite, useStopFocusSession } from "@/api/mutations";
-import { useRunningSession } from "@/api/queries";
+import { useActiveSessions } from "@/api/queries";
 import type { ActiveSession, TimeLogCategory } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -74,7 +74,7 @@ export function StartFocusButton() {
 }
 
 export function FocusClock({ onlyWhenRunning = false, wide = false }: FocusClockProps = {}) {
-  const running = useRunningSession();
+  const running = useActiveSessions();
   const now = useTicker(1_000);
   const location = useLocation();
 

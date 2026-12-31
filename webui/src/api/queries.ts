@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { deadlineDayToUtc } from "@/lib/datetime";
+import {
+  getEndedSessionsSnapshot,
+  subscribeEndedSessions,
+  visibleSessions,
+  type EndedSession,
+} from "@/lib/ended-sessions";
 import { buildCollectionQuery, type SortSpec } from "@/lib/query-params";
 
 import { apiFetch, apiFetchUnversioned } from "./client";
@@ -657,6 +663,43 @@ export function useRunningSession() {
     refetchInterval: 5_000,
     staleTime: 2_000,
   });
+}
+
+/**
+ * The running sessions as the client sees them (ADR-061).
+ *
+ * The server's list minus the ledger's `pending` entries: a
+ * session the client ended at its due leaves the running list at
+ * once, before the stop has landed and before the next poll. A
+ * `failed` entry is visible again, and `count` follows the
+ * filtered list, so the pill's "+N" badge counts the sessions the
+ * client sees running.
+ *
+ * The persisted `time-log.active` cache is not written: it is the
+ * server's answer, and the overlay is applied on read. When
+ * nothing is hidden, the raw `data` is returned unchanged, so
+ * its identity is stable for the memoized readers.
+ *
+ * `useRunningSession` stays raw: the statistics refresh watches
+ * the server's truth, and the ender reconciles against the raw
+ * poll, never the effective list.
+ */
+export function useActiveSessions() {
+  const raw = useRunningSession();
+  // The ledger subscription is inlined here: the api layer may
+  // import only api and lib (boundaries.test.ts), so the hook
+  // lives in the query that reads it, over the leaf store.
+  const ended: ReadonlyMap<string, EndedSession> = useSyncExternalStore(
+    subscribeEndedSessions,
+    getEndedSessionsSnapshot,
+  );
+  const data = useMemo(() => {
+    if (!raw.data) return raw.data;
+    const sessions = visibleSessions(raw.data.sessions, ended);
+    if (sessions.length === raw.data.sessions.length) return raw.data;
+    return { ...raw.data, sessions, count: sessions.length };
+  }, [raw.data, ended]);
+  return { ...raw, data };
 }
 
 /** The anchors of a statistics request: the week or the month. */

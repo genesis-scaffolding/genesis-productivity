@@ -5,6 +5,7 @@ import { getOutboxEngine, queueWrite } from "./outbox-queue";
 import { outboxStore } from "@/lib/outbox-store";
 import { newClientUid } from "@/lib/uid";
 import { queryKeys } from "./keys";
+import { clearEndedSessions } from "@/lib/ended-sessions";
 import { clearPersistedCache } from "@/lib/persistence";
 import { patchTaskInCache, taskAfterPatch } from "./queries";
 import type {
@@ -114,6 +115,10 @@ export function useLogout() {
       // user's work, and throwing it away at sign-out would lose
       // it silently.
       void clearPersistedCache();
+      // The ledger of the sessions the client ended (ADR-061)
+      // goes with it: it is per browser, and a second sign-in
+      // starts from an empty ledger.
+      clearEndedSessions();
     },
   });
 }
